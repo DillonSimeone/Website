@@ -193,6 +193,7 @@ if (floorSlider) {
         if (floorValLabel) floorValLabel.textContent = val + "%";
         addSerialLog(`[HAL] Startup floor adjusted to ${val}% (${Math.round(val * 2.55)}/255)`);
         triggerI2CBlink();
+        syncStateToESP32();
     });
 }
 
@@ -203,6 +204,7 @@ brightInput.addEventListener("input", (e) => {
 brightInput.addEventListener("change", (e) => {
     addSerialLog(`[HTTP] Set Master Intensity to ${e.target.value} / 255`);
     triggerI2CBlink();
+    syncStateToESP32();
 });
 
 freqInput.addEventListener("input", (e) => {
@@ -212,6 +214,7 @@ freqInput.addEventListener("input", (e) => {
 freqInput.addEventListener("change", (e) => {
     addSerialLog(`[HTTP] Set Frequency Shift to ${e.target.value} Hz`);
     triggerI2CBlink();
+    syncStateToESP32();
 });
 
 speedInput.addEventListener("input", (e) => {
@@ -221,6 +224,7 @@ speedInput.addEventListener("input", (e) => {
 speedInput.addEventListener("change", (e) => {
     addSerialLog(`[HTTP] Set Playback Speed to ${playbackSpeed.toFixed(1)}x`);
     triggerI2CBlink();
+    syncStateToESP32();
 });
 
 playBtn.addEventListener("click", () => {
@@ -228,6 +232,7 @@ playBtn.addEventListener("click", () => {
     document.getElementById("dot").className = "portal-dot ok";
     document.getElementById("connText").textContent = "playing";
     addSerialLog("[HTTP] API Command: START pattern playback");
+    syncStateToESP32();
 });
 
 stopBtn.addEventListener("click", () => {
@@ -235,6 +240,7 @@ stopBtn.addEventListener("click", () => {
     document.getElementById("dot").className = "portal-dot";
     document.getElementById("connText").textContent = "idle";
     addSerialLog("[HTTP] API Command: STOP pattern playback");
+    syncStateToESP32();
 });
 
 drvSelect.addEventListener("change", (e) => {
@@ -302,6 +308,7 @@ function renderCards(filterTag = "all") {
                 syncHL();
                 compileCustom();
             }
+            syncStateToESP32();
         });
         
         const editBtn = card.querySelector(".btn-edit-pat");
@@ -349,6 +356,16 @@ function deleteCustomPattern(id, event) {
         } catch (e) {}
     }
     
+    if (isRealESP32) {
+        fetch(`/json/custom-patterns?id=${id}`, {
+            method: 'DELETE'
+        }).then(() => {
+            addSerialLog(`[ESP32] Deleted custom pattern ${id} from ESP32`);
+        }).catch(err => {
+            addSerialLog(`[ESP32] [ERROR] Failed to delete from ESP32: ${err.message}`);
+        });
+    }
+    
     activePattern = PATTERNS[0];
     document.getElementById("patternName").textContent = activePattern.name;
     addSerialLog(`[IDE] Deleted custom pattern ${id}`);
@@ -392,6 +409,25 @@ if (savePatternBtn) {
             document.getElementById("patternName").textContent = name;
             
             addSerialLog(`[IDE] Saved new custom pattern: "${name}"`);
+            
+            if (isRealESP32) {
+                fetch('/json/custom-patterns', {
+                    method: 'POST',
+                    headers: { 'Content-Type': 'application/json' },
+                    body: JSON.stringify({ id, name, code })
+                }).then(res => res.json())
+                  .then(data => {
+                      if (!data.ok) {
+                          alert("ESP32 Compilation Error: " + data.error);
+                      } else {
+                          addSerialLog(`[ESP32] Saved new custom pattern to ESP32: "${name}"`);
+                          syncStateToESP32();
+                      }
+                  }).catch(err => {
+                      addSerialLog(`[ESP32] [ERROR] Failed to save to ESP32: ${err.message}`);
+                  });
+            }
+            
             renderCards();
             document.querySelector('.tab[data-tab="lib"]').click();
         } catch (e) {
@@ -506,6 +542,9 @@ function renderBinRows() {
         
         // Populate select options
         const select = row.querySelector(".bin-pattern-select");
+        select.addEventListener("change", () => {
+            syncStateToESP32();
+        });
         PATTERNS.forEach(pat => {
             const opt = document.createElement("option");
             opt.value = pat.id;
@@ -576,6 +615,9 @@ function initSpectrumDividers() {
     };
 
     const handleEnd = () => {
+        if (draggingDividerIdx >= 0) {
+            syncStateToESP32();
+        }
         draggingDividerIdx = -1;
     };
 
@@ -609,6 +651,7 @@ function initSpectrumDividers() {
             addSerialLog(`[AUDIO] Added bin partition. Total bins: ${numBins}`);
             renderBinRows();
             triggerI2CBlink();
+            syncStateToESP32();
         });
     }
     
@@ -624,6 +667,7 @@ function initSpectrumDividers() {
             addSerialLog(`[AUDIO] Subtracted bin partition. Total bins: ${numBins}`);
             renderBinRows();
             triggerI2CBlink();
+            syncStateToESP32();
         });
     }
 }
@@ -1026,3 +1070,191 @@ syncHL();
 compileCustom();
 initBootLogs();
 animate();
+
+// ─── REAL TIME ESP32 BRIDGE IMPLEMENTATION ────────────────────────────────────
+const isRealESP32 = (window.location.hostname !== 'localhost' && window.location.hostname !== '127.0.0.1' && window.location.hostname !== 'dillonsimeone.com' && window.location.hostname !== '');
+
+function throttle(fn, ms) {
+    let last = 0, timer = null;
+    return function(...args) {
+        const now = Date.now();
+        if (now - last >= ms) {
+            last = now;
+            fn.apply(this, args);
+        } else {
+            clearTimeout(timer);
+            timer = setTimeout(() => { last = Date.now(); fn.apply(this, args); }, ms - (now - last));
+        }
+    };
+}
+
+const sendStateUpdate = throttle((patch) => {
+    if (!isRealESP32) return;
+    fetch('/json/state', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify(patch)
+    }).catch(() => {});
+}, 100);
+
+function syncStateToESP32() {
+    if (!isRealESP32) return;
+    sendStateUpdate({
+        on: isPlaying,
+        intensity: masterIntensity / 255,
+        speed: playbackSpeed,
+        startupFloor: startupFloor,
+        pattern: activePattern ? activePattern.id : "",
+        numBins: numBins,
+        dividers: dividers,
+        binPatterns: Array.from({length: numBins}).map((_, i) => {
+            const el = document.getElementById(`bin-${i}-pattern`);
+            return el ? el.value : "none";
+        })
+    });
+}
+
+function openWebSocket() {
+    let ws;
+    const dot = document.getElementById("dot");
+    const connText = document.getElementById("connText");
+    
+    try {
+        ws = new WebSocket(`ws://${window.location.host}/ws`, 'haxel.v1');
+    } catch (e) {
+        if (dot) dot.className = "portal-dot error";
+        if (connText) connText.textContent = "error";
+        setTimeout(openWebSocket, 2000);
+        return;
+    }
+    
+    ws.addEventListener('open', () => {
+        if (dot) dot.className = "portal-dot ok";
+        if (connText) connText.textContent = "connected";
+    });
+    
+    ws.addEventListener('close', () => {
+        if (dot) dot.className = "portal-dot";
+        if (connText) connText.textContent = "disconnected";
+        setTimeout(openWebSocket, 1500);
+    });
+    
+    ws.addEventListener('message', ev => {
+        try {
+            const m = JSON.parse(ev.data);
+            if (m.type === 'state' && m.data) {
+                const s = m.data;
+                if (s.intensity !== undefined) {
+                    masterIntensity = Math.round(s.intensity * 255);
+                    const el = document.getElementById("bright");
+                    if (el && !el.matches(':active')) {
+                        el.value = masterIntensity;
+                        const vLabel = document.getElementById("brightVal");
+                        if (vLabel) vLabel.textContent = Math.round((masterIntensity/255)*100) + "%";
+                    }
+                }
+                if (s.speed !== undefined) {
+                    playbackSpeed = s.speed;
+                    const el = document.getElementById("speed");
+                    if (el && !el.matches(':active')) {
+                        el.value = Math.round(playbackSpeed * 10);
+                        const vLabel = document.getElementById("speedVal");
+                        if (vLabel) vLabel.textContent = playbackSpeed.toFixed(1) + "x";
+                    }
+                }
+                if (s.startupFloor !== undefined) {
+                    startupFloor = s.startupFloor;
+                    const el = document.getElementById("startFloor");
+                    if (el && !el.matches(':active')) {
+                        el.value = Math.round(startupFloor * 100);
+                        const vLabel = document.getElementById("floorVal");
+                        if (vLabel) vLabel.textContent = Math.round(startupFloor * 100) + "%";
+                    }
+                }
+                if (s.numBins !== undefined) {
+                    numBins = s.numBins;
+                    if (s.dividers) dividers = s.dividers.slice();
+                    renderBinRows();
+                }
+                if (s.pattern) {
+                    const p = PATTERNS.find(pat => pat.id === s.pattern);
+                    if (p) {
+                        activePattern = p;
+                        const vLabel = document.getElementById("patternName");
+                        if (vLabel) vLabel.textContent = p.name;
+                    }
+                }
+            }
+        } catch (e) {}
+    });
+}
+
+if (isRealESP32) {
+    (async function initRealESP32() {
+        try {
+            // Fetch custom patterns first
+            const cpRes = await fetch('/json/custom-patterns');
+            const cpList = await cpRes.json();
+            cpList.forEach(p => {
+                // If it doesn't already exist in PATTERNS, add it
+                if (!PATTERNS.some(x => x.id === p.id)) {
+                    try {
+                        const ast = new Parser(tokenize(p.code)).parseProgram();
+                        const evalr = new Evaluator(ast);
+                        PATTERNS.push({
+                            id: p.id,
+                            name: p.name,
+                            category: "custom",
+                            desc: "User defined C++ haptic expression.",
+                            isCustom: true,
+                            code: p.code,
+                            func: (t) => evalr.run(t, frequencyShift, playbackSpeed, masterIntensity, startupFloor)
+                        });
+                    } catch(e) {}
+                }
+            });
+            renderCards();
+
+            const r = await fetch('/json');
+            const data = await r.json();
+            if (data.state) {
+                const s = data.state;
+                if (s.intensity !== undefined) {
+                    masterIntensity = Math.round(s.intensity * 255);
+                    const el = document.getElementById("bright");
+                    if (el) el.value = masterIntensity;
+                    const vLabel = document.getElementById("brightVal");
+                    if (vLabel) vLabel.textContent = Math.round((masterIntensity/255)*100) + "%";
+                }
+                if (s.speed !== undefined) {
+                    playbackSpeed = s.speed;
+                    const el = document.getElementById("speed");
+                    if (el) el.value = Math.round(playbackSpeed * 10);
+                    const vLabel = document.getElementById("speedVal");
+                    if (vLabel) vLabel.textContent = playbackSpeed.toFixed(1) + "x";
+                }
+                if (s.startupFloor !== undefined) {
+                    startupFloor = s.startupFloor;
+                    const el = document.getElementById("startFloor");
+                    if (el) el.value = Math.round(startupFloor * 100);
+                    const vLabel = document.getElementById("floorVal");
+                    if (vLabel) vLabel.textContent = Math.round(startupFloor * 100) + "%";
+                }
+                if (s.numBins !== undefined) {
+                    numBins = s.numBins;
+                    if (s.dividers) dividers = s.dividers.slice();
+                    renderBinRows();
+                }
+                if (s.pattern) {
+                    const p = PATTERNS.find(pat => pat.id === s.pattern);
+                    if (p) {
+                        activePattern = p;
+                        const vLabel = document.getElementById("patternName");
+                        if (vLabel) vLabel.textContent = p.name;
+                    }
+                }
+            }
+        } catch (e) {}
+        openWebSocket();
+    })();
+}
