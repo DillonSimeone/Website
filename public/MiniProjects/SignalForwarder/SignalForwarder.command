@@ -5,7 +5,7 @@
 # ═══════════════════════════════════════════════════
 
 APPNAME="SignalForwarder"
-ZIP_URL="https://dillonsimeone.com/MiniProjects/SignalForwarder/dist/SignalForwarder-macOS.zip"
+ZIP_URL="https://dillonsimeone.com/MiniProjects/SignalForwarder/release/SignalForwarder-macOS.zip"
 INSTALL_DIR="$HOME/SignalForwarder"
 
 clear
@@ -42,7 +42,7 @@ if [ ! -f "$INSTALL_DIR/app.py" ]; then
 
     # Download zip
     if command -v curl &> /dev/null; then
-        curl -L -o "/tmp/$APPNAME.zip" "$ZIP_URL"
+        curl -fL -o "/tmp/$APPNAME.zip" "$ZIP_URL"
     elif command -v wget &> /dev/null; then
         wget -O "/tmp/$APPNAME.zip" "$ZIP_URL"
     else
