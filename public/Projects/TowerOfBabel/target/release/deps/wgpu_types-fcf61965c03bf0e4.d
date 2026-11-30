@@ -1,0 +1,10 @@
+F:\Github\Website\public\Projects\TowerOfBabel\target\release\deps\wgpu_types-fcf61965c03bf0e4.d: C:\Users\DoctorNightmares\.cargo\registry\src\index.crates.io-1949cf8c6b5b557f\wgpu-types-23.0.0\src\lib.rs C:\Users\DoctorNightmares\.cargo\registry\src\index.crates.io-1949cf8c6b5b557f\wgpu-types-23.0.0\src\assertions.rs C:\Users\DoctorNightmares\.cargo\registry\src\index.crates.io-1949cf8c6b5b557f\wgpu-types-23.0.0\src\counters.rs C:\Users\DoctorNightmares\.cargo\registry\src\index.crates.io-1949cf8c6b5b557f\wgpu-types-23.0.0\src\math.rs
+
+F:\Github\Website\public\Projects\TowerOfBabel\target\release\deps\libwgpu_types-fcf61965c03bf0e4.rlib: C:\Users\DoctorNightmares\.cargo\registry\src\index.crates.io-1949cf8c6b5b557f\wgpu-types-23.0.0\src\lib.rs C:\Users\DoctorNightmares\.cargo\registry\src\index.crates.io-1949cf8c6b5b557f\wgpu-types-23.0.0\src\assertions.rs C:\Users\DoctorNightmares\.cargo\registry\src\index.crates.io-1949cf8c6b5b557f\wgpu-types-23.0.0\src\counters.rs C:\Users\DoctorNightmares\.cargo\registry\src\index.crates.io-1949cf8c6b5b557f\wgpu-types-23.0.0\src\math.rs
+
+F:\Github\Website\public\Projects\TowerOfBabel\target\release\deps\libwgpu_types-fcf61965c03bf0e4.rmeta: C:\Users\DoctorNightmares\.cargo\registry\src\index.crates.io-1949cf8c6b5b557f\wgpu-types-23.0.0\src\lib.rs C:\Users\DoctorNightmares\.cargo\registry\src\index.crates.io-1949cf8c6b5b557f\wgpu-types-23.0.0\src\assertions.rs C:\Users\DoctorNightmares\.cargo\registry\src\index.crates.io-1949cf8c6b5b557f\wgpu-types-23.0.0\src\counters.rs C:\Users\DoctorNightmares\.cargo\registry\src\index.crates.io-1949cf8c6b5b557f\wgpu-types-23.0.0\src\math.rs
+
+C:\Users\DoctorNightmares\.cargo\registry\src\index.crates.io-1949cf8c6b5b557f\wgpu-types-23.0.0\src\lib.rs:
+C:\Users\DoctorNightmares\.cargo\registry\src\index.crates.io-1949cf8c6b5b557f\wgpu-types-23.0.0\src\assertions.rs:
+C:\Users\DoctorNightmares\.cargo\registry\src\index.crates.io-1949cf8c6b5b557f\wgpu-types-23.0.0\src\counters.rs:
+C:\Users\DoctorNightmares\.cargo\registry\src\index.crates.io-1949cf8c6b5b557f\wgpu-types-23.0.0\src\math.rs:

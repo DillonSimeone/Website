@@ -1,0 +1,58 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>08 · Raymarched 3D Hero Portals</title>
+  <link rel="stylesheet" href="../shared/shader-hud.css" />
+  <link rel="stylesheet" href="./style.css" />
+</head>
+<body>
+  <canvas id="gl-canvas" aria-hidden="true"></canvas>
+
+  <main class="page">
+    <header class="hero-head">
+      <span class="badge">NON-EUCLIDEAN SDF RAYMARCHING · 3D DEPTH IN 2D CARDS</span>
+      <h1>Raymarched Hero Portals</h1>
+      <p>Each flat 2D card opens a true 3D raymarched dimension with real perspective parallax as you move your pointer across the viewport.</p>
+    </header>
+
+    <section class="portal-grid">
+      <article class="portal-card portal-0" data-portal="0">
+        <div class="portal-top">
+          <span class="portal-idx">PORTAL 01</span>
+          <span class="portal-pill">Infinite Repeat</span>
+        </div>
+        <div class="portal-bottom">
+          <h2>Infinite Corridor</h2>
+          <p>Modulo domain repetition carves endless architectural arches with volumetric cyan guide rails.</p>
+        </div>
+      </article>
+
+      <article class="portal-card portal-1" data-portal="1">
+        <div class="portal-top">
+          <span class="portal-idx">PORTAL 02</span>
+          <span class="portal-pill">Octahedron SDF</span>
+        </div>
+        <div class="portal-bottom">
+          <h2>Octahedral Shrine</h2>
+          <p>A levitating crystal octahedron rotates inside a recessed chamber with pulsing core emission.</p>
+        </div>
+      </article>
+
+      <article class="portal-card portal-2" data-portal="2">
+        <div class="portal-top">
+          <span class="portal-idx">PORTAL 03</span>
+          <span class="portal-pill">Twisted Torus</span>
+        </div>
+        <div class="portal-bottom">
+          <h2>Liquid Crystal Torus</h2>
+          <p>Space-twisted SDF geometry with Fresnel thin-film iridescence suspended in a deep specular void.</p>
+        </div>
+      </article>
+    </section>
+  </main>
+
+  <script type="module" src="./script.js"></script>
+</body>
+</html>

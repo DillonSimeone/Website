@@ -1,0 +1,62 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>10 · GPU Particle DOM Transitions</title>
+  <link rel="stylesheet" href="../shared/shader-hud.css" />
+  <link rel="stylesheet" href="./style.css" />
+</head>
+<body>
+  <canvas id="gl-canvas" aria-hidden="true"></canvas>
+
+  <main class="app">
+    <header class="view-nav">
+      <div class="brand">PARTICLE // DOM</div>
+      <div class="tabs" role="tablist" aria-label="Layout Views">
+        <button class="tab-btn is-active" data-view="0" role="tab" aria-selected="true">Hero</button>
+        <button class="tab-btn" data-view="1" role="tab" aria-selected="false">Grid</button>
+        <button class="tab-btn" data-view="2" role="tab" aria-selected="false">Specs</button>
+      </div>
+      <button class="replay-btn" id="btn-replay">Replay Morph</button>
+    </header>
+
+    <section class="stage-shell" id="stage-shell">
+      <!-- View 0: Hero -->
+      <div class="dom-view is-active" data-view-panel="0">
+        <span class="eyebrow">VIEW 01 · HERO ARCHITECTURE</span>
+        <h1>Disintegrate &amp; Reassemble UI on the GPU.</h1>
+        <p class="lead">Click <strong>Grid</strong> or <strong>Specs</strong> above. Thousands of WebGL particles sample the current layout, swirl through a curl vortex, and reform into the next view.</p>
+        <div class="hero-actions">
+          <button class="cta-btn" data-jump="1">Morph to Grid →</button>
+          <button class="cta-btn cta-ghost" data-jump="2">Jump to Specs</button>
+        </div>
+      </div>
+
+      <!-- View 1: Grid -->
+      <div class="dom-view" data-view-panel="1">
+        <span class="eyebrow">VIEW 02 · FEATURE BENTO GRID</span>
+        <div class="feature-grid">
+          <article class="f-card"><h3>9,000+ GPU Points</h3><p>Interpolated smoothly in a single vertex shader draw call.</p></article>
+          <article class="f-card"><h3>Vortex Swirl</h3><p>Mid-flight angular curl and depth scatter driven by per-particle seeds.</p></article>
+          <article class="f-card"><h3>Color Morph</h3><p>Each particle smoothly blends its sampled RGBA palette between views.</p></article>
+          <article class="f-card"><h3>Zero Reflow</h3><p>DOM views crossfade cleanly once particles lock into their target pixels.</p></article>
+        </div>
+      </div>
+
+      <!-- View 2: Specs -->
+      <div class="dom-view" data-view-panel="2">
+        <span class="eyebrow">VIEW 03 · PIPELINE SPECIFICATIONS</span>
+        <div class="specs-list">
+          <div class="spec-row"><span>Render Primitive</span><strong>gl.POINTS (Additive + Alpha Blend)</strong></div>
+          <div class="spec-row"><span>Particle Count</span><strong id="particle-count-label">9,600</strong></div>
+          <div class="spec-row"><span>Interpolation</span><strong>Cubic Ease-In-Out + Staggered Seed</strong></div>
+          <div class="spec-row"><span>Fallback Mode</span><strong>CSS Opacity + TranslateY Crossfade</strong></div>
+        </div>
+      </div>
+    </section>
+  </main>
+
+  <script type="module" src="./script.js"></script>
+</body>
+</html>

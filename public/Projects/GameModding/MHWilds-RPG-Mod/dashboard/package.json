@@ -1,0 +1,13 @@
+{
+  "name": "mhwilds-rpg-dashboard",
+  "version": "1.0.0",
+  "description": "External HTML5/Express.js vertical dashboard & telemetry UI for MH Wilds RPG Mod",
+  "main": "server.js",
+  "scripts": {
+    "start": "node server.js",
+    "test": "node ../tests/test_all.js"
+  },
+  "dependencies": {
+    "express": "^4.21.2"
+  }
+}

@@ -1006,3 +1006,165 @@ body {
     padding: 40px 16px;
   }
 }
+
+/* =========================================================
+   3-Tab HUD Switcher (2Dimension-Basic | Shader | Kinetic)
+   ========================================================= */
+.hud-tabs {
+  display: inline-flex;
+  flex-wrap: wrap;
+  justify-content: center;
+  gap: 8px;
+  margin-top: 32px;
+  padding: 6px;
+  border-radius: 999px;
+  background: rgba(255, 255, 255, 0.04);
+  border: 1px solid rgba(255, 255, 255, 0.1);
+  backdrop-filter: blur(12px);
+}
+
+.hud-tab {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  font-family: var(--font-display);
+  font-size: 0.95rem;
+  font-weight: 600;
+  color: var(--text-muted);
+  background: transparent;
+  border: 1px solid transparent;
+  padding: 10px 20px;
+  border-radius: 999px;
+  cursor: pointer;
+  transition: all 0.22s ease;
+}
+
+.hud-tab:hover {
+  color: #fff;
+  background: rgba(255, 255, 255, 0.06);
+}
+
+.hud-tab.active {
+  color: #09090b;
+  background: linear-gradient(135deg, #f4f4f5, #d4d4d8);
+  box-shadow: 0 4px 18px rgba(255, 255, 255, 0.18);
+}
+
+.hud-tab[data-tab="shader"].active {
+  background: linear-gradient(135deg, #38bdf8, #a855f7);
+  color: #07080d;
+  box-shadow: 0 4px 20px rgba(56, 189, 248, 0.35);
+}
+
+.hud-tab[data-tab="kinetic"].active {
+  background: linear-gradient(135deg, #34d399, #22d3ee);
+  color: #07080d;
+  box-shadow: 0 4px 20px rgba(52, 211, 153, 0.35);
+}
+
+.tab-count {
+  font-family: var(--font-sans);
+  font-size: 0.72rem;
+  font-weight: 700;
+  padding: 2px 7px;
+  border-radius: 999px;
+  background: rgba(0, 0, 0, 0.22);
+  color: inherit;
+}
+
+.tab-panel[hidden] {
+  display: none;
+}
+
+.panel-banner {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: space-between;
+  align-items: center;
+  gap: 16px;
+  padding: 18px 24px;
+  margin-bottom: 30px;
+  border-radius: 16px;
+  border: 1px solid rgba(56, 189, 248, 0.25);
+  background: rgba(56, 189, 248, 0.06);
+  color: #e2e8f0;
+  font-size: 0.94rem;
+  line-height: 1.5;
+}
+
+.panel-banner.kinetic-banner {
+  border-color: rgba(52, 211, 153, 0.28);
+  background: rgba(52, 211, 153, 0.06);
+}
+
+.panel-banner code {
+  background: rgba(0, 0, 0, 0.35);
+  padding: 2px 6px;
+  border-radius: 5px;
+  font-size: 0.85em;
+  color: #6ee7b7;
+}
+
+.banner-link {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  white-space: nowrap;
+  text-decoration: none;
+  font-weight: 700;
+  font-size: 0.85rem;
+  color: #07080d;
+  background: linear-gradient(135deg, #38bdf8, #a855f7);
+  padding: 9px 16px;
+  border-radius: 999px;
+  transition: filter 0.2s ease;
+}
+
+.banner-link:hover {
+  filter: brightness(1.12);
+}
+
+/* Shader & Kinetic Hub Card Themes */
+.c-shader {
+  background: linear-gradient(155deg, rgba(17, 24, 39, 0.92), rgba(30, 20, 56, 0.88));
+  border: 1px solid rgba(56, 189, 248, 0.22);
+}
+
+.c-shader:hover {
+  transform: translateY(-5px);
+  border-color: #38bdf8;
+  box-shadow: 0 12px 32px rgba(56, 189, 248, 0.22), inset 0 0 18px rgba(168, 85, 247, 0.14);
+}
+
+.c-shader .style-number {
+  color: #38bdf8;
+  opacity: 0.7;
+}
+
+.c-shader:hover .card-tag {
+  background: #38bdf8;
+  color: #07080d;
+  border-color: #38bdf8;
+}
+
+.c-kinetic {
+  background: linear-gradient(155deg, rgba(12, 24, 24, 0.92), rgba(15, 23, 42, 0.9));
+  border: 1px solid rgba(52, 211, 153, 0.22);
+}
+
+.c-kinetic:hover {
+  transform: translateY(-5px);
+  border-color: #34d399;
+  box-shadow: 0 12px 32px rgba(52, 211, 153, 0.22), inset 0 0 18px rgba(34, 211, 238, 0.12);
+}
+
+.c-kinetic .style-number {
+  color: #34d399;
+  opacity: 0.7;
+}
+
+.c-kinetic:hover .card-tag {
+  background: #34d399;
+  color: #07080d;
+  border-color: #34d399;
+}

@@ -1,0 +1,39 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>06 · Liquid &amp; Chromatic Shader Typography</title>
+  <link rel="stylesheet" href="../shared/shader-hud.css" />
+  <link rel="stylesheet" href="./style.css" />
+</head>
+<body>
+  <main class="editorial-page">
+    <header class="masthead">
+      <span class="issue">ISSUE 06 · KINETIC TYPE LAB</span>
+      <div class="preset-bar" role="group" aria-label="Typography style presets">
+        <button class="preset-btn is-active" data-preset="editorial">Editorial</button>
+        <button class="preset-btn" data-preset="brutalist">Brutalist</button>
+        <button class="preset-btn" data-preset="swiss">Swiss Grid</button>
+      </div>
+    </header>
+
+    <section class="type-stage" id="type-stage">
+      <canvas id="gl-canvas" aria-label="Interactive shader typography canvas"></canvas>
+      <div class="fallback-type" aria-hidden="true">
+        <p class="fb-kicker">HIGH-DPI CANVAS → WEBGL TEXTURE</p>
+        <h1 id="fb-headline">LIQUID<br />CHROMATIC<br />TYPOGRAPHY</h1>
+        <p class="fb-sub">Hover to ripple ink across letterforms with RGB dispersion &amp; heat-shimmer dissolve.</p>
+      </div>
+    </section>
+
+    <footer class="specs-strip">
+      <div><strong>Hover</strong> — Radial liquid wave distortion</div>
+      <div><strong>Velocity</strong> — Dynamic RGB chromatic split</div>
+      <div><strong>HUD Slider</strong> — Organic heat-shimmer dissolve</div>
+    </footer>
+  </main>
+
+  <script type="module" src="./script.js"></script>
+</body>
+</html>

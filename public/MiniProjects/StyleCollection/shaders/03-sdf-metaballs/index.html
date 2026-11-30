@@ -1,0 +1,52 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>03 · SDF Morphing Metaball UI</title>
+  <link rel="stylesheet" href="../shared/shader-hud.css" />
+  <link rel="stylesheet" href="./style.css" />
+</head>
+<body>
+  <canvas id="gl-canvas" aria-hidden="true"></canvas>
+
+  <main class="layout">
+    <header class="intro">
+      <span class="badge">2D SIGNED DISTANCE FIELD · POLYNOMIAL SMIN</span>
+      <h1>Liquid Metaball UI</h1>
+      <p>Move your cursor across the navigation dock and action cluster. Separate DOM buttons fuse into one continuous fluid surface via GPU smooth-minimum blending.</p>
+    </header>
+
+    <nav class="meta-dock" aria-label="Metaball navigation">
+      <button class="meta-pill is-active" data-meta="0">Overview</button>
+      <button class="meta-pill" data-meta="1">Shaders</button>
+      <button class="meta-pill" data-meta="2">Materials</button>
+      <button class="meta-pill" data-meta="3">Optics</button>
+      <button class="meta-pill" data-meta="4">Export</button>
+    </nav>
+
+    <section class="status-panel">
+      <div class="status-label">ACTIVE ROUTE</div>
+      <div class="status-value" id="active-route">Overview</div>
+      <p class="status-desc" id="route-desc">Hover or click any pill above — the liquid selector bridges across empty space before snapping into place.</p>
+    </section>
+
+    <section class="action-cluster" aria-label="Metaball action buttons">
+      <button class="meta-action" data-meta="5">
+        <span class="action-icon">✦</span>
+        <span>Generate</span>
+      </button>
+      <button class="meta-action" data-meta="6">
+        <span class="action-icon">◈</span>
+        <span>Morph</span>
+      </button>
+      <button class="meta-action" data-meta="7">
+        <span class="action-icon">↗</span>
+        <span>Deploy</span>
+      </button>
+    </section>
+  </main>
+
+  <script type="module" src="./script.js"></script>
+</body>
+</html>

@@ -12,11 +12,28 @@
 <body>
   <div class="hub-container">
     <header class="hub-header">
-      <div class="subtitle-badge">Beyond Glassmorphism</div>
+      <div class="subtitle-badge" id="hub-badge">Beyond Glassmorphism</div>
       <h1 class="hub-title">Style Collection</h1>
-      <p class="hub-description">An interactive exploration of diverse web aesthetics. Dive into each folder to explore fully-realized layouts, animations, and typography pairs.</p>
+      <p class="hub-description" id="hub-description">An interactive exploration of diverse web aesthetics. Dive into each folder to explore fully-realized layouts, animations, and typography pairs.</p>
+
+      <nav class="hud-tabs" role="tablist" aria-label="Style Collection Modes">
+        <button type="button" class="hud-tab active" role="tab" aria-selected="true" data-tab="basic">
+          <span>2Dimension-Basic</span>
+          <span class="tab-count">50</span>
+        </button>
+        <button type="button" class="hud-tab" role="tab" aria-selected="false" data-tab="shader">
+          <span>Shader</span>
+          <span class="tab-count">10</span>
+        </button>
+        <button type="button" class="hud-tab" role="tab" aria-selected="false" data-tab="kinetic">
+          <span>Kinetic</span>
+          <span class="tab-count">10</span>
+        </button>
+      </nav>
     </header>
 
+    <!-- TAB 1: 2Dimension-Basic (50 Aesthetics) -->
+    <section class="tab-panel active" data-panel="basic" role="tabpanel">
     <main class="hub-grid">
       <!-- Card 1: Neobrutalism -->
       <a href="neobrutalism/index.html" class="hub-card c-neobrutal">
@@ -568,6 +585,230 @@
         </div>
       </a>
     </main>
+    </section>
+
+    <!-- TAB 2: Shader (10 Web-Design Shaders Overcoming CSS Limits) -->
+    <section class="tab-panel" data-panel="shader" role="tabpanel" hidden>
+      <div class="panel-banner">
+        <div>
+          <strong>Web-Design Shaders</strong> — 10 GPU techniques that break past CSS limits, each with a floating Shader Inspector HUD, live uniform sliders, CSS fallback toggle, and GLSL viewer.
+        </div>
+        <a href="../ShaderArchive/index.html" class="banner-link">Open Central Shader Archive &rarr;</a>
+      </div>
+
+      <div class="hub-grid">
+        <a href="shaders/01-style-atlas/index.html" class="hub-card c-shader">
+          <div class="card-bg-effect"></div>
+          <div class="card-content">
+            <div class="style-number">S01</div>
+            <h2 class="card-title">Single-Shader Page Style Atlas</h2>
+            <p class="card-desc">One fullscreen GLSL pass renders backgrounds, bevels, shadows, and hover glows for every DOM rect passed as uniforms.</p>
+            <div class="card-tag">STYLE ATLAS / 1 PASS</div>
+          </div>
+        </a>
+
+        <a href="shaders/02-optical-glass/index.html" class="hub-card c-shader">
+          <div class="card-bg-effect"></div>
+          <div class="card-content">
+            <div class="style-number">S02</div>
+            <h2 class="card-title">Optical Refraction &amp; Caustics</h2>
+            <p class="card-desc">True Snell's-law refraction, RGB chromatic dispersion, and specular caustics through live draggable glass UI panels.</p>
+            <div class="card-tag">SNELL / CAUSTICS</div>
+          </div>
+        </a>
+
+        <a href="shaders/03-sdf-metaballs/index.html" class="hub-card c-shader">
+          <div class="card-bg-effect"></div>
+          <div class="card-content">
+            <div class="style-number">S03</div>
+            <h2 class="card-title">SDF Morphing Metaball UI</h2>
+            <p class="card-desc">Liquid nav pills and action buttons that physically fuse, stretch, and split at 60fps via 2D Signed Distance Fields.</p>
+            <div class="card-tag">SDF / LIQUID UI</div>
+          </div>
+        </a>
+
+        <a href="shaders/04-procedural-materials/index.html" class="hub-card c-shader">
+          <div class="card-bg-effect"></div>
+          <div class="card-content">
+            <div class="style-number">S04</div>
+            <h2 class="card-title">GPU Procedural Material Surfaces</h2>
+            <p class="card-desc">Cursor-lit anisotropic brushed aluminum, oil-slick iridescence, velvet sheen, and woven carbon fiber cards.</p>
+            <div class="card-tag">PBR / PROCEDURAL</div>
+          </div>
+        </a>
+
+        <a href="shaders/05-fluid-hero-mask/index.html" class="hub-card c-shader">
+          <div class="card-bg-effect"></div>
+          <div class="card-content">
+            <div class="style-number">S05</div>
+            <h2 class="card-title">Curl-Noise Fluid Hero &amp; Mask</h2>
+            <p class="card-desc">Pointer-driven curl-noise liquid ink that advects with cursor velocity and dynamically masks bold DOM typography.</p>
+            <div class="card-tag">FLUID / MASKING</div>
+          </div>
+        </a>
+
+        <a href="shaders/06-kinetic-typography/index.html" class="hub-card c-shader">
+          <div class="card-bg-effect"></div>
+          <div class="card-content">
+            <div class="style-number">S06</div>
+            <h2 class="card-title">Liquid &amp; Chromatic Typography</h2>
+            <p class="card-desc">High-DPI canvas-to-texture headlines with real-time hover ripples, RGB chromatic split, and heat-shimmer dissolve.</p>
+            <div class="card-tag">SHADER TYPE / RGB</div>
+          </div>
+        </a>
+
+        <a href="shaders/07-reaction-diffusion/index.html" class="hub-card c-shader">
+          <div class="card-bg-effect"></div>
+          <div class="card-content">
+            <div class="style-number">S07</div>
+            <h2 class="card-title">Reaction-Diffusion Borders</h2>
+            <p class="card-desc">Ping-pong framebuffer Gray-Scott simulation growing living coral and maze patterns along card borders on hover.</p>
+            <div class="card-tag">GRAY-SCOTT / FBO</div>
+          </div>
+        </a>
+
+        <a href="shaders/08-raymarched-portals/index.html" class="hub-card c-shader">
+          <div class="card-bg-effect"></div>
+          <div class="card-content">
+            <div class="style-number">S08</div>
+            <h2 class="card-title">Raymarched 3D Hero Portals</h2>
+            <p class="card-desc">Standard 2D cards acting as non-Euclidean depth windows into infinite raymarched spaces with mouse parallax.</p>
+            <div class="card-tag">RAYMARCH / PORTAL</div>
+          </div>
+        </a>
+
+        <a href="shaders/09-masked-postprocess/index.html" class="hub-card c-shader">
+          <div class="card-bg-effect"></div>
+          <div class="card-content">
+            <div class="style-number">S09</div>
+            <h2 class="card-title">Selective Post-Process Lens</h2>
+            <p class="card-desc">Cursor-masked WebGL post-processing pass switching live between CRT scanlines, CMYK halftone, and Masked ASCII.</p>
+            <div class="card-tag">POST-FX / ASCII</div>
+          </div>
+        </a>
+
+        <a href="shaders/10-particle-dom-transitions/index.html" class="hub-card c-shader">
+          <div class="card-bg-effect"></div>
+          <div class="card-content">
+            <div class="style-number">S10</div>
+            <h2 class="card-title">GPU Particle DOM Transitions</h2>
+            <p class="card-desc">Switching page views disintegrates layouts into thousands of physics-driven GPU particles that swirl and reassemble.</p>
+            <div class="card-tag">GPU PARTICLES / TRANSITION</div>
+          </div>
+        </a>
+      </div>
+    </section>
+
+    <!-- TAB 3: Kinetic (Reusable Kinetic Building Blocks) -->
+    <section class="tab-panel" data-panel="kinetic" role="tabpanel" hidden>
+      <div class="panel-banner kinetic-banner">
+        <div>
+          <strong>Kinetic Website Building Blocks</strong> — 10 zero-build vanilla ES modules (<code>kinetic/kit/*.js</code>) distilled from <em>CyberDeck</em>, <em>DJwish</em>, <em>Library</em>, and <em>Labyrinth</em>, each with a live playground and copyable drop-in snippet.
+        </div>
+      </div>
+
+      <div class="hub-grid">
+        <a href="kinetic/01-scroll-rail/index.html" class="hub-card c-kinetic">
+          <div class="card-bg-effect"></div>
+          <div class="card-content">
+            <div class="style-number">K01</div>
+            <h2 class="card-title">Scroll-Driven Camera Rail</h2>
+            <p class="card-desc">Wheel, touch, and keyboard-driven smooth progress along waypoints with section dots and prev/next pills.</p>
+            <div class="card-tag">DJWISH / LABYRINTH</div>
+          </div>
+        </a>
+
+        <a href="kinetic/02-pose-director/index.html" class="hub-card c-kinetic">
+          <div class="card-bg-effect"></div>
+          <div class="card-content">
+            <div class="style-number">K02</div>
+            <h2 class="card-title">Named Camera Pose Director</h2>
+            <p class="card-desc">Spring-damped transitions between named camera viewpoints and transforms with subtle idle micro-breathing.</p>
+            <div class="card-tag">CYBERDECK / POSES</div>
+          </div>
+        </a>
+
+        <a href="kinetic/03-css3d-stage/index.html" class="hub-card c-kinetic">
+          <div class="card-bg-effect"></div>
+          <div class="card-content">
+            <div class="style-number">K03</div>
+            <h2 class="card-title">Hybrid WebGL + CSS3D Stage</h2>
+            <p class="card-desc">Projects real clickable HTML cards into a 3D perspective stage with synchronized camera pan, tilt, and depth sorting.</p>
+            <div class="card-tag">DJWISH / CSS3D</div>
+          </div>
+        </a>
+
+        <a href="kinetic/04-boot-veil/index.html" class="hub-card c-kinetic">
+          <div class="card-bg-effect"></div>
+          <div class="card-content">
+            <div class="style-number">K04</div>
+            <h2 class="card-title">Cinematic Boot Veil &amp; Intro</h2>
+            <p class="card-desc">Staged entrance choreography with skippable [SPACE] flight, curtain dissolve, replay hook, and reduced-motion skip.</p>
+            <div class="card-tag">DJWISH / LIBRARY</div>
+          </div>
+        </a>
+
+        <a href="kinetic/05-object-reader/index.html" class="hub-card c-kinetic">
+          <div class="card-bg-effect"></div>
+          <div class="card-content">
+            <div class="style-number">K05</div>
+            <h2 class="card-title">Spatial Object-to-Reader Focus</h2>
+            <p class="card-desc">Clicking an in-world spatial card or tome smoothly pulls it into a crisp readable overlay and returns on Esc.</p>
+            <div class="card-tag">LIBRARY / LABYRINTH</div>
+          </div>
+        </a>
+
+        <a href="kinetic/06-telemetry-hud/index.html" class="hub-card c-kinetic">
+          <div class="card-bg-effect"></div>
+          <div class="card-content">
+            <div class="style-number">K06</div>
+            <h2 class="card-title">Telemetry HUD &amp; Override Drawer</h2>
+            <p class="card-desc">Floating FPS readout, blinking status badges, live metrics, and a collapsible diagnostics override panel.</p>
+            <div class="card-tag">CYBERDECK / HUD</div>
+          </div>
+        </a>
+
+        <a href="kinetic/07-theme-bus/index.html" class="hub-card c-kinetic">
+          <div class="card-bg-effect"></div>
+          <div class="card-content">
+            <div class="style-number">K07</div>
+            <h2 class="card-title">Global Theme &amp; Uniform Bus</h2>
+            <p class="card-desc">Single pub/sub controller synchronizing CSS custom properties and WebGL/canvas palettes across global themes.</p>
+            <div class="card-tag">DJWISH / CYBERDECK</div>
+          </div>
+        </a>
+
+        <a href="kinetic/08-radial-disc/index.html" class="hub-card c-kinetic">
+          <div class="card-bg-effect"></div>
+          <div class="card-content">
+            <div class="style-number">K08</div>
+            <h2 class="card-title">Diegetic Radial Control Disc</h2>
+            <p class="card-desc">Tactile circular rotary settings and navigation wheel toggled via button or [S] with pointer-angle selection.</p>
+            <div class="card-tag">DJWISH / RADIAL</div>
+          </div>
+        </a>
+
+        <a href="kinetic/09-secret-portal/index.html" class="hub-card c-kinetic">
+          <div class="card-bg-effect"></div>
+          <div class="card-content">
+            <div class="style-number">K09</div>
+            <h2 class="card-title">Gesture-Hold Secret Portal</h2>
+            <p class="card-desc">Press-and-hold radial progress trigger paired with pushState/popstate reversible alternate-layer transitions.</p>
+            <div class="card-tag">LIBRARY / PORTAL</div>
+          </div>
+        </a>
+
+        <a href="kinetic/10-ambient-world/index.html" class="hub-card c-kinetic">
+          <div class="card-bg-effect"></div>
+          <div class="card-content">
+            <div class="style-number">K10</div>
+            <h2 class="card-title">Drag-to-Look &amp; Ambient Loop</h2>
+            <p class="card-desc">Damped pointer drag-to-look parallax, drifting ambient entities, and toggleable generative Web Audio drone.</p>
+            <div class="card-tag">LIBRARY / LABYRINTH</div>
+          </div>
+        </a>
+      </div>
+    </section>
   </div>
   <script src="script.js"></script>
 </body>
