@@ -3,7 +3,7 @@ const fs = require('fs');
 const path = require('path');
 const rpgMath = require('./rpg_math');
 
-const DEFAULT_DATA_DIR = 'X:\\SteamLibrary\\steamapps\\common\\MonsterHunterWilds\\reframework\\data\\rpg_mod';
+const DEFAULT_DATA_DIR = 'E:\\SteamLibrary\\steamapps\\common\\MonsterHunterWilds\\reframework\\data\\rpg_mod';
 
 const ALLOWED_CONFIG_KEYS = new Set([
   'run_speed_mult',

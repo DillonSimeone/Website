@@ -32,7 +32,8 @@ local function load_modules(is_reload)
     QoLHooks    = require("mhw_rpg.hooks_qol")
 
     state.config = IPC.load_config()
-    state.profile = IPC.load_save(Core)
+    local load_warn
+    state.profile, load_warn = IPC.load_save(Core, state.config.power_scale_mult)
 
     ctx.core = Core
     ctx.ipc = IPC
@@ -41,6 +42,9 @@ local function load_modules(is_reload)
     ctx.profile = state.profile
     ctx.log = push_log
 
+    if load_warn then
+        push_log("[Save] " .. tostring(load_warn))
+    end
     push_log((is_reload and "[Hot-Reload] " or "") .. "MH Wilds RPG Mod loaded. Total Level = " .. tostring(state.profile.total_level))
     CombatHooks.init(ctx)
     QoLHooks.init(ctx)
@@ -50,6 +54,7 @@ end
 load_modules(false)
 
 local function trigger_reset()
+    IPC.flush_save_if_due(state.profile, true)
     if reframework and reframework.reset_scripts then
         push_log("[Hot-Reload] Calling reframework:reset_scripts()...")
         IPC.write_state(state.profile, state.config, state.telemetry)
@@ -66,11 +71,11 @@ local function handle_commands()
             local ok, msg = DevHarness.run_discovery()
             push_log((ok and "[Discovery] " or "[Discovery ERR] ") .. tostring(msg))
         elseif cmd.type == "reset_profile" then
-            state.profile = Core.new_profile()
+            state.profile = Core.new_profile(state.config.power_scale_mult)
             ctx.profile = state.profile
             _G.__MHW_RPG_LOOT_LOG = {}
             _G.__MHW_RPG_LOOT_TOTALS = {}
-            IPC.write_save(state.profile)
+            IPC.write_save(state.profile, true)
             push_log("Profile reset to Lv. 1 across all 14 weapons.")
         elseif cmd.type == "reload_scripts" then
             trigger_reset()
@@ -104,9 +109,14 @@ if re and re.on_frame then
         local now = os.clock()
         if now - state.last_ipc_time >= 0.75 then
             state.last_ipc_time = now
+            local prev_pscale = state.config and state.config.power_scale_mult or 1.0
             state.config = IPC.load_config()
             ctx.config = state.config
+            if state.config.power_scale_mult ~= prev_pscale then
+                Core.recompute_stats(state.profile, state.config.power_scale_mult)
+            end
             handle_commands()
+            IPC.flush_save_if_due(state.profile, false)
             IPC.write_state(state.profile, state.config, state.telemetry)
         end
     end)

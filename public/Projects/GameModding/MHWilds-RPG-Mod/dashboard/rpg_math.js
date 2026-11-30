@@ -46,7 +46,10 @@ function calcMonsterXp(maxHp, rank = 'low', partBreaks = 0) {
   return Math.floor((hp / 10) * mult * (1 + Math.max(0, partBreaks) * 0.08));
 }
 
-function recomputeStats(profile) {
+function recomputeStats(profile, powerScale) {
+  const pscale = powerScale ?? profile._power_scale ?? 1.0;
+  profile._power_scale = pscale;
+
   const stats = { STR: 0, DEX: 0, INT: 0, VIT: 0, AGI: 0, LUCK: 0 };
   let totalLevel = 1;
 
@@ -73,29 +76,72 @@ function recomputeStats(profile) {
   profile.stats = stats;
   profile.total_level = totalLevel;
 
-  const vitDr = (stats.VIT / (stats.VIT + 250)) * 0.50;
-  const stamRed = (stats.AGI / (stats.AGI + 200)) * 0.45;
-  const roarResistLv = stats.VIT >= 50 ? 3 : stats.VIT >= 30 ? 2 : stats.VIT >= 15 ? 1 : 0;
+  const effStr = stats.STR * pscale;
+  const effDex = stats.DEX * pscale;
+  const effInt = stats.INT * pscale;
+  const effVit = stats.VIT * pscale;
+  const effAgi = stats.AGI * pscale;
+  const effLuck = stats.LUCK * pscale;
+
+  const stamSave = Math.min(75.0, effAgi * 0.40);
+  const roarResistLv = effVit >= 50 ? 3 : effVit >= 30 ? 2 : effVit >= 15 ? 1 : 0;
+  const stunResistLv = effVit >= 75 ? 3 : effVit >= 45 ? 2 : effVit >= 20 ? 1 : 0;
+  const flinchFreeLv = effVit >= 60 ? 3 : effVit >= 35 ? 2 : effVit >= 15 ? 1 : 0;
+  const windResistLv = effVit >= 75 ? 3 : effVit >= 45 ? 2 : effVit >= 20 ? 1 : 0;
+  const statusImmuneLv = effVit >= 80 ? 3 : effVit >= 55 ? 2 : effVit >= 30 ? 1 : 0;
+  const tremorResistLv = effStr >= 75 ? 3 : effStr >= 45 ? 2 : effStr >= 20 ? 1 : 0;
+  const fastEatingLv = effAgi >= 60 ? 3 : effAgi >= 35 ? 2 : effAgi >= 15 ? 1 : 0;
+  const sharpenSkip = effDex >= 60 ? 3 : effDex >= 35 ? 2 : effDex >= 15 ? 1 : 0;
 
   profile.derived = {
-    true_raw_pct: round2(stats.STR * 0.50),
-    partbreak_pct: round2(stats.STR * 0.30),
-    affinity_pct: round2(stats.DEX * 0.45),
-    crit_damage_pct: round2(stats.DEX * 0.25),
-    attack_speed_pct: round2(stats.DEX * 0.50),
-    element_pct: round2(stats.INT * 0.80),
-    max_hp_bonus: round2(stats.VIT * 1.20),
-    damage_reduction_pct: round2(vitDr * 100),
+    true_raw_pct: round2(effStr * 0.50),
+    partbreak_pct: round2(effStr * 0.30),
+    ko_stun_pct: round2(effStr * 0.40),
+    grab_escape_pct: round2(effStr * 0.80),
+    guard_power_add: Math.floor(effStr * 0.50),
+    tremor_resist_lv: tremorResistLv,
+    egg_carry_pct: round2(effStr * 0.75),
+    affinity_pct: round2(effDex * 0.45),
+    crit_damage_pct: round2(effDex * 0.25),
+    attack_speed_pct: round2(effDex * 0.50),
+    reload_speed_pct: round2(effDex * 0.50),
+    charge_speed_pct: round2(effDex * 0.45),
+    morph_speed_pct: round2(effDex * 0.45),
+    razor_sharp_pct: round2(Math.min(90.0, effDex * 0.40)),
+    sharpen_skip: sharpenSkip,
+    element_pct: round2(effInt * 0.80),
+    item_duration_pct: round2(effInt * 0.80),
+    gauge_duration_pct: round2(effInt * 0.80),
+    mantle_duration_pct: round2(effInt * 0.70),
+    mantle_cd_save_pct: round2(Math.min(85.0, effInt * 0.50)),
+    wide_range_pct: round2(effInt * 1.00),
+    palico_power_pct: round2((effInt + effLuck) * 0.45),
+    max_hp_bonus: round2(effVit * 1.20),
+    defense_bonus_pct: round2(effVit * 0.60),
+    defense_flat_bonus: round2(effVit * 1.50),
+    guard_chip_save_pct: round2(Math.min(90.0, effVit * 0.45)),
+    heal_speed_pct: round2(effVit * 0.60),
+    passive_regen: round2(effVit * 0.08),
     roar_resist_lv: roarResistLv,
-    move_speed_pct: round2(stats.AGI * 0.35),
-    stamina_save_pct: round2(stamRed * 100),
-    bonus_loot_pct: round2(stats.LUCK * 0.60),
+    stun_resist_lv: stunResistLv,
+    flinch_free_lv: flinchFreeLv,
+    wind_resist_lv: windResistLv,
+    status_immune_lv: statusImmuneLv,
+    move_speed_pct: round2(effAgi * 0.35),
+    sheathe_speed_pct: round2(effAgi * 0.55),
+    traversal_speed_pct: round2(effAgi * 0.65),
+    sneak_speed_pct: round2(effAgi * 0.75),
+    fast_eating_lv: fastEatingLv,
+    stamina_save_pct: round2(stamSave),
+    bonus_loot_pct: round2(effLuck * 0.60),
+    free_meal_pct: round2(Math.min(90.0, effLuck * 0.60)),
+    spare_shot_pct: round2(Math.min(90.0, effLuck * 0.50)),
   };
 
   return profile;
 }
 
-function createDefaultProfile() {
+function createDefaultProfile(powerScale = 1.0) {
   const weapons = {};
   for (const w of WEAPONS) {
     weapons[w.id] = { level: 1, xp: 0, xp_next: xpToNext(1), kills: 0, total_xp: 0 };
@@ -106,13 +152,13 @@ function createDefaultProfile() {
   }
   return recomputeStats({
     version: 1,
-    equipped_weapon: 'dual_blades',
+    equipped_weapon: 'great_sword',
     weapons,
     skills,
     stats: {},
     derived: {},
-    total_level: WEAPONS.length,
-  });
+    total_level: 1,
+  }, powerScale);
 }
 
 function addWeaponXp(profile, weaponId, amount, xpRate = 1.0) {

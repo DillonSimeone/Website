@@ -1,5 +1,5 @@
 param(
-    [string]$GameDir = "X:\SteamLibrary\steamapps\common\MonsterHunterWilds"
+    [string]$GameDir = "E:\SteamLibrary\steamapps\common\MonsterHunterWilds"
 )
 
 $ErrorActionPreference = "Stop"

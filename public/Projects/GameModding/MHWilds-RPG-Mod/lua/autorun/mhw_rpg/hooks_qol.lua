@@ -1,6 +1,6 @@
 -- Instant Carve (Hagitori + pickupItem popup), Endemic Auto-Collect (cEmModuleCollect),
--- Proximity Auto-Gather (Mining / Bone / Botany classification by ItemDef.NameString),
--- Athletics traversal XP, and Global Loot Tracker
+-- Proximity Auto-Gather (Mining / Bone / Botany), Athletics traversal XP,
+-- Partbreak / Wound Drop / Manual Carve & Gather XP, and Global Loot Tracker
 local QoLHooks = {}
 
 local cooldowns = {}
@@ -46,6 +46,25 @@ local function get_item_name(item_id)
     return "Item #" .. tostring(item_id)
 end
 
+local function classify_skill_by_item_and_node(item_name, owner_name)
+    local lower_item = string.lower(tostring(item_name or ""))
+    local lower_node = string.lower(tostring(owner_name or ""))
+
+    -- Mining keywords (works across all maps & outcrops)
+    for _, kw in ipairs({ "ore", "crystal", "stone", "shard", "fulgurite", "pebble", "wylk", "copper", "flint", "machalite", "dragonite", "carbalite", "fucium", "gracium", "earth", "iron", "coral", "amber", "relic", "chalice", "mine" }) do
+        if string.find(lower_item, kw, 1, true) or string.find(lower_node, kw, 1, true) then
+            return "mining", "Mining"
+        end
+    end
+    -- Bone Gathering keywords
+    for _, kw in ipairs({ "bone", "skull", "fossil", "marrow", "remains" }) do
+        if string.find(lower_item, kw, 1, true) or string.find(lower_node, kw, 1, true) then
+            return "bone_gathering", "Bone Gathering"
+        end
+    end
+    return "botany", "Botany"
+end
+
 local function record_loot(item_id, qty, source)
     local name = get_item_name(item_id)
     local count = (type(qty) == "number" and qty > 0) and qty or 1
@@ -72,6 +91,47 @@ local LOG_TYPE_LABELS = {
     [14] = "Carve",
 }
 
+local function award_loot_event_xp(log_type, item_id, qty)
+    local c = _G.__MHW_RPG_CTX
+    if not c or not c.core or not c.profile or not c.config then return end
+    local wid = c.profile.equipped_weapon or "great_sword"
+    local xp_rate = c.config.xp_rate_mult or 1.0
+    local pscale = c.config.power_scale_mult or 1.0
+    local count = (type(qty) == "number" and qty > 0) and qty or 1
+
+    if log_type == 12 then
+        -- Part Break bonus weapon XP
+        local leveled, _, gained = c.core.add_weapon_xp(c.profile, wid, 250 * count, xp_rate, pscale)
+        if c.ipc then c.ipc.mark_dirty() end
+        if c.log then
+            c.log(string.format("Part Break! +%d %s XP%s", gained, wid, leveled and " [LEVEL UP!]" or ""))
+        end
+    elseif log_type == 13 then
+        -- Wound Pop / Monster Drop bonus weapon XP
+        local leveled, _, gained = c.core.add_weapon_xp(c.profile, wid, 100 * count, xp_rate, pscale)
+        if c.ipc then c.ipc.mark_dirty() end
+        if c.log then
+            c.log(string.format("Wound/Drop! +%d %s XP%s", gained, wid, leveled and " [LEVEL UP!]" or ""))
+        end
+    elseif (log_type == 10 or log_type == 14) and not c.config.instant_carve then
+        -- Manual carve XP when instant_carve is toggled off
+        local leveled, _, gained = c.core.add_skill_xp(c.profile, "carving", 40 * count, xp_rate, pscale)
+        if c.ipc then c.ipc.mark_dirty() end
+        if c.log then
+            c.log(string.format("Manual Carve (+%d Carving XP)%s", gained, leveled and " [LEVEL UP!]" or ""))
+        end
+    elseif (log_type == 8 or log_type == 9) and not c.config.auto_gather then
+        -- Manual gathering XP when auto_gather is toggled off
+        local item_name = get_item_name(item_id)
+        local skill_id, skill_label = classify_skill_by_item_and_node(item_name, "")
+        local leveled, _, gained = c.core.add_skill_xp(c.profile, skill_id, 25 * count, xp_rate, pscale)
+        if c.ipc then c.ipc.mark_dirty() end
+        if c.log then
+            c.log(string.format("Gathered %s (+%d %s XP)%s", item_name, gained, skill_label, leveled and " [LEVEL UP!]" or ""))
+        end
+    end
+end
+
 local function install_qol_hooks()
     if not sdk or not sdk.hook then return end
 
@@ -83,11 +143,12 @@ local function install_qol_hooks()
             if m_disp then
                 sdk.hook(m_disp,
                     function(args)
-                        thread.get_hook_storage()["this_ic"] = sdk.to_managed_object(args[2])
+                        -- Store raw integer pointer key (zero managed-object or string allocation per frame)
+                        thread.get_hook_storage()["this_ic_ptr"] = args[2] and sdk.to_int64(args[2]) or 0
                     end,
                     function(retval)
-                        local ic = thread.get_hook_storage()["this_ic"]
-                        if ic and _G.__MHW_RPG_LOOTED_ICS[tostring(ic:get_address())] then
+                        local ptr = thread.get_hook_storage()["this_ic_ptr"]
+                        if ptr and ptr ~= 0 and _G.__MHW_RPG_LOOTED_ICS[ptr] then
                             return sdk.to_ptr(0)
                         end
                         return retval
@@ -97,8 +158,10 @@ local function install_qol_hooks()
         end
     end
 
-    -- Global Loot Tracker hooks on ItemUtil:pickupItem + ItemUtil:pickItemFromEnemy
+    -- Global Loot Tracker & Event XP hooks on ItemUtil:pickupItem + ItemUtil:pickItemFromEnemy
     _G.__MHW_RPG_RECORD_LOOT = record_loot
+    _G.__MHW_RPG_AWARD_LOOT_XP = award_loot_event_xp
+
     if not _G.__MHW_RPG_LOOT_TRACK_HOOK then
         _G.__MHW_RPG_LOOT_TRACK_HOOK = true
         local iu_tdef = sdk.find_type_definition("app.ItemUtil")
@@ -112,8 +175,12 @@ local function install_qol_hooks()
                         local num = sdk.to_int64(args[3]) & 0xFFFF
                         local log_type = sdk.to_int64(args[5]) & 0xFF
                         local src = LOG_TYPE_LABELS[log_type] or "Pickup"
+                        local qty = num > 0 and num or 1
                         if _G.__MHW_RPG_RECORD_LOOT and item_id > 0 then
-                            _G.__MHW_RPG_RECORD_LOOT(item_id, num > 0 and num or 1, src)
+                            _G.__MHW_RPG_RECORD_LOOT(item_id, qty, src)
+                        end
+                        if _G.__MHW_RPG_AWARD_LOOT_XP and item_id > 0 then
+                            _G.__MHW_RPG_AWARD_LOOT_XP(log_type, item_id, qty)
                         end
                     end)
                 end, nil)
@@ -133,8 +200,12 @@ local function install_qol_hooks()
                         local item_id = sdk.to_int64(args[4]) & 0xFFFFFFFF
                         local num = sdk.to_int64(args[5]) & 0xFFFF
                         local src = LOG_TYPE_LABELS[log_type] or "Carve"
+                        local qty = num > 0 and num or 1
                         if _G.__MHW_RPG_RECORD_LOOT and item_id > 0 then
-                            _G.__MHW_RPG_RECORD_LOOT(item_id, num > 0 and num or 1, src)
+                            _G.__MHW_RPG_RECORD_LOOT(item_id, qty, src)
+                        end
+                        if _G.__MHW_RPG_AWARD_LOOT_XP and item_id > 0 then
+                            _G.__MHW_RPG_AWARD_LOOT_XP(log_type, item_id, qty)
                         end
                     end)
                 end, nil)
@@ -143,19 +214,27 @@ local function install_qol_hooks()
     end
 end
 
-local function get_player_pos()
-    if not sdk then return nil end
+local function get_player_pos_and_mount()
+    if not sdk then return nil, false end
     local ok_pm, pm = pcall(sdk.get_managed_singleton, "app.PlayerManager")
-    if not ok_pm or not pm then return nil end
+    if not ok_pm or not pm then return nil, false end
     local ok_info, info = pcall(pm.getMasterPlayer, pm)
-    if not ok_info or not info then return nil end
+    if not ok_info or not info then return nil, false end
+    local is_mounted = false
+    if info.get_Character then
+        local ok_ch, ch = pcall(info.get_Character, info)
+        if ok_ch and ch and ch.get_IsRidePorter then
+            local ok_rp, rp = pcall(ch.get_IsRidePorter, ch)
+            if ok_rp and rp then is_mounted = true end
+        end
+    end
     local ok_obj, obj = pcall(info.get_Object, info)
-    if not ok_obj or not obj then return nil end
+    if not ok_obj or not obj then return nil, is_mounted end
     local ok_tr, tr = pcall(obj.get_Transform, obj)
-    if not ok_tr or not tr then return nil end
+    if not ok_tr or not tr then return nil, is_mounted end
     local ok_pos, pos = pcall(tr.get_Position, tr)
-    if ok_pos and pos then return pos end
-    return nil
+    if ok_pos and pos then return pos, is_mounted end
+    return nil, is_mounted
 end
 
 local function dist_sq(a, b)
@@ -163,25 +242,6 @@ local function dist_sq(a, b)
     local dy = (a.y or 0) - (b.y or 0)
     local dz = (a.z or 0) - (b.z or 0)
     return dx * dx + dy * dy + dz * dz
-end
-
-local function classify_skill_by_item_and_node(item_name, owner_name)
-    local lower_item = string.lower(tostring(item_name or ""))
-    local lower_node = string.lower(tostring(owner_name or ""))
-
-    -- Mining keywords (works across all maps & outcrops)
-    for _, kw in ipairs({ "ore", "crystal", "stone", "shard", "fulgurite", "pebble", "wylk", "copper", "flint", "machalite", "dragonite", "carbalite", "fucium", "gracium", "earth", "iron", "coral", "amber", "relic", "chalice", "mine" }) do
-        if string.find(lower_item, kw, 1, true) or string.find(lower_node, kw, 1, true) then
-            return "mining", "Mining"
-        end
-    end
-    -- Bone Gathering keywords
-    for _, kw in ipairs({ "bone", "skull", "fossil", "marrow", "remains" }) do
-        if string.find(lower_item, kw, 1, true) or string.find(lower_node, kw, 1, true) then
-            return "bone_gathering", "Bone Gathering"
-        end
-    end
-    return "botany", "Botany"
 end
 
 local function extract_send_info_item(send_info)
@@ -197,7 +257,7 @@ end
 
 local function roll_luck_bonus(ctx, item_id, em_id, log_type)
     if not item_id or item_id <= 0 then return 0 end
-    local luck_pct = (ctx.profile.derived.bonus_loot_pct or 0) * (ctx.config.power_scale_mult or 1.0)
+    local luck_pct = ctx.profile.derived.bonus_loot_pct or 0
     if luck_pct <= 0 then return 0 end
     local guaranteed = math.floor(luck_pct / 100.0)
     local rem = luck_pct - (guaranteed * 100.0)
@@ -258,16 +318,21 @@ local function scan_enemies_for_qol(ctx, ppos)
     local ok_list, list = pcall(function() return em_mgr._EnemyList end)
     if not ok_list or not list then return false end
 
-    local ok_cap, count = pcall(function() return list:get_Capacity() end)
-    if not ok_cap or type(count) ~= "number" or count <= 0 then
-        ok_cap, count = pcall(function() return list:get_Count() end)
+    -- Prefer get_Count() over get_Capacity()
+    local ok_cnt, count = pcall(function() return list:get_Count() end)
+    if not ok_cnt or type(count) ~= "number" then
+        ok_cnt, count = pcall(function() return list.Count end)
     end
-    if not ok_cap or type(count) ~= "number" then return false end
+    if not ok_cnt or type(count) ~= "number" then
+        ok_cnt, count = pcall(function() return list:get_Capacity() end)
+    end
+    if not ok_cnt or type(count) ~= "number" or count <= 0 then return false end
 
     local rad = ctx.config.gather_radius_m or 12.0
     local rad_sq = rad * rad
     local xp_rate = ctx.config.xp_rate_mult or 1.0
-    local dirty = false
+    local pscale = ctx.config.power_scale_mult or 1.0
+    local urgent_save = false
     local did_endemic = false
     local seen_ems = {}
     local send_m, pickup_m = get_item_methods()
@@ -284,7 +349,7 @@ local function scan_enemies_for_qol(ctx, ppos)
                     local addr = tostring(em_ctx:get_address())
                     seen_ems[addr] = true
 
-                    -- A) Instant Carve via Hagitori + RewardController -> ItemUtil.pickupItem (for right-side popup!)
+                    -- A) Instant Carve via Hagitori + RewardController -> ItemUtil.pickupItem
                     if ctx.config.instant_carve and not _G.__MHW_RPG_CARVED_EMS[addr] then
                         local ok_h, hag = pcall(function() return em_ctx.Hagitori end)
                         if ok_h and hag then
@@ -305,8 +370,6 @@ local function scan_enemies_for_qol(ctx, ppos)
                                         if ok_pk and peek then
                                             local item_id, qty, em_id = extract_send_info_item(peek)
                                             if em_id > 0 then
-                                                -- Native pickReward_Enemy(emId, NORMAL=0, rewardType, HAGITORI=10, count=1, INVALID=-1, skillLv=0)
-                                                -- Fires ItemUtil:pickItemFromEnemy -> right-side popup + Loot Tracker!
                                                 carved_one = pcall(rc.pickReward_Enemy, rc, em_id, 0, rtype, 10, 1, -1, 0)
                                                 if carved_one and item_id > 0 then
                                                     roll_luck_bonus(ctx, item_id, em_id, 10)
@@ -341,8 +404,9 @@ local function scan_enemies_for_qol(ctx, ppos)
                                             hag._IsPopCompleted = true
                                             hag._IsEnableHagitori = false
                                         end)
-                                        local leveled, _, gained = ctx.core.add_skill_xp(ctx.profile, "carving", 40 * picked, xp_rate)
-                                        dirty = true
+                                        local leveled, _, gained = ctx.core.add_skill_xp(ctx.profile, "carving", 40 * picked, xp_rate, pscale)
+                                        ctx.ipc.mark_dirty()
+                                        if leveled then urgent_save = true end
                                         ctx.log(string.format("Instant Carve (Hagitori) x%d (+%d Carving XP)%s", picked, gained, leveled and " [LEVEL UP!]" or ""))
                                     end
                                 end
@@ -371,8 +435,9 @@ local function scan_enemies_for_qol(ctx, ppos)
                                         if ok_pr then
                                             pcall(col.notifyCollected, col)
                                             pcall(col.disableCollect, col)
-                                            local leveled, _, gained = ctx.core.add_skill_xp(ctx.profile, "botany", 25, xp_rate)
-                                            dirty = true
+                                            local leveled, _, gained = ctx.core.add_skill_xp(ctx.profile, "botany", 25, xp_rate, pscale)
+                                            ctx.ipc.mark_dirty()
+                                            if leveled then urgent_save = true end
                                             did_endemic = true
                                             ctx.log(string.format("Auto-Collected Endemic (+%d Botany XP)%s", gained, leveled and " [LEVEL UP!]" or ""))
                                         end
@@ -394,32 +459,35 @@ local function scan_enemies_for_qol(ctx, ppos)
         if not seen_ems[addr] then _G.__MHW_RPG_COLLECTED_EMS[addr] = nil end
     end
 
-    return dirty
+    return urgent_save
 end
 
 function QoLHooks.init(ctx)
+    _G.__MHW_RPG_CTX = ctx
     install_qol_hooks()
-    ctx.log("QoLHooks initialized (Carve popups + Mining/Bone/Botany + Athletics + Loot Tracker)")
+    ctx.log("QoLHooks initialized (Carve/Partbreak/Drop XP + Mining/Bone/Botany + Athletics + Loot Tracker)")
 end
 
 function QoLHooks.on_tick(ctx)
     if not sdk then return end
 
-    local ppos = get_player_pos()
-    local dirty = false
+    local ppos, is_mounted = get_player_pos_and_mount()
+    local urgent_save = false
+    local pscale = ctx.config.power_scale_mult or 1.0
 
-    -- 0. Athletics XP from running/traversal distance
+    -- 0. Athletics XP from on-foot traversal distance (excludes Seikret riding & fast travel)
     if ppos then
-        if last_player_pos then
+        if last_player_pos and not is_mounted then
             local d = math.sqrt(dist_sq(ppos, last_player_pos))
-            if d > 0.2 and d < 25.0 then
+            if d > 0.2 and d < 12.0 then
                 dist_accum = dist_accum + d
                 if dist_accum >= 10.0 then
                     local chunks = math.floor(dist_accum / 10.0)
                     dist_accum = dist_accum - (chunks * 10.0)
-                    local leveled, _, gained = ctx.core.add_skill_xp(ctx.profile, "athletics", 10 * chunks, ctx.config.xp_rate_mult or 1.0)
-                    dirty = true
+                    local leveled, _, gained = ctx.core.add_skill_xp(ctx.profile, "athletics", 10 * chunks, ctx.config.xp_rate_mult or 1.0, pscale)
+                    ctx.ipc.mark_dirty()
                     if leveled then
+                        urgent_save = true
                         ctx.log(string.format("Athletics LEVEL UP! -> Lv. %d (+%d XP)", ctx.profile.skills.athletics.level, gained))
                     end
                 end
@@ -429,11 +497,11 @@ function QoLHooks.on_tick(ctx)
     end
 
     if not ctx.config.auto_gather and not ctx.config.instant_carve then
-        if dirty then ctx.ipc.write_save(ctx.profile) end
+        if urgent_save then ctx.ipc.write_save(ctx.profile) end
         return
     end
 
-    if scan_enemies_for_qol(ctx, ppos) then dirty = true end
+    if scan_enemies_for_qol(ctx, ppos) then urgent_save = true end
 
     -- C) Plants / Mushrooms / Bonepiles / Mining Outcrops via InteractManager
     -- Mission 5 ("Village of Whispering Winds") requires manual honey gather triggers
@@ -465,20 +533,26 @@ function QoLHooks.on_tick(ctx)
             for i = 0, count - 1 do
                 local ok_ic, ic = pcall(function() return list:get_Item(i) end)
                 if ok_ic and ic then
-                    local addr = tostring(ic:get_address())
-                    seen_ics[addr] = true
-                    if not did_gather and (not cooldowns[addr] or (now - cooldowns[addr]) > 0.6) then
+                    local ptr = ic:get_address()
+                    seen_ics[ptr] = true
+
+                    -- If a previously looted node has regrown (remain > 0), unhide it
+                    local ok_rem, remain = pcall(ic.getReawrdItemDataRemainCount, ic, 0)
+                    if ok_rem and type(remain) == "number" and remain > 0 and _G.__MHW_RPG_LOOTED_ICS[ptr] then
+                        _G.__MHW_RPG_LOOTED_ICS[ptr] = nil
+                    end
+
+                    if not did_gather and (not cooldowns[ptr] or (now - cooldowns[ptr]) > 0.6) then
                         local ok_gm, gm = pcall(ic.get_Gimmick, ic)
                         if ok_gm and gm then
                             local ok_en, enabled = pcall(ic.isEnableInteract, ic)
-                            local ok_rem, remain = pcall(ic.getReawrdItemDataRemainCount, ic, 0)
                             if ok_en and enabled and ok_rem and type(remain) == "number" and remain > 0 then
                                 local ok_opos, opos = pcall(ic.getObjectPosition, ic)
                                 if ok_opos and opos and dist_sq(ppos, opos) <= rad_sq then
-                                    cooldowns[addr] = now
+                                    cooldowns[ptr] = now
                                     local got, item_name = pop_and_deliver_gimmick(ctx, ic, 5)
                                     if got > 0 then
-                                        _G.__MHW_RPG_LOOTED_ICS[addr] = true
+                                        _G.__MHW_RPG_LOOTED_ICS[ptr] = true
                                         local ok_own, own = pcall(ic.get_Owner, ic)
                                         local own_name = "?"
                                         if ok_own and own then
@@ -490,8 +564,9 @@ function QoLHooks.on_tick(ctx)
                                             pcall(gm.requestChangeState, gm, 1)
                                         end
                                         local skill_id, skill_label = classify_skill_by_item_and_node(item_name, own_name)
-                                        local leveled, _, gained = ctx.core.add_skill_xp(ctx.profile, skill_id, 25 * got, xp_rate)
-                                        dirty = true
+                                        local leveled, _, gained = ctx.core.add_skill_xp(ctx.profile, skill_id, 25 * got, xp_rate, pscale)
+                                        ctx.ipc.mark_dirty()
+                                        if leveled then urgent_save = true end
                                         did_gather = true
                                         ctx.log(string.format("Auto-Gathered %s (%s) x%d (+%d %s XP)%s",
                                             item_name ~= "" and item_name or own_name, own_name, got, gained, skill_label,
@@ -505,16 +580,16 @@ function QoLHooks.on_tick(ctx)
             end
 
             -- Prune despawned InteractController addresses
-            for addr in pairs(_G.__MHW_RPG_LOOTED_ICS) do
-                if not seen_ics[addr] then _G.__MHW_RPG_LOOTED_ICS[addr] = nil end
+            for ptr in pairs(_G.__MHW_RPG_LOOTED_ICS) do
+                if not seen_ics[ptr] then _G.__MHW_RPG_LOOTED_ICS[ptr] = nil end
             end
-            for addr in pairs(cooldowns) do
-                if not seen_ics[addr] then cooldowns[addr] = nil end
+            for ptr in pairs(cooldowns) do
+                if not seen_ics[ptr] then cooldowns[ptr] = nil end
             end
         end
     end
 
-    if dirty then
+    if urgent_save then
         ctx.ipc.write_save(ctx.profile)
     end
 end

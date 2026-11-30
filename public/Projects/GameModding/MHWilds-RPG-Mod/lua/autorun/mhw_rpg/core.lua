@@ -55,7 +55,7 @@ function Core.calc_monster_xp(monster_max_hp, rank, part_breaks)
     return math.floor((hp / 10.0) * mult * (1.0 + breaks * 0.08))
 end
 
-function Core.new_profile()
+function Core.new_profile(power_scale)
     local weapons = {}
     for _, w in ipairs(Core.WEAPONS) do
         weapons[w.id] = { level = 1, xp = 0, xp_next = Core.xp_to_next(1), kills = 0, total_xp = 0 }
@@ -72,12 +72,12 @@ function Core.new_profile()
         stats = { STR = 0, DEX = 0, INT = 0, VIT = 0, AGI = 0, LUCK = 0 },
         derived = {},
         total_level = 1,
-    })
+    }, power_scale)
 end
 
-function Core.add_weapon_xp(profile, weapon_id, amount, xp_rate)
+function Core.add_weapon_xp(profile, weapon_id, amount, xp_rate, power_scale)
     local w = profile.weapons[weapon_id]
-    if not w then return false, 0 end
+    if not w then return false, 0, 0 end
     local gained = math.max(1, math.floor(amount * (xp_rate or 1.0)))
     w.xp = w.xp + gained
     w.total_xp = (w.total_xp or 0) + gained
@@ -88,13 +88,13 @@ function Core.add_weapon_xp(profile, weapon_id, amount, xp_rate)
         w.xp_next = Core.xp_to_next(w.level)
         leveled_up = leveled_up + 1
     end
-    Core.recompute_stats(profile)
+    Core.recompute_stats(profile, power_scale or profile._power_scale)
     return leveled_up > 0, leveled_up, gained
 end
 
-function Core.add_skill_xp(profile, skill_id, amount, xp_rate)
+function Core.add_skill_xp(profile, skill_id, amount, xp_rate, power_scale)
     local s = profile.skills[skill_id]
-    if not s then return false, 0 end
+    if not s then return false, 0, 0 end
     local gained = math.max(1, math.floor(amount * (xp_rate or 1.0)))
     s.xp = s.xp + gained
     s.total_xp = (s.total_xp or 0) + gained
@@ -106,7 +106,7 @@ function Core.add_skill_xp(profile, skill_id, amount, xp_rate)
         s.xp_next = Core.utility_xp_to_next(s.level)
         leveled_up = leveled_up + 1
     end
-    Core.recompute_stats(profile)
+    Core.recompute_stats(profile, power_scale or profile._power_scale)
     return leveled_up > 0, leveled_up, gained
 end
 
@@ -114,7 +114,10 @@ local function round2(n)
     return math.floor(n * 100 + 0.5) / 100
 end
 
-function Core.recompute_stats(profile)
+function Core.recompute_stats(profile, power_scale)
+    local pscale = power_scale or profile._power_scale or 1.0
+    profile._power_scale = pscale
+
     local stats = { STR = 0, DEX = 0, INT = 0, VIT = 0, AGI = 0, LUCK = 0 }
     local total_level = 1
 
@@ -146,24 +149,67 @@ function Core.recompute_stats(profile)
     profile.stats = stats
     profile.total_level = total_level
 
-    -- Grounded MH Wilds derived combat bonuses
-    local vit_dr = (stats.VIT / (stats.VIT + 250.0)) * 0.50 -- Asymptotic cap 50% DR
-    local stam_red = (stats.AGI / (stats.AGI + 200.0)) * 0.45
-    local roar_resist_lv = (stats.VIT >= 50) and 3 or ((stats.VIT >= 30) and 2 or ((stats.VIT >= 15) and 1 or 0))
+    -- Apply power_scale_mult once here so hooks and dashboard always match 1:1
+    local eff_str  = stats.STR  * pscale
+    local eff_dex  = stats.DEX  * pscale
+    local eff_int  = stats.INT  * pscale
+    local eff_vit  = stats.VIT  * pscale
+    local eff_agi  = stats.AGI  * pscale
+    local eff_luck = stats.LUCK * pscale
+
+    local stam_save = math.min(75.0, eff_agi * 0.40)
+    local roar_resist_lv   = (eff_vit >= 50) and 3 or ((eff_vit >= 30) and 2 or ((eff_vit >= 15) and 1 or 0))
+    local stun_resist_lv   = (eff_vit >= 75) and 3 or ((eff_vit >= 45) and 2 or ((eff_vit >= 20) and 1 or 0))
+    local flinch_free_lv   = (eff_vit >= 60) and 3 or ((eff_vit >= 35) and 2 or ((eff_vit >= 15) and 1 or 0))
+    local wind_resist_lv   = (eff_vit >= 75) and 3 or ((eff_vit >= 45) and 2 or ((eff_vit >= 20) and 1 or 0))
+    local status_immune_lv = (eff_vit >= 80) and 3 or ((eff_vit >= 55) and 2 or ((eff_vit >= 30) and 1 or 0))
+    local tremor_resist_lv = (eff_str >= 75) and 3 or ((eff_str >= 45) and 2 or ((eff_str >= 20) and 1 or 0))
+    local fast_eating_lv   = (eff_agi >= 60) and 3 or ((eff_agi >= 35) and 2 or ((eff_agi >= 15) and 1 or 0))
+    local sharpen_skip     = (eff_dex >= 60) and 3 or ((eff_dex >= 35) and 2 or ((eff_dex >= 15) and 1 or 0))
 
     profile.derived = {
-        true_raw_pct        = round2(stats.STR * 0.50),
-        partbreak_pct       = round2(stats.STR * 0.30),
-        affinity_pct        = round2(stats.DEX * 0.45),
-        crit_damage_pct     = round2(stats.DEX * 0.25),
-        attack_speed_pct    = round2(stats.DEX * 0.50),
-        element_pct         = round2(stats.INT * 0.80),
-        max_hp_bonus        = round2(stats.VIT * 1.20),
-        damage_reduction_pct= round2(vit_dr * 100.0),
+        true_raw_pct        = round2(eff_str * 0.50),
+        partbreak_pct       = round2(eff_str * 0.30),
+        ko_stun_pct         = round2(eff_str * 0.40),
+        grab_escape_pct     = round2(eff_str * 0.80),
+        guard_power_add     = math.floor(eff_str * 0.50),
+        tremor_resist_lv    = tremor_resist_lv,
+        egg_carry_pct       = round2(eff_str * 0.75),
+        affinity_pct        = round2(eff_dex * 0.45),
+        crit_damage_pct     = round2(eff_dex * 0.25),
+        attack_speed_pct    = round2(eff_dex * 0.50),
+        reload_speed_pct    = round2(eff_dex * 0.50),
+        charge_speed_pct    = round2(eff_dex * 0.45),
+        morph_speed_pct     = round2(eff_dex * 0.45),
+        razor_sharp_pct     = round2(math.min(90.0, eff_dex * 0.40)),
+        sharpen_skip        = sharpen_skip,
+        element_pct         = round2(eff_int * 0.80),
+        item_duration_pct   = round2(eff_int * 0.80),
+        gauge_duration_pct  = round2(eff_int * 0.80),
+        mantle_duration_pct = round2(eff_int * 0.70),
+        mantle_cd_save_pct  = round2(math.min(85.0, eff_int * 0.50)),
+        wide_range_pct      = round2(eff_int * 1.00),
+        palico_power_pct    = round2((eff_int + eff_luck) * 0.45),
+        max_hp_bonus        = round2(eff_vit * 1.20),
+        defense_bonus_pct   = round2(eff_vit * 0.60),
+        defense_flat_bonus  = round2(eff_vit * 1.50),
+        guard_chip_save_pct = round2(math.min(90.0, eff_vit * 0.45)),
+        heal_speed_pct      = round2(eff_vit * 0.60),
+        passive_regen       = round2(eff_vit * 0.08),
         roar_resist_lv      = roar_resist_lv,
-        move_speed_pct      = round2(stats.AGI * 0.35),
-        stamina_save_pct    = round2(stam_red * 100.0),
-        bonus_loot_pct      = round2(stats.LUCK * 0.60),
+        stun_resist_lv      = stun_resist_lv,
+        flinch_free_lv      = flinch_free_lv,
+        wind_resist_lv      = wind_resist_lv,
+        status_immune_lv    = status_immune_lv,
+        move_speed_pct      = round2(eff_agi * 0.35),
+        sheathe_speed_pct   = round2(eff_agi * 0.55),
+        traversal_speed_pct = round2(eff_agi * 0.65),
+        sneak_speed_pct     = round2(eff_agi * 0.75),
+        fast_eating_lv      = fast_eating_lv,
+        stamina_save_pct    = round2(stam_save),
+        bonus_loot_pct      = round2(eff_luck * 0.60),
+        free_meal_pct       = round2(math.min(90.0, eff_luck * 0.60)),
+        spare_shot_pct      = round2(math.min(90.0, eff_luck * 0.50)),
     }
 
     return profile
