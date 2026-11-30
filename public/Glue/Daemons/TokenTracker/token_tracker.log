@@ -22625,3 +22625,11 @@ OSError: [Errno 22] Invalid argument: 'F:\\Github\\Website\\public\\Glue\\Daemon
 2026-11-30 10:29:32,673 [INFO] data_sources: Discovered Cursor global source: C:\Users\DoctorNightmares\AppData\Roaming\Cursor\User\globalStorage\state.vscdb (account: dillonsimeone@gmail.com)
 2026-11-30 10:29:33,036 [INFO] token_tracker: Saved 55478 entries to F:\Github\Website\public\Glue\Daemons\TokenTracker\cache.json
 2026-11-30 10:29:33,036 [INFO] token_tracker: Scan complete: 55478 entries in 0.383s
+2026-11-30 11:29:33,880 [INFO] token_tracker: Auto-refreshing data...
+2026-11-30 11:29:33,880 [INFO] token_tracker: Scanning all data sources...
+2026-11-30 11:29:33,886 [INFO] data_sources: Discovered AntiGravity source: C:\Users\DoctorNightmares\.gemini\antigravity\conversations (account: antigravity@1796066351)
+2026-11-30 11:29:33,888 [INFO] data_sources: Discovered AntiGravity source: C:\Users\DoctorNightmares\.gemini\antigravity-backup\conversations (account: antigravity-backup@1779158214)
+2026-11-30 11:29:33,892 [INFO] data_sources: Discovered AntiGravity source: C:\Users\DoctorNightmares\.gemini\antigravity-ide\conversations (account: antigravity-ide@1793144228)
+2026-11-30 11:29:33,900 [INFO] data_sources: Discovered Cursor global source: C:\Users\DoctorNightmares\AppData\Roaming\Cursor\User\globalStorage\state.vscdb (account: dillonsimeone@gmail.com)
+2026-11-30 11:29:34,262 [INFO] token_tracker: Saved 55498 entries to F:\Github\Website\public\Glue\Daemons\TokenTracker\cache.json
+2026-11-30 11:29:34,262 [INFO] token_tracker: Scan complete: 55498 entries in 0.382s
