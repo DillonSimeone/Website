@@ -1,0 +1,607 @@
+<!DOCTYPE html>
+<html lang="en" data-theme="dark">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Etextile Editor - E-Textile PCB CAD</title>
+  <link rel="stylesheet" href="style.css" />
+</head>
+<body>
+  <!-- TOP TOOLBAR -->
+  <header class="topbar">
+    <div class="topbar-group brand-group">
+      <!-- FILE DROPDOWN ON FAR LEFT -->
+      <div class="dropdown">
+        <button class="tb-btn" data-dropdown="file-menu" title="File Menu">File ▾</button>
+        <div id="file-menu" class="dropdown-menu">
+          <button id="btn-new-blank" class="menu-item">New Blank Canvas <kbd>Ctrl+N</kbd></button>
+          <button id="btn-tpl-towel" class="menu-item">Template: 16"×28" Towel (4×4 Haptic)</button>
+          <button id="btn-tpl-towel-3x4" class="menu-item">Template: 16"×28" Towel (3×4 Direct)</button>
+          <button id="btn-tpl-devkit6" class="menu-item">Template: 16"×28" DevKit (4×4 + 6-LED Rings)</button>
+          <div class="menu-sep"></div>
+          <button id="btn-open-json" class="menu-item">Open Project (.json)…</button>
+          <button id="btn-save-json" class="menu-item">Save Project (.json) <kbd>Ctrl+S</kbd></button>
+          <div class="menu-sep"></div>
+          <button id="btn-export-dst" class="menu-item accent">Export Embroidery (.DST)</button>
+          <button id="btn-export-svg" class="menu-item">Export Spec Sheet (.SVG)</button>
+          <button id="btn-export-png" class="menu-item">Export Spec Sheet (.PNG)</button>
+          <a class="menu-item accent" href="./downloads/Haptic_Sewable_PCBs_FabPack.zip" download="Haptic_Sewable_PCBs_FabPack.zip" style="text-decoration:none;">Download Haptic PCB Fab Pack (.zip)</a>
+          <div class="menu-sep"></div>
+          <button id="btn-download-app" class="menu-item">Download App (Offline HTML)</button>
+          <div class="menu-sep"></div>
+          <button id="btn-about-legendary" class="menu-item">About 00Legendary</button>
+        </div>
+      </div>
+
+      <!-- SETTINGS DROPDOWN -->
+      <div class="dropdown">
+        <button class="tb-btn" data-dropdown="settings-menu" title="Editor Settings">Settings ▾</button>
+        <div id="settings-menu" class="dropdown-menu settings-menu">
+          <div class="menu-header">Appearance</div>
+          <label class="snap-check"><input type="checkbox" id="set-light-mode" /> Light Mode</label>
+          <label class="snap-check"><input type="checkbox" id="set-stitch-ticks" checked /> Show Stitch Ticks</label>
+          <label class="snap-check"><input type="checkbox" id="set-travel-lines" checked /> Show Travel Lines</label>
+          <label class="snap-check"><input type="checkbox" id="set-rulers" checked /> Show Canvas Rulers</label>
+          <div class="settings-inline-row">
+            <span>Hoop Overlay</span>
+            <select id="set-hoop-preset" style="width:118px;background:var(--bg-input);border:1px solid var(--border);border-radius:4px;color:var(--text-primary);font-size:11px;padding:3px 4px;">
+              <option value="none">None</option>
+              <option value="4x4">4" x 4"</option>
+              <option value="5x7">5" x 7"</option>
+              <option value="8x12">8" x 12"</option>
+              <option value="14x14">14" x 14"</option>
+            </select>
+          </div>
+          <div class="menu-sep"></div>
+          <div class="menu-header">Defaults &amp; DRC</div>
+          <div class="settings-inline-row">
+            <span>Hem Margin (<span class="unit-lbl">in</span>)</span>
+            <input id="set-hem-margin" type="number" step="0.05" min="0" value="0.50" />
+          </div>
+          <div class="settings-inline-row">
+            <span>DRC Warn Drop %</span>
+            <input id="set-drc-warn" type="number" step="1" min="2" max="50" value="12" />
+          </div>
+          <div class="settings-inline-row">
+            <span>DRC Error Drop %</span>
+            <input id="set-drc-err" type="number" step="1" min="5" max="80" value="25" />
+          </div>
+          <div class="menu-sep"></div>
+          <label class="snap-check"><input type="checkbox" id="set-autosave" checked /> Auto-Save to Browser</label>
+          <div class="menu-sep"></div>
+          <button id="btn-reset-workspace" class="menu-item danger-text">Reset Saved Workspace</button>
+        </div>
+      </div>
+
+      <input id="project-name-input" class="project-name-input" type="text" value="16x28 Hand Towel (4x4 Haptic)" spellcheck="false" title="Project Name" />
+    </div>
+
+    <div class="topbar-group">
+      <button id="btn-undo" class="tb-btn icon-only" title="Undo (Ctrl+Z)">↶</button>
+      <button id="btn-redo" class="tb-btn icon-only" title="Redo (Ctrl+Y)">↷</button>
+
+      <div class="tb-sep"></div>
+
+      <!-- UNIT TOGGLE: in / cm / mm -->
+      <div class="segmented" id="unit-toggle" title="Display Units (Internal precision is always mm)">
+        <button data-unit="in" class="active">in</button>
+        <button data-unit="cm">cm</button>
+        <button data-unit="mm">mm</button>
+      </div>
+
+      <!-- SNAP DROPDOWN -->
+      <div class="dropdown">
+        <button id="btn-snap-dropdown" class="tb-btn snap-btn" data-dropdown="snap-menu" title="Snapping Options">
+          <span class="snap-dot"></span>
+          <span id="snap-summary">Snap: 1/4"</span> ▾
+        </button>
+        <div id="snap-menu" class="dropdown-menu snap-menu">
+          <div class="menu-header">Grid Spacing</div>
+          <div id="grid-preset-list" class="grid-preset-list"></div>
+          <div class="menu-sep"></div>
+          <div class="menu-header">Snap Targets</div>
+          <label class="snap-check"><input type="checkbox" data-snap="grid" checked /> Grid Intersections</label>
+          <label class="snap-check"><input type="checkbox" data-snap="pad" checked /> Component Pad Centers</label>
+          <label class="snap-check"><input type="checkbox" data-snap="endpoint" checked /> Trace &amp; Outline Endpoints</label>
+          <label class="snap-check"><input type="checkbox" data-snap="midpoint" checked /> Segment Midpoints</label>
+          <label class="snap-check"><input type="checkbox" data-snap="edge" checked /> Outline Edges</label>
+          <div class="menu-sep"></div>
+          <label class="snap-check"><input type="checkbox" data-snap="angle45" checked /> 45° / 90° Angle Lock <kbd>Shift</kbd></label>
+        </div>
+      </div>
+
+      <div class="tb-sep"></div>
+
+      <button id="btn-matrix-gen" class="tb-btn primary" title="Open Matrix Generator">
+        Matrix Generator
+      </button>
+      <button id="btn-auto-insulate" class="tb-btn" title="Auto-place Insulation Bridges on all uninsulated trace crossings">
+        Auto-Insulate
+      </button>
+    </div>
+
+    <div class="topbar-group right-group">
+      <button id="btn-zoom-out" class="tb-btn icon-only" title="Zoom Out (-)">−</button>
+      <button id="btn-zoom-fit" class="tb-btn mono" title="Fit to Canvas (F)">100%</button>
+      <button id="btn-zoom-in" class="tb-btn icon-only" title="Zoom In (+)">+</button>
+      <div class="tb-sep"></div>
+      <button id="btn-manual" class="tb-btn manual-btn" title="Open Mini-Manual (F1)">? Manual</button>
+    </div>
+  </header>
+
+  <!-- MAIN WORKSPACE -->
+  <div class="workspace">
+    <!-- LEFT TOOL RAIL -->
+    <aside class="tool-rail" aria-label="Drawing Tools">
+      <button class="tool-btn active" data-tool="select" title="Select / Move / Edit (V)">
+        <svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2"><path d="M5 3l14 9-6.5 1.5L10 20 5 3z"/></svg>
+        <span>Select</span><kbd>V</kbd>
+      </button>
+
+      <div class="rail-sep"></div>
+      <div class="rail-label">Outline</div>
+
+      <button class="tool-btn" data-tool="rect" title="Fabric Rectangle - Click & type '16, 28' + Enter (R)">
+        <svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2"><rect x="4" y="5" width="16" height="14" rx="1"/></svg>
+        <span>Rect</span><kbd>R</kbd>
+      </button>
+      <button class="tool-btn" data-tool="circle" title="Fabric Circle - Click center & type diameter + Enter (C)">
+        <svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2"><circle cx="12" cy="12" r="8"/></svg>
+        <span>Circle</span><kbd>C</kbd>
+      </button>
+      <button class="tool-btn" data-tool="polygon" title="Fabric Polygon - Click vertices, Right-click or Enter to close (P)">
+        <svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2"><polygon points="12,3 21,9 18,20 6,20 3,9"/></svg>
+        <span>Poly</span><kbd>P</kbd>
+      </button>
+      <button class="tool-btn" id="btn-tool-svg" title="Import SVG as Fabric Outline or Conductive Traces (S)">
+        <svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2"><path d="M12 3v12m0 0l-4-4m4 4l4-4"/><path d="M4 17v2a2 2 0 002 2h12a2 2 0 002-2v-2"/></svg>
+        <span>SVG</span><kbd>S</kbd>
+      </button>
+
+      <div class="rail-sep"></div>
+      <div class="rail-label">Circuit</div>
+
+      <button class="tool-btn" data-tool="trace" title="Conductive Trace - Click points, type length + Enter, Right-click to finish (L)">
+        <svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2"><circle cx="5" cy="19" r="2.2"/><circle cx="19" cy="5" r="2.2"/><path d="M6.8 17.2L12 12h5.2"/></svg>
+        <span>Trace</span><kbd>L</kbd>
+      </button>
+      <button class="tool-btn" data-tool="ledstrip" title="00Legendary's LED Strip Maker - Draw path to generate addressable LED strip (K)">
+        <svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2"><path d="M5 4v16M19 4v16M12 4v16"/><circle cx="12" cy="8" r="2" fill="currentColor"/><circle cx="12" cy="16" r="2" fill="currentColor"/></svg>
+        <span>Strip</span><kbd>K</kbd>
+      </button>
+      <button class="tool-btn" data-tool="insulate" title="Place Insulation Bridge / Via Patch (I)">
+        <svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2"><rect x="6" y="6" width="12" height="12" rx="2" stroke-dasharray="3 2"/><path d="M3 12h18M12 3v18"/></svg>
+        <span>Insul</span><kbd>I</kbd>
+      </button>
+      <button class="tool-btn" data-tool="component" title="Place Selected Component - Press R to rotate while hovering (A)">
+        <svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2"><rect x="6" y="6" width="12" height="12" rx="2"/><path d="M9 3v3M15 3v3M9 18v3M15 18v3M3 9h3M3 15h3M18 9h3M18 15h3"/></svg>
+        <span>Part</span><kbd>A</kbd>
+      </button>
+
+      <div class="rail-sep"></div>
+      <div class="rail-label">Inspect</div>
+
+      <button class="tool-btn" data-tool="measure" title="Measure Distance & Estimated Resistance (M)">
+        <svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2"><path d="M3 17L17 3l4 4L7 21H3v-4z"/><path d="M10 10l2 2M13 7l2 2M7 13l2 2"/></svg>
+        <span>Tape</span><kbd>M</kbd>
+      </button>
+      <button class="tool-btn" data-tool="pan" title="Pan Canvas (Space + Drag or Middle Mouse)">
+        <svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2"><path d="M12 2v20M2 12h20M12 2l-3 3M12 2l3 3M12 22l-3-3M12 22l3-3M2 12l3-3M2 12l3 3M22 12l-3-3M22 12l-3 3"/></svg>
+        <span>Pan</span><kbd>H</kbd>
+      </button>
+    </aside>
+
+    <!-- CENTER CANVAS AREA -->
+    <main class="canvas-stage" id="canvas-stage">
+      <canvas id="cad-canvas"></canvas>
+
+      <!-- Floating Active Tool Hint -->
+      <div id="tool-hint" class="tool-hint">
+        Select objects to move or edit. Press <strong>R</strong> for Rect, <strong>L</strong> for Trace, or type exact dimensions.
+      </div>
+
+      <!-- LED Strip Quick Bar (visible when Strip tool is active) -->
+      <div id="strip-bar" class="strip-bar hidden">
+        <strong>LED Strip:</strong>
+        <label>Spacing(mm) <input id="st-spacing" type="number" min="18" max="200" value="30" /></label>
+        <label>Width(mm) <input id="st-width" type="number" min="14" max="100" value="30" /></label>
+        <label>Passes <select id="st-passes"><option value="2" selected>2</option><option value="4">4</option><option value="6">6</option></select></label>
+        <label>Splice <select id="st-splice"><option value="none">None</option><option value="start" selected>Start</option><option value="end">End</option><option value="both">Start/End</option></select></label>
+        <span class="strip-bar-tip">Click path points, Right-click/Enter to generate</span>
+      </div>
+
+      <!-- Floating Dimension Input Box (VCB) -->
+      <div id="vcb-box" class="vcb-box" title="Exact Dimension Input: just start typing dimensions (e.g. 16, 28 or 40cm, 70cm) and press Enter">
+        <span id="vcb-label" class="vcb-label">Dimensions</span>
+        <input id="vcb-input" class="vcb-input" type="text" placeholder="e.g. 16, 28 or 40cm, 70cm" autocomplete="off" spellcheck="false" />
+        <span id="vcb-unit" class="vcb-unit">in</span>
+      </div>
+    </main>
+
+    <!-- RIGHT INSPECTOR PANEL -->
+    <aside class="inspector">
+      <div class="inspector-tabs">
+        <button class="tab-btn active" data-tab="props">Props</button>
+        <button class="tab-btn" data-tab="parts">Parts</button>
+        <button class="tab-btn" data-tab="layers">Layers</button>
+        <button class="tab-btn" data-tab="elec">Ω / DRC</button>
+      </div>
+
+      <!-- TAB: PROPERTIES -->
+      <section class="tab-pane active" id="tab-props">
+        <div id="props-content" class="panel-scroll"></div>
+      </section>
+
+      <!-- TAB: COMPONENTS -->
+      <section class="tab-pane" id="tab-parts">
+        <div class="parts-toolbar">
+          <input id="parts-search" class="search-input" type="text" placeholder="Filter components…" />
+          <button id="btn-custom-part" class="small-btn primary">+ Custom</button>
+        </div>
+        <div id="parts-grid" class="parts-grid panel-scroll"></div>
+      </section>
+
+      <!-- TAB: LAYERS -->
+      <section class="tab-pane" id="tab-layers">
+        <div id="layers-content" class="panel-scroll"></div>
+      </section>
+
+      <!-- TAB: ELECTRICAL & DRC -->
+      <section class="tab-pane" id="tab-elec">
+        <div id="elec-content" class="panel-scroll"></div>
+      </section>
+    </aside>
+  </div>
+
+  <!-- BOTTOM STATUS BAR -->
+  <footer class="statusbar">
+    <div class="status-left">
+      <span id="status-coords" class="mono">X: 0.00"  Y: 0.00"</span>
+      <span class="status-sep">|</span>
+      <span id="status-snap" class="mono">Snap: Grid</span>
+      <span class="status-sep">|</span>
+      <span id="status-needle" class="mono">Needle 1 (Red) · 4 passes · 2.5mm stitch</span>
+    </div>
+    <div class="status-right">
+      <span id="status-drc" class="drc-pill ok">DRC: OK</span>
+      <span class="status-sep">|</span>
+      <span id="status-counts" class="mono">0 parts · 0 traces</span>
+    </div>
+  </footer>
+
+  <!-- HIDDEN FILE INPUTS -->
+  <input id="file-open-input" type="file" accept=".json" hidden />
+  <input id="svg-file-input" type="file" accept=".svg" hidden />
+
+  <!-- MODAL: MATRIX GENERATOR -->
+  <div id="modal-matrix" class="modal-backdrop hidden">
+    <div class="modal-card">
+      <div class="modal-header">
+        <h2>Matrix Generator</h2>
+        <button class="modal-close" data-close="modal-matrix">x</button>
+      </div>
+      <div class="modal-body">
+        <p class="modal-desc">
+          Generate a grid of motors or LEDs inside your fabric outline with an Edge Port and routed conductive traces.
+        </p>
+        <div class="form-grid">
+          <label>
+            <span class="lbl-row">Rows (Y)</span>
+            <input id="mg-rows" type="number" min="1" max="12" value="4" />
+          </label>
+          <label>
+            <span class="lbl-row">Columns (X)</span>
+            <input id="mg-cols" type="number" min="1" max="12" value="4" />
+          </label>
+          <label class="full-span">
+            <span class="lbl-row">Cell Footprint / Mode</span>
+            <select id="mg-motor">
+              <option value="haptic_coin_10mm">Haptic Coin Motor 10mm (ERM)</option>
+              <option value="haptic_coin_12mm">Haptic Coin Motor 12mm (LRA/ERM)</option>
+              <option value="haptic_devkit_1led">DevKit: Haptic + 1 LED Below (Hardware In Loop)</option>
+              <option value="haptic_devkit_4led">DevKit: Haptic + 4 LEDs Surround (Hardware In Loop)</option>
+              <option value="haptic_devkit_6led">DevKit: Haptic + 6-LED Ring (Hardware In Loop)</option>
+              <option value="addr_led">Addressable LED Matrix (WS2812 Serpentine)</option>
+              <option value="basic_led">Basic LED Matrix (2-Pad)</option>
+            </select>
+          </label>
+          <label>
+            <span class="lbl-row">Placement Mode</span>
+            <select id="mg-fit">
+              <option value="autofit">Auto-Fit inside Active Outline</option>
+              <option value="fixed">Fixed Center-to-Center Spacing</option>
+            </select>
+          </label>
+          <label id="mg-spacing-wrap">
+            <span class="lbl-row">Spacing (<span class="unit-lbl">in</span>)</span>
+            <input id="mg-spacing" type="number" step="0.25" min="0.5" value="3.75" />
+          </label>
+          <label id="mg-topo-wrap">
+            <span class="lbl-row">Wiring Topology</span>
+            <select id="mg-topology">
+              <option value="matrix">Row/Col Matrix (R + C pins)</option>
+              <option value="common_gnd">Common-GND Direct (R*C + 1 pins)</option>
+              <option value="individual">Individual Pairs (2*R*C pins)</option>
+            </select>
+          </label>
+          <label>
+            <span class="lbl-row">Edge Port Corner</span>
+            <select id="mg-corner">
+              <option value="bottom-right">Bottom-Right Corner</option>
+              <option value="bottom-left">Bottom-Left Corner</option>
+              <option value="top-right">Top-Right Corner</option>
+              <option value="top-left">Top-Left Corner</option>
+            </select>
+          </label>
+          <label class="full-span">
+            <span class="lbl-row">Trace Passes (Conductivity)</span>
+            <select id="mg-passes">
+              <option value="2">2 Passes (Standard)</option>
+              <option value="4" selected>4 Passes (Low Resistance)</option>
+              <option value="6">6 Passes (Heavy Current)</option>
+              <option value="8">8 Passes (Extra Low Resistance)</option>
+            </select>
+          </label>
+        </div>
+        <div class="form-row-check">
+          <label><input id="mg-clear" type="checkbox" checked /> Replace existing parts &amp; traces inside outline</label>
+          <label><input id="mg-insulate" type="checkbox" checked /> Auto-place insulation bridges at crossings</label>
+        </div>
+        <div id="mg-preview-summary" class="info-banner"></div>
+      </div>
+      <div class="modal-footer">
+        <button class="tb-btn" data-close="modal-matrix">Cancel</button>
+        <button id="mg-generate-btn" class="tb-btn primary">Generate Matrix</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- MODAL: SVG IMPORT -->
+  <div id="modal-svg-import" class="modal-backdrop hidden">
+    <div class="modal-card">
+      <div class="modal-header">
+        <h2>Import SVG (Outline or Traces)</h2>
+        <button class="modal-close" data-close="modal-svg-import">x</button>
+      </div>
+      <div class="modal-body">
+        <p class="modal-desc">
+          Import vector shapes from any <code>.svg</code> file (garment patterns, logos, or custom trace layouts) as either a Fabric Outline or Conductive Traces.
+        </p>
+        <div class="form-grid">
+          <label class="full-span">
+            <span class="lbl-row">Import As</span>
+            <select id="svg-mode">
+              <option value="outline">Fabric Outline (Cut Boundary)</option>
+              <option value="trace">Conductive Traces (Active Needle &amp; Passes)</option>
+            </select>
+          </label>
+          <label class="full-span">
+            <span class="lbl-row">Target Width (<span class="unit-lbl">in</span>) - height scales proportionally</span>
+            <input id="svg-target-width" type="number" step="0.5" min="0.5" value="16" />
+          </label>
+        </div>
+        <div id="svg-file-status" class="info-banner">No SVG file chosen yet. Click "Choose .SVG &amp; Import" below.</div>
+      </div>
+      <div class="modal-footer">
+        <button class="tb-btn" data-close="modal-svg-import">Cancel</button>
+        <button id="svg-choose-btn" class="tb-btn primary">Choose .SVG &amp; Import</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- MODAL: CUSTOM COMPONENT BUILDER -->
+  <div id="modal-custom-part" class="modal-backdrop hidden">
+    <div class="modal-card">
+      <div class="modal-header">
+        <h2>+ Custom Component Footprint</h2>
+        <button class="modal-close" data-close="modal-custom-part">x</button>
+      </div>
+      <div class="modal-body">
+        <div class="form-grid">
+          <label>Component Name
+            <input id="cp-name" type="text" value="Custom Haptic Driver" />
+          </label>
+          <label>Shape
+            <select id="cp-shape">
+              <option value="rect">Rectangle PCB</option>
+              <option value="oct">Octagonal Sewable PCB</option>
+              <option value="circle">Circular Pad / Motor</option>
+            </select>
+          </label>
+          <label>Width (mm)
+            <input id="cp-width" type="number" min="5" max="200" value="24" />
+          </label>
+          <label>Height (mm)
+            <input id="cp-height" type="number" min="5" max="200" value="18" />
+          </label>
+          <label>Pin Count
+            <input id="cp-pins" type="number" min="1" max="32" value="6" />
+          </label>
+          <label>Pin Arrangement
+            <select id="cp-layout">
+              <option value="dual">Dual Side Rows (Left &amp; Right)</option>
+              <option value="bottom">Single Edge Row (Bottom)</option>
+              <option value="top">Single Edge Row (Top)</option>
+              <option value="perimeter">Circle / Perimeter</option>
+            </select>
+          </label>
+        </div>
+        <label class="full-label">Pin Labels (comma-separated, optional)
+          <input id="cp-labels" type="text" placeholder="e.g. VCC, GND, IN1, IN2, IN3, IN4" />
+        </label>
+      </div>
+      <div class="modal-footer">
+        <button class="tb-btn" data-close="modal-custom-part">Cancel</button>
+        <button id="cp-create-btn" class="tb-btn primary">Add to Library &amp; Place</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- MODAL: ABOUT 00LEGENDARY -->
+  <div id="modal-about-legendary" class="modal-backdrop hidden">
+    <div class="modal-card">
+      <div class="modal-header">
+        <h2>About 00Legendary &amp; Digital Fiber</h2>
+        <button class="modal-close" data-close="modal-about-legendary">x</button>
+      </div>
+      <div class="modal-body manual-body">
+        <section>
+          <h3>Who is 00Legendary (Rodney Trusty)?</h3>
+          <p>
+            <strong>Rodney Trusty (@00Legendary)</strong> is the creator of <strong>Digital Fiber</strong>, pioneering industrial machine-embroidered e-textiles, washable conductive-thread circuitry, and custom sewable PCB modules (including Xiao ESP32 carriers, addressable WS2812 LEDs, capacitive touch &amp; ADC breakouts, and matrix controllers).
+          </p>
+        </section>
+        <section>
+          <h3>Custom E-Textile Fabrication &amp; Hardware</h3>
+          <p>
+            Digital Fiber combines automated embroidery manufacturing with purpose-built sewable electronics so makers, researchers, and engineers can turn textile circuit layouts into durable, washable smart fabrics, from LED wearables and sensor gloves to haptic blankets.
+          </p>
+          <ul>
+            <li><strong>Website &amp; Store</strong>: <a href="https://www.digitalfiber.us/" target="_blank" rel="noopener noreferrer">https://www.digitalfiber.us/</a></li>
+            <li><strong>Compatible Formats</strong>: Export your design as <code>.DST</code> (Tajima embroidery) and/or an annotated <code>.SVG</code>/<code>.PNG</code> spec sheet to share directly with Digital Fiber for prototyping and production.</li>
+          </ul>
+        </section>
+      </div>
+      <div class="modal-footer">
+        <a class="tb-btn primary" href="https://www.digitalfiber.us/" target="_blank" rel="noopener noreferrer">Visit DigitalFiber.us</a>
+        <button class="tb-btn" data-close="modal-about-legendary">Close</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- MODAL: ABOUT DRC & ELECTRICAL FORMULAS -->
+  <div id="modal-about-drc" class="modal-backdrop hidden">
+    <div class="modal-card">
+      <div class="modal-header">
+        <h2>How Electrical &amp; DRC Calculations Work</h2>
+        <button class="modal-close" data-close="modal-about-drc">x</button>
+      </div>
+      <div class="modal-body manual-body">
+        <section>
+          <h3>1. Conductive Thread Resistance (Ohm)</h3>
+          <p>
+            Unlike copper PCB traces (~0.01 Ohm), conductive thread has significant resistance per meter (<code>rho</code>, typically <code>18-55 Ohm/m</code> for silver-plated nylon or stainless steel). Running multiple parallel embroidery <strong>passes</strong> divides the resistance:
+          </p>
+          <div class="formula-box">R_eff (Ohm) = (Trace_Length_m * Thread_Ohm_per_m) / Passes</div>
+          <p style="margin-top:6px;color:var(--text-secondary);">
+            Example: A <code>1.0 m</code> trace using <code>50 Ohm/m</code> silver thread with <code>4 passes</code> has <code>R_eff = (1.0 * 50) / 4 = 12.5 Ohm</code>.
+          </p>
+        </section>
+        <section>
+          <h3>2. Voltage Drop at Motor / LED Load</h3>
+          <p>
+            Using Ohm's Law at your configured load current <code>I</code> (default <code>70 mA</code> for a coin vibration motor):
+          </p>
+          <div class="formula-box">V_drop (V) = I_amps * R_eff &nbsp;|&nbsp; Drop_% = (V_drop / V_supply) * 100</div>
+          <p style="margin-top:6px;color:var(--text-secondary);">
+            If <code>Drop_%</code> exceeds your <strong>DRC Warn %</strong> (default <code>12%</code>) or <strong>Error %</strong> (default <code>25%</code>), the DRC flags the trace. Clicking <strong>FIX</strong> computes the minimum even pass count needed to bring the drop below your warning threshold.
+          </p>
+        </section>
+        <section>
+          <h3>3. Crossing &amp; Short-Circuit Detection</h3>
+          <p>
+            Every pair of trace segments belonging to different nets is tested for geometric intersection. Any crossing not covered by a non-conductive satin-stitch <strong>Insulation Bridge</strong> is flagged as a short-circuit risk. Click <strong>FIX</strong> or <strong>Auto-Insulate</strong> to place bridges automatically.
+          </p>
+        </section>
+        <section>
+          <h3>4. Stitch Count Estimate</h3>
+          <div class="formula-box">Stitches = ceil((Trace_Length_mm / Stitch_Length_mm) * Passes) + 6</div>
+          <p style="margin-top:6px;color:var(--text-secondary);">
+            Includes 6 lock stitches per trace for tie-in and tie-out anchoring.
+          </p>
+        </section>
+      </div>
+      <div class="modal-footer">
+        <button class="tb-btn primary" data-close="modal-about-drc">Close</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- MODAL: MINI-MANUAL -->
+  <div id="modal-manual" class="modal-backdrop hidden">
+    <div class="modal-card manual-card">
+      <div class="modal-header">
+        <h2>Etextile Editor - Quick Manual</h2>
+        <button class="modal-close" data-close="modal-manual">x</button>
+      </div>
+      <div class="modal-body manual-body">
+        <section>
+          <h3>Quick-Start: Build a Haptic or LED Textile in 4 Steps</h3>
+          <ol class="quickstart-list">
+            <li><strong>Set an Outline:</strong> Press <code>R</code> (Rect), click the canvas, type exact dimensions like <code>16, 28</code> (or <code>40cm, 70cm</code>), and press <code>Enter</code>. Or click <strong>SVG (<code>S</code>)</strong> to import a custom garment pattern.</li>
+            <li><strong>Fill in with Lines &amp; Parts:</strong> Use <strong>Matrix Generator</strong> to auto-place a grid of motors or LEDs with an Edge Port, use <strong>Strip (<code>K</code>)</strong> for addressable LED strips, or place individual parts (<code>A</code>) and route traces (<code>L</code>).</li>
+            <li><strong>Insulate &amp; Check DRC:</strong> Open the <strong>Ohm / DRC</strong> tab to verify thread resistance and voltage drop. Click <strong>FIX</strong> on any DRC card (or <strong>Auto-Insulate</strong>) to add crossing bridges and bump thread passes.</li>
+            <li><strong>Order through 00Legendary!</strong> Export via <strong>File &gt; Export Embroidery (.DST)</strong> and <strong>Export Spec Sheet (.SVG / .PNG)</strong>, then send your files to <a href="https://www.digitalfiber.us/" target="_blank" rel="noopener noreferrer">00Legendary at DigitalFiber.us</a> to get your washable e-textile fabricated.</li>
+          </ol>
+        </section>
+
+        <section>
+          <h3>1. Exact Numeric Dimension Entry</h3>
+          <p>The <strong>Dimension Box</strong> in the bottom-right corner listens automatically while you draw. Just start typing numbers and press <code>Enter</code>:</p>
+          <ul>
+            <li><strong>Rectangle (<code>R</code>)</strong>: Click a corner (or start straight away), type <code>16, 28</code>, <code>16in, 28in</code>, <code>40cm, 70cm</code>, or <code>400mm, 700mm</code> + <code>Enter</code>.</li>
+            <li><strong>Circle (<code>C</code>)</strong>: Click center, type diameter (e.g. <code>10mm</code> or <code>4cm</code>) + <code>Enter</code>.</li>
+            <li><strong>Trace (<code>L</code>)</strong>: Click start point, aim cursor, type leg length (e.g. <code>3.5"</code> or <code>9cm</code>) + <code>Enter</code>. Right-click or press <code>Enter</code> to finish.</li>
+          </ul>
+        </section>
+
+        <section>
+          <h3>2. Units (<code>in</code> / <code>cm</code> / <code>mm</code>) &amp; Snapping</h3>
+          <ul>
+            <li>Switch display units anytime in the top bar (<code>in</code> / <code>cm</code> / <code>mm</code>). Internal geometry is always stored in <strong>mm</strong> for 0.1 mm Tajima <code>.DST</code> precision.</li>
+            <li>Use the <strong>Snap</strong> dropdown for grid presets and target snaps: <strong>Pad Centers</strong> (cyan circle), <strong>Endpoints</strong> (green square), <strong>Midpoints</strong> (amber triangle), <strong>Outline Edges</strong> (purple diamond), and <strong>45/90 deg Angle Lock</strong> (hold <code>Shift</code> to invert).</li>
+          </ul>
+        </section>
+
+        <section>
+          <h3>3. Matrix Generator &amp; LED Strip Maker</h3>
+          <ul>
+            <li><strong>Matrix Generator</strong>: Generate Haptic Coin Motor grids, Hardware In Loop DevKit grids (1, 4, or 6 addressable LEDs per cell), or LED matrices.</li>
+            <li><strong>LED Strip (<code>K</code>)</strong>: Draw any polyline path to automatically place WS2812 LEDs with parallel 5V/GND rails, series data routing, and optional start/end splice pads.</li>
+          </ul>
+        </section>
+
+        <section>
+          <h3>4. Offline Use &amp; Keyboard Shortcuts</h3>
+          <p style="margin-bottom:8px;color:var(--text-secondary);">Use <strong>File &gt; Download App (Offline HTML)</strong> to save a single self-contained HTML file you can run anywhere offline.</p>
+          <div class="shortcut-grid">
+            <div><kbd>V</kbd> Select / Move</div>
+            <div><kbd>R</kbd> Rect (or Rotate part)</div>
+            <div><kbd>C</kbd> Circle Outline</div>
+            <div><kbd>P</kbd> Polygon Outline</div>
+            <div><kbd>S</kbd> Import SVG</div>
+            <div><kbd>L</kbd> Conductive Trace</div>
+            <div><kbd>K</kbd> LED Strip Maker</div>
+            <div><kbd>I</kbd> Insulation Bridge</div>
+            <div><kbd>A</kbd> Place Component</div>
+            <div><kbd>M</kbd> Measure Tape</div>
+            <div><kbd>F</kbd> Fit to View</div>
+            <div><kbd>Del</kbd> Delete Selected</div>
+            <div><kbd>Ctrl+Z</kbd> / <kbd>Ctrl+Y</kbd> Undo / Redo</div>
+            <div><kbd>F1</kbd> Toggle Manual</div>
+          </div>
+        </section>
+      </div>
+      <div class="modal-footer">
+        <button class="tb-btn primary" data-close="modal-manual">Got it</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- TOAST NOTIFICATION -->
+  <div id="toast" class="toast hidden"></div>
+
+  <!-- SCRIPTS (keep in sync with APP_BUNDLE_MANIFEST in js/exporters.js) -->
+  <script defer src="js/components.js"></script>
+  <script defer src="js/geometry.js"></script>
+  <script defer src="js/state.js"></script>
+  <script defer src="js/electrical.js"></script>
+  <script defer src="js/generator.js"></script>
+  <script defer src="js/svg_import.js"></script>
+  <script defer src="js/exporters.js"></script>
+  <script defer src="js/renderer.js"></script>
+  <script defer src="js/inspector.js"></script>
+  <script defer src="js/tools.js"></script>
+  <script defer src="js/app.js"></script>
+</body>
+</html>

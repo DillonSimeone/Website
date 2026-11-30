@@ -1,0 +1,36 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>07 · Theme Bus — Kinetic Kit</title>
+  <link rel="stylesheet" href="../shared/kinetic-demo-ui.css" />
+  <link rel="stylesheet" href="./style.css" />
+  <script type="importmap">
+    {
+      "imports": {
+        "three": "https://unpkg.com/three@0.170.0/build/three.module.js"
+      }
+    }
+  </script>
+</head>
+<body>
+  <div id="webgl-stage" class="webgl-stage"></div>
+
+  <main class="theme-stage-ui">
+    <section class="theme-panel">
+      <div class="theme-kicker">PUB/SUB THEME CONTROLLER</div>
+      <h1 id="theme-title">CyberDeck Cyan</h1>
+      <p class="theme-desc">
+        One call to <code>bus.setTheme()</code> updates CSS custom properties on <code>:root</code> and emits numeric RGB/hex palettes to Three.js materials &amp; lights simultaneously.
+      </p>
+
+      <div id="swatch-bar" class="swatch-bar" role="radiogroup" aria-label="Theme presets"></div>
+
+      <pre id="uniform-readout" class="uniform-readout"></pre>
+    </section>
+  </main>
+
+  <script type="module" src="./script.js"></script>
+</body>
+</html>

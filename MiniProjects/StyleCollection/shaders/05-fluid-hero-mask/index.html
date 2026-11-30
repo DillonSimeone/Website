@@ -1,0 +1,40 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>05 · Curl-Noise Fluid Hero &amp; Masking</title>
+  <link rel="stylesheet" href="../shared/shader-hud.css" />
+  <link rel="stylesheet" href="./style.css" />
+</head>
+<body>
+  <canvas id="gl-canvas" aria-hidden="true"></canvas>
+
+  <main class="hero-overlay">
+    <nav class="nav-bar">
+      <span class="logo">VORTEX STUDIO</span>
+      <div class="nav-links">
+        <button class="nav-btn" id="btn-burst">Inject Dye Burst</button>
+        <button class="nav-btn nav-btn-ghost" id="btn-clear">Clear Canvas</button>
+      </div>
+    </nav>
+
+    <!-- Shown only in CSS Fallback mode; in WebGL mode typography is masked directly on the GPU -->
+    <div class="fallback-hero" aria-hidden="true">
+      <span class="fb-eyebrow">CURL-NOISE ADVECTION HERO</span>
+      <h1>FLUID<br />MASKING</h1>
+      <p>Move your pointer across the viewport to advect divergence-free fluid ink that reveals and refracts the hero typography.</p>
+    </div>
+
+    <footer class="hero-footer">
+      <div class="hint">Drag or sweep your cursor across the screen to paint curl-noise ink &amp; reveal typography.</div>
+      <div class="cta-row">
+        <a href="#explore" class="cta-primary" id="btn-pulse">Pulse Field</a>
+        <span class="spec-tag">Ping-Pong FBO · Curl Advection</span>
+      </div>
+    </footer>
+  </main>
+
+  <script type="module" src="./script.js"></script>
+</body>
+</html>

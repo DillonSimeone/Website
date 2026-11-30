@@ -1,0 +1,53 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>02 · Optical Refraction &amp; Caustics Glass</title>
+  <link rel="stylesheet" href="../shared/shader-hud.css" />
+  <link rel="stylesheet" href="./style.css" />
+</head>
+<body>
+  <canvas id="gl-canvas" aria-hidden="true"></canvas>
+
+  <header class="hero-copy">
+    <span class="pill">PHYSICAL OPTICS · SNELL'S LAW + DISPERSION</span>
+    <h1>Optical Glass Panels</h1>
+    <p>Drag any glass card across the luminous backdrop to watch real RGB chromatic dispersion and focused specular caustics bend light.</p>
+  </header>
+
+  <section class="stage" aria-label="Draggable optical glass panels">
+    <article class="glass-panel" data-panel="0" style="left: 8%; top: 28%;">
+      <div class="panel-top">
+        <span class="dot"></span>
+        <span>LENS 01 · CROWN GLASS</span>
+      </div>
+      <h2>Snell's Law Refraction</h2>
+      <p>Beveled surface normals bend background rays according to the adjustable Index of Refraction (IOR).</p>
+      <div class="meta-row"><span>Drag to move</span><span>n = 1.52</span></div>
+    </article>
+
+    <article class="glass-panel" data-panel="1" style="left: 37%; top: 40%;">
+      <div class="panel-top">
+        <span class="dot"></span>
+        <span>LENS 02 · PRISM DISPERSION</span>
+      </div>
+      <h2>RGB Chromatic Split</h2>
+      <p>Red, green, and blue channels sample offset refraction vectors along the curved edges for authentic spectral fringing.</p>
+      <div class="meta-row"><span>Drag to move</span><span>Δn = 0.045</span></div>
+    </article>
+
+    <article class="glass-panel" data-panel="2" style="left: 65%; top: 26%;">
+      <div class="panel-top">
+        <span class="dot"></span>
+        <span>LENS 03 · CAUSTIC FOCUS</span>
+      </div>
+      <h2>Specular Caustics</h2>
+      <p>Curved glass edges concentrate light onto the backdrop below, creating shimmering caustic ribbons.</p>
+      <div class="meta-row"><span>Drag to move</span><span>Fresnel F0</span></div>
+    </article>
+  </section>
+
+  <script type="module" src="./script.js"></script>
+</body>
+</html>
