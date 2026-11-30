@@ -89,8 +89,8 @@ vec3 shadeOilSlick(vec2 uv, vec3 L, vec3 V) {
   float ndoth = max(dot(N, H), 0.0);
   vec3 irid = thinFilm(n2 * 1.65 + (1.0 - ndotv) * 1.3 + dot(L.xy, uv - 0.5) * 0.8);
   float spec = pow(ndoth, 42.0);
-  vec3 base = vec3(0.04, 0.05, 0.075) + irid * (0.22 + 0.32 * max(dot(N, L), 0.0));
-  return base + mix(irid, vec3(0.95, 0.96, 1.0), 0.45) * spec * 0.85;
+  vec3 base = vec3(0.035, 0.045, 0.068) + irid * (0.18 + 0.24 * max(dot(N, L), 0.0));
+  return base + mix(irid, vec3(0.95, 0.96, 1.0), 0.45) * spec * 0.72;
 }
 
 // 2: Royal Velvet Sheen (Charlie grazing lobe)
@@ -164,7 +164,8 @@ void main() {
       if (matType < 0.5) matCol = shadeBrushedMetal(localUv, L, V, 0.78);
       else if (matType < 1.5) matCol = shadeOilSlick(localUv, L, V);
       else if (matType < 2.5) matCol = shadeVelvet(localUv, L, V);
-      else matCol = shadeCarbon(localUv, L, V);
+      else if (matType < 3.5) matCol = shadeCarbon(localUv, L, V);
+      else matCol = shadeBrushedMetal(localUv, L, V, 0.08);
 
       // Legibility darkening gradient so UI typography stays crisp
       matCol *= mix(0.56, 0.92, smoothstep(0.0, 0.72, localUv.y));
