@@ -1,0 +1,61 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>04 · GPU Procedural Material Surfaces</title>
+  <link rel="stylesheet" href="../shared/shader-hud.css" />
+  <link rel="stylesheet" href="./style.css" />
+</head>
+<body>
+  <canvas id="gl-canvas" aria-hidden="true"></canvas>
+
+  <main class="shell">
+    <header class="header">
+      <span class="kicker">PER-PIXEL MICRO-SURFACE BRDF · ZERO IMAGE TEXTURES</span>
+      <h1>Procedural GPU Materials</h1>
+      <p>Move your cursor across the 4 material cards to sweep a real-time 3D point light over anisotropic metal, thin-film iridescence, velvet sheen, and woven carbon fiber.</p>
+    </header>
+
+    <section class="materials-grid">
+      <article class="mat-card mat-aluminum" data-mat="0">
+        <div class="mat-top">
+          <span class="mat-id">01 / ANISOTROPIC</span>
+          <span class="mat-chip">Ward BRDF</span>
+        </div>
+        <h2>Brushed Aluminum</h2>
+        <p>Directional micro-grooves stretch specular highlights perpendicular to the brush grain.</p>
+      </article>
+
+      <article class="mat-card mat-oil" data-mat="1">
+        <div class="mat-top">
+          <span class="mat-id">02 / THIN-FILM</span>
+          <span class="mat-chip">Interference</span>
+        </div>
+        <h2>Oil-Slick Iridescence</h2>
+        <p>View-angle phase shift across procedural fBm film thickness creates shifting spectral bands.</p>
+      </article>
+
+      <article class="mat-card mat-velvet" data-mat="2">
+        <div class="mat-top">
+          <span class="mat-id">03 / MICRO-FIBER</span>
+          <span class="mat-chip">Charlie Sheen</span>
+        </div>
+        <h2>Royal Velvet Sheen</h2>
+        <p>Inverted grazing Fresnel lobe mimics upright textile fibers catching rim light along edges.</p>
+      </article>
+
+      <article class="mat-card mat-carbon" data-mat="3">
+        <div class="mat-top">
+          <span class="mat-id">04 / TWILL WEAVE</span>
+          <span class="mat-chip">2×2 Normal Map</span>
+        </div>
+        <h2>Woven Carbon Fiber</h2>
+        <p>Orthogonal warp and weft tow bundles flip anisotropic highlight axes per woven cell.</p>
+      </article>
+    </section>
+  </main>
+
+  <script type="module" src="./script.js"></script>
+</body>
+</html>

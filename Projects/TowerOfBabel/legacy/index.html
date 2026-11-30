@@ -1,0 +1,244 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <title>Tower of Babel — Archival Diorama Defense</title>
+    <link rel="stylesheet" href="./style.css" />
+    <script type="importmap">
+    {
+        "imports": {
+            "three": "https://cdn.jsdelivr.net/npm/three@0.160.0/build/three.module.js"
+        }
+    }
+    </script>
+</head>
+<body>
+    <canvas id="game-canvas"></canvas>
+    <div id="popup-layer"></div>
+
+    <!-- Clean Single-Row Top Status Bar -->
+    <header id="top-bar" class="hud-panel">
+        <div class="brand-block">
+            <span class="brand-glyph">❖</span>
+            <div>
+                <div class="brand-title">TOWER OF BABEL</div>
+                <div class="brand-sub" id="seed-label">VALLEY OF INK</div>
+            </div>
+        </div>
+
+        <div class="stats-strip">
+            <button id="btn-great-book" class="stat-pill heart-pill clickable-pill" title="Click to Upgrade The Great Book (G)">
+                <span class="stat-icon">📖</span>
+                <span class="stat-val" id="hud-pages">20</span>
+                <span class="stat-lbl" id="hud-max-pages">/ 20</span>
+                <span class="story-badge" id="hud-story">S1</span>
+                <span class="upgrade-dot hidden" id="hud-gb-up" title="Story Upgrade Available!">↑</span>
+            </button>
+
+            <div class="stat-pill gold-pill" title="Gold Bookmarks">
+                <span class="stat-icon">🔖</span>
+                <span class="stat-val" id="hud-gold">260</span>
+            </div>
+
+            <button id="btn-story-bag" class="stat-pill bag-pill clickable-pill" title="Harvested Story Fragments">
+                <span class="stat-icon">📜</span>
+                <span class="stat-val" id="hud-bag">2</span>
+                <span class="stat-lbl">/ 16</span>
+            </button>
+
+            <div class="stat-pill wave-pill" title="Current Wave & Next Wave Intel">
+                <span class="stat-lbl">WAVE</span>
+                <span class="stat-val" id="hud-wave">1</span>
+                <span class="stat-lbl" id="hud-remaining">· ready</span>
+                <span class="intel-chip" id="hud-next-intel">Next: 14</span>
+            </div>
+        </div>
+
+        <div class="controls-strip">
+            <div class="speed-control" title="Pause or Adjust Game Speed (1x to 5x)">
+                <button id="btn-pause" class="btn-icon-sm" title="Pause / Resume">⏸</button>
+                <input type="range" id="speed-slider" min="1" max="5" step="0.25" value="1" />
+                <span id="speed-value" class="ctrl-val">1.0×</span>
+            </div>
+
+            <button id="btn-early-wave" class="btn-brass" title="Send Next Wave Early (Space)">
+                <span id="early-wave-label">START WAVE 1</span>
+                <span id="early-wave-bonus" class="bonus-tag hidden"></span>
+            </button>
+
+            <button id="btn-display-menu" class="btn-ghost" title="Display, Visual Presets, World & FPS Settings">
+                <span>⚙️ Display</span>
+                <span id="perf-fps" class="muted">60 FPS</span>
+            </button>
+
+            <button id="btn-mute" class="btn-icon" title="Toggle Audio (M)">🔊</button>
+        </div>
+    </header>
+
+    <!-- Display Settings Popover (Look / World / Light / 60 FPS Governor) -->
+    <aside id="display-popover" class="hud-panel hidden">
+        <div class="inspector-head">
+            <h4>Display & Atmosphere</h4>
+            <button id="display-close" class="btn-icon-sm" title="Close">✕</button>
+        </div>
+        <div class="disp-row">
+            <span class="ctrl-label">VISUAL (V)</span>
+            <button id="btn-visual" class="btn-ghost-sm"><span id="visual-label">Tilt-Shift Pixel</span></button>
+        </div>
+        <div class="disp-row">
+            <span class="ctrl-label">WORLD (B)</span>
+            <button id="btn-bg" class="btn-ghost-sm"><span id="bg-label">Volumetric Clouds</span></button>
+        </div>
+        <div class="disp-row">
+            <span class="ctrl-label">LIGHT (L)</span>
+            <button id="btn-mood" class="btn-ghost-sm"><span id="mood-label">Golden Hour</span></button>
+        </div>
+        <div class="disp-row">
+            <span class="ctrl-label">60 FPS (P)</span>
+            <button id="btn-perf" class="btn-ghost-sm"><span id="perf-meta">AUTO · 88%</span></button>
+        </div>
+    </aside>
+
+    <!-- Compact Dismissible 3-Step Onboarding Checklist -->
+    <aside id="onboarding-card" class="hud-panel">
+        <div class="ob-head">
+            <span class="ctrl-label">ARCHIVIST GUIDE</span>
+            <button id="ob-dismiss" class="btn-icon-sm" title="Dismiss">✕</button>
+        </div>
+        <div class="ob-step" id="ob-step-1">☐ 1. Build a Tower <b>[1–7]</b> on a ridge</div>
+        <div class="ob-step" id="ob-step-2">☐ 2. Press <b>Space</b> to start Wave 1</div>
+        <div class="ob-step" id="ob-step-3">☐ 3. Click a Tower → inscribe a <b>Story</b></div>
+    </aside>
+
+    <!-- Placement / Height Tooltip -->
+    <div id="placement-tooltip" class="hidden"></div>
+
+    <!-- Floating Toast Notification (positioned safely above bottom dock!) -->
+    <div id="toast-banner" class="hidden"></div>
+
+    <!-- Responsive Right-Anchored Flex Dock for Tower Inspector + Story Picker + Stat Diff -->
+    <div id="inspector-dock">
+        <!-- Selected Tower Inspector -->
+        <aside id="tower-inspector" class="hud-panel hidden">
+            <div class="inspector-head">
+                <div>
+                    <h3 id="insp-name">Bookmark Tower</h3>
+                    <div class="insp-sub">
+                        <span id="insp-biome-badge" class="biome-badge">Plains</span>
+                        <span id="insp-height-badge" class="height-badge">Height +0</span>
+                    </div>
+                </div>
+                <button id="insp-close" class="btn-icon-sm" title="Close (Esc)">✕</button>
+            </div>
+            <p id="insp-desc" class="insp-desc"></p>
+            <div class="insp-stats" id="insp-stats"></div>
+            <div class="insp-row" id="insp-target-row">
+                <span class="ctrl-label">TARGET PRIORITY</span>
+                <button id="insp-target" class="btn-ghost-sm">First</button>
+            </div>
+            <div id="insp-bookwriting">
+                <div class="bw-header">
+                    <span class="ctrl-label">INSCRIBED PAGES · 3 SLOTS</span>
+                    <span id="insp-story-bag" class="muted">0 harvested</span>
+                </div>
+                <div id="insp-story-slots" class="story-slots"></div>
+            </div>
+            <div class="insp-actions">
+                <button id="insp-sell" class="btn-danger">Sell · 50</button>
+            </div>
+        </aside>
+
+        <!-- Story Picker Popover (flexes cleanly to the left of Tower Inspector!) -->
+        <aside id="story-picker-popover" class="hud-panel hidden">
+            <div class="inspector-head">
+                <div>
+                    <h4 id="picker-title">Inscribe Page 1</h4>
+                    <div class="muted" id="picker-sub">Hover a Story to preview stat changes</div>
+                </div>
+                <button id="picker-close" class="btn-icon-sm" title="Close">✕</button>
+            </div>
+            <div id="picker-list" class="story-list"></div>
+        </aside>
+
+        <!-- Before / After Stat Diff Module (flexes cleanly next to Story Picker!) -->
+        <aside id="story-diff-popover" class="hud-panel hidden">
+            <div class="diff-kicker">STAT COMPARISON</div>
+            <h4 id="diff-story-title">Story Name</h4>
+            <div id="diff-rows" class="diff-rows"></div>
+            <div id="diff-notes" class="diff-notes"></div>
+        </aside>
+    </div>
+
+    <!-- The Great Book (Infinite Tower of Babel) Inspector -->
+    <aside id="great-book-inspector" class="hud-panel hidden">
+        <div class="inspector-head">
+            <div>
+                <h3>📖 The Great Book</h3>
+                <div class="insp-sub">
+                    <span id="gb-story-label">Story 1 · Infinite Ascent</span>
+                </div>
+            </div>
+            <button id="gb-close" class="btn-icon-sm" title="Close (Esc)">✕</button>
+        </div>
+        <p class="insp-desc">
+            The living heart of Babel. Random books pop right off its shelves to reload your towers. Stack endless stories skyward to surpass the gods!
+        </p>
+        <div class="insp-stats" id="gb-stats"></div>
+        <div id="gb-unlock-note" class="unlock-note"></div>
+        <button id="gb-upgrade-btn" class="btn-brass" style="width:100%; justify-content:center;">
+            Stack Story 2 · 🔖 110
+        </button>
+    </aside>
+
+    <!-- Bottom Tower Build Dock -->
+    <footer id="tower-dock" class="hud-panel">
+        <div class="dock-cards" id="tower-buttons"></div>
+        <div class="dock-hints">
+            <span><b>Drag</b> / <b>WASD</b> Pan</span>
+            <span><b>Q/E</b> Rotate</span>
+            <span><b>Scroll</b> Zoom</span>
+            <span><b>V/B/L</b> Display</span>
+            <span><b>G</b> Great Book</span>
+            <span><b>1–7</b> Build</span>
+        </div>
+    </footer>
+
+    <!-- Post-Wave Procedural Maze Tile Draft Modal -->
+    <div id="tile-draft-overlay" class="modal-backdrop hidden">
+        <div class="modal-card">
+            <div class="modal-head">
+                <div class="modal-kicker">WAVE CLEARED · EXPAND THE BABEL VALLEY</div>
+                <h2>Choose a Maze Chunk to Slot</h2>
+                <p>Push a spawn portal further from The Great Book. Hover any frontier slot to preview the 3D chunk and press <b>R</b> to rotate its exit.</p>
+            </div>
+            <div id="tile-choices" class="tile-choices"></div>
+        </div>
+    </div>
+
+    <!-- Frontier Placement Banner -->
+    <div id="tile-place-banner" class="hud-panel hidden">
+        <div>
+            <strong id="tile-place-title">Snap Maze Chunk</strong>
+            <span class="muted">Hover a glowing frontier slot for a 3D preview · Click to snap · Press <b>R</b> to rotate.</span>
+        </div>
+        <button id="btn-rotate-tile" class="btn-brass">Rotate (R)</button>
+    </div>
+
+    <!-- Victory / Endless / Game Over Modal -->
+    <div id="end-overlay" class="modal-backdrop hidden">
+        <div class="modal-card end-card">
+            <div class="modal-kicker" id="end-kicker">ARCHIVES PRESERVED</div>
+            <h2 id="end-title">Wave 20 Reached!</h2>
+            <p id="end-desc">The Great Book stands tall above the clouds.</p>
+            <div class="end-stats" id="end-stats"></div>
+            <div class="end-actions">
+                <button id="btn-continue-endless" class="btn-brass hidden">Continue Endless Mode</button>
+                <button id="btn-restart" class="btn-ghost">New Procedural Valley</button>
+            </div>
+        </div>
+    </div>
+
+    <script type="module" src="./js/main.js"></script>
+</body>
+</html>

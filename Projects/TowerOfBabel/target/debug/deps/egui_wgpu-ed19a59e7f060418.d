@@ -1,0 +1,9 @@
+F:\Github\Website\public\Projects\TowerOfBabel\target\debug\deps\egui_wgpu-ed19a59e7f060418.d: C:\Users\DoctorNightmares\.cargo\registry\src\index.crates.io-1949cf8c6b5b557f\egui-wgpu-0.30.0\src\lib.rs C:\Users\DoctorNightmares\.cargo\registry\src\index.crates.io-1949cf8c6b5b557f\egui-wgpu-0.30.0\src\renderer.rs C:\Users\DoctorNightmares\.cargo\registry\src\index.crates.io-1949cf8c6b5b557f\egui-wgpu-0.30.0\src\capture.rs C:\Users\DoctorNightmares\.cargo\registry\src\index.crates.io-1949cf8c6b5b557f\egui-wgpu-0.30.0\src\egui.wgsl C:\Users\DoctorNightmares\.cargo\registry\src\index.crates.io-1949cf8c6b5b557f\egui-wgpu-0.30.0\src\texture_copy.wgsl
+
+F:\Github\Website\public\Projects\TowerOfBabel\target\debug\deps\libegui_wgpu-ed19a59e7f060418.rmeta: C:\Users\DoctorNightmares\.cargo\registry\src\index.crates.io-1949cf8c6b5b557f\egui-wgpu-0.30.0\src\lib.rs C:\Users\DoctorNightmares\.cargo\registry\src\index.crates.io-1949cf8c6b5b557f\egui-wgpu-0.30.0\src\renderer.rs C:\Users\DoctorNightmares\.cargo\registry\src\index.crates.io-1949cf8c6b5b557f\egui-wgpu-0.30.0\src\capture.rs C:\Users\DoctorNightmares\.cargo\registry\src\index.crates.io-1949cf8c6b5b557f\egui-wgpu-0.30.0\src\egui.wgsl C:\Users\DoctorNightmares\.cargo\registry\src\index.crates.io-1949cf8c6b5b557f\egui-wgpu-0.30.0\src\texture_copy.wgsl
+
+C:\Users\DoctorNightmares\.cargo\registry\src\index.crates.io-1949cf8c6b5b557f\egui-wgpu-0.30.0\src\lib.rs:
+C:\Users\DoctorNightmares\.cargo\registry\src\index.crates.io-1949cf8c6b5b557f\egui-wgpu-0.30.0\src\renderer.rs:
+C:\Users\DoctorNightmares\.cargo\registry\src\index.crates.io-1949cf8c6b5b557f\egui-wgpu-0.30.0\src\capture.rs:
+C:\Users\DoctorNightmares\.cargo\registry\src\index.crates.io-1949cf8c6b5b557f\egui-wgpu-0.30.0\src\egui.wgsl:
+C:\Users\DoctorNightmares\.cargo\registry\src\index.crates.io-1949cf8c6b5b557f\egui-wgpu-0.30.0\src\texture_copy.wgsl:

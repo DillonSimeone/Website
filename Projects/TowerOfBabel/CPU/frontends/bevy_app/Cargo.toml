@@ -1,0 +1,16 @@
+[package]
+name = "babel_bevy"
+version = "0.1.0"
+edition = "2021"
+
+[dependencies]
+tower_of_babel = { path = "../.." }
+bevy = { version = "0.15", default-features = false, features = [
+    "bevy_asset",
+    "bevy_core_pipeline",
+    "bevy_pbr",
+    "bevy_render",
+    "bevy_state",
+    "bevy_winit",
+    "tonemapping_luts",
+] }

@@ -1,0 +1,89 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>05 · Object Reader — Kinetic Kit</title>
+  <link rel="stylesheet" href="../shared/kinetic-demo-ui.css" />
+  <link rel="stylesheet" href="./style.css" />
+</head>
+<body>
+  <main class="library-hall">
+    <header class="hall-header">
+      <div class="hall-kicker">LIBRARY &amp; LABYRINTH ARCHIVE</div>
+      <h1>Select an Artifact to Read</h1>
+      <p>Click any in-world tome or tablet to launch a FLIP-projected spatial reading overlay. Press <kbd>Esc</kbd> to return it to the shelf.</p>
+    </header>
+
+    <section id="archive-shelf" class="archive-shelf" aria-label="Readable archive objects">
+      <button
+        type="button"
+        class="tome-card tome-amber"
+        data-readable
+        data-reader-kicker="CODEX I · ACOUSTIC ARCHITECTURE"
+        data-reader-title="The Whispering Gallery of Echoes"
+        data-reader-meta="Shelf A-04 · 142 Folio Pages"
+        data-reader-body="Along the curved gallery walls, every footstep splits into two delayed reflections that converge at the central bronze lectern.
+
+Architects of the Archive tuned the limestone curvature so whispered annotations could travel forty paces without disturbing readers seated in the lower nave.
+
+By projecting an object directly from its shelf coordinate into a focused reading plane, spatial memory stays intact when the reader returns to the room."
+      >
+        <span class="tome-spine">I</span>
+        <span class="tome-label">Whispering Gallery</span>
+        <span class="tome-sub">Codex · Acoustic</span>
+      </button>
+
+      <button
+        type="button"
+        class="tome-card tome-cyan"
+        data-readable
+        data-reader-kicker="TABLET II · LABYRINTH TOPOLOGY"
+        data-reader-title="Cartography of Folding Corridors"
+        data-reader-meta="Vault B-11 · Etched Basalt"
+        data-reader-body="No corridor in the outer ring intersects at ninety degrees. Each bend introduces a subtle seven-degree drift that slowly rotates the traveler's sense of north.
+
+Only by carrying a fixed reference marker—a glowing stone, a bookmark, or a persistent breadcrumb—can an explorer return cleanly to the origin."
+      >
+        <span class="tome-spine">II</span>
+        <span class="tome-label">Folding Corridors</span>
+        <span class="tome-sub">Tablet · Topology</span>
+      </button>
+
+      <button
+        type="button"
+        class="tome-card tome-violet"
+        data-readable
+        data-reader-kicker="MONOGRAPH III · KINETIC INTERFACES"
+        data-reader-title="Diegetic Focus &amp; Return"
+        data-reader-meta="Desk C-02 · Bound Linen"
+        data-reader-body="Traditional modals appear from nowhere and vanish into nowhere, severing the user's connection to the spatial scene behind them.
+
+Object Reader measures the clicked artifact's bounding box, animates the sheet outward from that exact origin, and folds it back into place on Escape."
+      >
+        <span class="tome-spine">III</span>
+        <span class="tome-label">Diegetic Focus</span>
+        <span class="tome-sub">Monograph · UX</span>
+      </button>
+
+      <button
+        type="button"
+        class="tome-card tome-emerald"
+        data-readable
+        data-reader-kicker="FOLIO IV · LUMINOUS BOTANY"
+        data-reader-title="Bioluminescent Ink Formulations"
+        data-reader-meta="Conservatory D-09 · Vellum"
+        data-reader-body="Suspended mineral phosphors mixed with cold-pressed walnut oil produce lettering that remains legible in near-total darkness without harsh glare.
+
+Readers reported significantly lower eye fatigue during midnight research sessions when contrast was anchored to warm parchment tones."
+      >
+        <span class="tome-spine">IV</span>
+        <span class="tome-label">Luminous Ink</span>
+        <span class="tome-sub">Folio · Pigment</span>
+      </button>
+    </section>
+  </main>
+
+  <script type="module" src="./script.js"></script>
+</body>
+</html>

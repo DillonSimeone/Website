@@ -1,0 +1,183 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>MH Wilds RPG — Vertical Dashboard</title>
+  <link rel="stylesheet" href="styles.css" />
+</head>
+<body>
+  <div class="app-shell">
+    <header class="topbar">
+      <div class="brand">
+        <div class="brand-title">MH WILDS <span class="accent">RPG</span></div>
+        <div class="brand-sub">Uncapped Progression &amp; Telemetry</div>
+      </div>
+      <div class="status-group">
+        <div class="total-lvl-pill" title="1 + bonus levels across all 14 weapons">
+          <span class="label">TOTAL LVL</span>
+          <span class="value" id="total-level">1</span>
+        </div>
+        <div class="conn-pill offline" id="conn-pill">
+          <span class="dot"></span>
+          <span id="conn-text">STANDBY</span>
+        </div>
+      </div>
+    </header>
+
+    <nav class="tabs">
+      <button class="tab-btn active" data-tab="character">Character</button>
+      <button class="tab-btn" data-tab="loot">Loot Tracker</button>
+      <button class="tab-btn" data-tab="telemetry">Telemetry &amp; Dials</button>
+    </nav>
+
+    <main class="tab-content active" id="tab-character">
+      <section class="panel">
+        <div class="panel-header">
+          <h2>Core Attributes</h2>
+          <span class="hint">Hover any stat or skill for breakdown</span>
+        </div>
+        <div class="stats-grid" id="stats-grid"></div>
+      </section>
+
+      <section class="panel">
+        <div class="panel-header">
+          <h2>Combat &amp; Exploration Bonuses</h2>
+          <span class="equipped-badge" id="equipped-badge">Equipped: Dual Blades</span>
+        </div>
+        <div class="weapon-live-grid" id="weapon-live-grid"></div>
+        <div class="derived-grid" id="derived-grid"></div>
+      </section>
+
+      <section class="panel">
+        <div class="panel-header">
+          <h2>Weapon Mastery (14 Classes)</h2>
+        </div>
+        <div class="skills-list" id="weapons-list"></div>
+      </section>
+
+      <section class="panel">
+        <div class="panel-header">
+          <h2>Utility &amp; Gathering Skills</h2>
+        </div>
+        <div class="skills-list" id="utility-list"></div>
+      </section>
+    </main>
+
+    <main class="tab-content" id="tab-loot">
+      <section class="panel">
+        <div class="panel-header">
+          <h2>Session Loot Totals</h2>
+          <span class="hint" id="loot-total-count">0 items</span>
+        </div>
+        <div class="loot-totals-grid" id="loot-totals-grid">
+          <div class="log-empty">No items looted yet this session...</div>
+        </div>
+      </section>
+
+      <section class="panel">
+        <div class="panel-header">
+          <h2>Recent Loot Feed</h2>
+        </div>
+        <div class="telemetry-log" id="loot-feed-log">
+          <div class="log-empty">Waiting for picked up loots...</div>
+        </div>
+      </section>
+    </main>
+
+    <main class="tab-content" id="tab-telemetry">
+      <section class="panel">
+        <div class="panel-header">
+          <h2>Live Mod Dials &amp; Sliders</h2>
+          <span class="hint" id="cfg-version">v1</span>
+        </div>
+        <div class="controls-stack">
+          <div class="slider-row">
+            <div class="slider-label">
+              <span>Run Speed Multiplier</span>
+              <span class="mono accent" id="val-run_speed_mult">1.00x</span>
+            </div>
+            <input type="range" id="cfg-run_speed_mult" min="0.5" max="5.0" step="0.05" value="1.0" />
+          </div>
+
+          <div class="slider-row">
+            <div class="slider-label">
+              <span>XP Rate Multiplier</span>
+              <span class="mono accent" id="val-xp_rate_mult">1.00x</span>
+            </div>
+            <input type="range" id="cfg-xp_rate_mult" min="0.5" max="20.0" step="0.25" value="1.0" />
+          </div>
+
+          <div class="slider-row">
+            <div class="slider-label">
+              <span>RPG Power Scaling</span>
+              <span class="mono accent" id="val-power_scale_mult">1.00x</span>
+            </div>
+            <input type="range" id="cfg-power_scale_mult" min="0.2" max="5.0" step="0.1" value="1.0" />
+          </div>
+
+          <div class="slider-row">
+            <div class="slider-label">
+              <span>Auto-Gather Radius</span>
+              <span class="mono accent" id="val-gather_radius_m">12m</span>
+            </div>
+            <input type="range" id="cfg-gather_radius_m" min="0" max="30" step="1" value="12" />
+          </div>
+        </div>
+      </section>
+
+      <section class="panel">
+        <div class="panel-header">
+          <h2>Instant Harvesting &amp; QoL</h2>
+        </div>
+        <div class="toggles-grid">
+          <label class="toggle-card">
+            <input type="checkbox" id="cfg-instant_carve" checked />
+            <div>
+              <div class="toggle-title">Instant Monster Carve</div>
+              <div class="toggle-desc">Add carves directly to pouch on slay</div>
+            </div>
+          </label>
+          <label class="toggle-card">
+            <input type="checkbox" id="cfg-auto_gather" checked />
+            <div>
+              <div class="toggle-title">Proximity Auto-Gather</div>
+              <div class="toggle-desc">Auto-collect plants, bones &amp; ore nearby</div>
+            </div>
+          </label>
+          <label class="toggle-card">
+            <input type="checkbox" id="cfg-skip_fishing" checked />
+            <div>
+              <div class="toggle-title">Skip Fishing Minigame</div>
+              <div class="toggle-desc">Instant catch on bite/cast</div>
+            </div>
+          </label>
+          <label class="toggle-card">
+            <input type="checkbox" id="cfg-dev_logging" />
+            <div>
+              <div class="toggle-title">Dev Hook Telemetry</div>
+              <div class="toggle-desc">Log RE Engine hook events to disk</div>
+            </div>
+          </label>
+        </div>
+      </section>
+
+      <section class="panel">
+        <div class="panel-header">
+          <h2>Live Telemetry Feed</h2>
+          <div class="action-btns">
+            <button class="btn-sm" id="btn-dump-types">Dump RE Types</button>
+            <button class="btn-sm danger" id="btn-reset-profile">Reset Save</button>
+          </div>
+        </div>
+        <div class="telemetry-log" id="telemetry-log">
+          <div class="log-empty">Waiting for in-game events...</div>
+        </div>
+      </section>
+    </main>
+  </div>
+
+  <div class="tooltip" id="tooltip" role="tooltip" hidden></div>
+  <script src="app.js"></script>
+</body>
+</html>

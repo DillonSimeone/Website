@@ -1,0 +1,15 @@
+[package]
+name = "babel_wgpu"
+version = "0.1.0"
+edition = "2021"
+
+[dependencies]
+tower_of_babel = { path = "../.." }
+wgpu = "23"
+winit = "0.30"
+pollster = "0.4"
+bytemuck = { version = "1", features = ["derive"] }
+egui = "0.30"
+egui-wgpu = "0.30"
+egui-winit = "0.30"
+image = { version = "0.25", default-features = false, features = ["png"] }

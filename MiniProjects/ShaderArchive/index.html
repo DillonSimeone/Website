@@ -1,0 +1,69 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Shader Archive // Central GLSL & WebGL Repository</title>
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=JetBrains+Mono:wght@400;600&family=Outfit:wght@400;600;800&family=Space+Grotesk:wght@400;600;700&display=swap" rel="stylesheet">
+  <link rel="stylesheet" href="style.css">
+</head>
+<body>
+  <div class="bg-grid" aria-hidden="true"></div>
+
+  <div class="archive-shell">
+    <header class="archive-header">
+      <div class="header-top">
+        <a href="../../index.html" class="back-link">&larr; Portfolio Home</a>
+        <a href="../StyleCollection/index.html?tab=shader" class="back-link accent">StyleCollection: Web-Design Shaders &rarr;</a>
+      </div>
+      <div class="eyebrow">CENTRAL GLSL &amp; WEBGL INDEX</div>
+      <h1>Shader Archive</h1>
+      <p class="subtitle">
+        Every custom GLSL fragment/vertex shader, procedural WebGL material, demoscene pass, and GPU simulation scattered across the site — indexed in one place with live source inspection.
+      </p>
+
+      <div class="stats-bar" id="stats-bar">
+        <div class="stat"><span id="stat-projects">0</span><label>Projects</label></div>
+        <div class="stat"><span id="stat-files">0</span><label>Inspectable Shader Files</label></div>
+        <div class="stat"><span id="stat-categories">5</span><label>Disciplines</label></div>
+      </div>
+
+      <div class="controls-bar">
+        <div class="filter-pills" id="filter-pills" role="tablist" aria-label="Filter shaders by category">
+          <button class="pill active" data-cat="all">All</button>
+          <button class="pill" data-cat="audio">Audio / Demoscene</button>
+          <button class="pill" data-cat="worlds">Interactive Worlds</button>
+          <button class="pill" data-cat="math">Generative / Math</button>
+          <button class="pill" data-cat="ui">UI &amp; Atmosphere</button>
+          <button class="pill" data-cat="experimental">AR / Experimental</button>
+        </div>
+        <input type="search" id="search-input" class="search-input" placeholder="Filter by name, shader file, or technique..." aria-label="Search shader archive">
+      </div>
+    </header>
+
+    <main class="archive-grid" id="archive-grid"></main>
+  </div>
+
+  <!-- GLSL Source Inspector Modal -->
+  <div class="modal-backdrop" id="glsl-modal" hidden>
+    <div class="modal-panel" role="dialog" aria-modal="true" aria-labelledby="modal-title">
+      <div class="modal-header">
+        <div>
+          <div class="modal-path" id="modal-path"></div>
+          <h2 id="modal-title">Shader Source</h2>
+        </div>
+        <div class="modal-actions">
+          <button class="btn-secondary" id="btn-copy-code">Copy Source</button>
+          <button class="btn-close" id="btn-close-modal" aria-label="Close source viewer">&times;</button>
+        </div>
+      </div>
+      <div class="modal-tabs" id="modal-file-tabs"></div>
+      <pre class="code-view"><code id="modal-code">Loading shader source...</code></pre>
+    </div>
+  </div>
+
+  <script src="script.js"></script>
+</body>
+</html>

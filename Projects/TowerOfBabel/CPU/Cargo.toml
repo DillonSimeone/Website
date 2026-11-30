@@ -1,0 +1,13 @@
+[workspace]
+members = [".", "frontends/wgpu_app", "frontends/bevy_app"]
+resolver = "2"
+
+[package]
+name = "tower_of_babel"
+version = "0.1.0"
+edition = "2021"
+description = "Tower of Babel — Physicalized Diorama Tower Defense in pure Rust"
+
+[lib]
+name = "tower_of_babel"
+path = "src/lib.rs"

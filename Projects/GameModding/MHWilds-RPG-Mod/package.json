@@ -1,0 +1,9 @@
+{
+  "name": "mhwilds-rpg-mod",
+  "version": "1.0.0",
+  "private": true,
+  "scripts": {
+    "start": "npm --prefix dashboard start",
+    "test": "npm --prefix dashboard test"
+  }
+}

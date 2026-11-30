@@ -1,0 +1,70 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>01 · Single-Shader Page Style Atlas</title>
+  <link rel="stylesheet" href="../shared/shader-hud.css" />
+  <link rel="stylesheet" href="./style.css" />
+</head>
+<body>
+  <canvas id="gl-canvas" aria-hidden="true"></canvas>
+
+  <main class="page">
+    <header class="topbar">
+      <div class="brand">
+        <span class="brand-mark"></span>
+        <span>ATLAS / GPU UI</span>
+      </div>
+      <nav class="top-actions">
+        <button class="atlas-el btn-pill" data-atlas="6" data-radius="999">Deploy Pass</button>
+        <button class="atlas-el btn-pill btn-accent" data-atlas="7" data-radius="999">Launch Studio</button>
+      </nav>
+    </header>
+
+    <section class="atlas-el hero-card" data-atlas="0" data-radius="24">
+      <p class="eyebrow">SINGLE-PASS FRAGMENT ARCHITECTURE</p>
+      <h1>Every card, bevel &amp; neon border rendered by one shader.</h1>
+      <p class="lead">
+        Hover across any panel or button. Live DOM bounding rectangles stream into
+        <code>u_rects[8]</code> and <code>u_hovers[8]</code> so one GPU pass draws unified
+        shadows, iridescent specular borders, and cursor-reactive lighting.
+      </p>
+    </section>
+
+    <section class="bento-grid">
+      <article class="atlas-el card" data-atlas="1" data-radius="20">
+        <span class="tag">01 / SDF</span>
+        <h2>Exact Rounded Rects</h2>
+        <p>Analytical signed distance fields yield sub-pixel antialiased borders and crisp specular bevels at any DPI.</p>
+      </article>
+
+      <article class="atlas-el card" data-atlas="2" data-radius="20">
+        <span class="tag">02 / LIGHTING</span>
+        <h2>Unified Cursor Specular</h2>
+        <p>One shared light source sweeps seamlessly across adjacent DOM boundaries without per-element clip artifacts.</p>
+      </article>
+
+      <article class="atlas-el card" data-atlas="3" data-radius="20">
+        <span class="tag">03 / CHROMA</span>
+        <h2>Iridescent Phase Shift</h2>
+        <p>Border hue shifts continuously along the perimeter tangent based on time, hover energy, and pointer proximity.</p>
+      </article>
+
+      <article class="atlas-el metric-card" data-atlas="4" data-radius="18">
+        <span class="metric-label">Draw Calls</span>
+        <strong class="metric-value">1</strong>
+        <span class="metric-sub">All 8 surfaces batched in a single fullscreen quad</span>
+      </article>
+
+      <article class="atlas-el metric-card" data-atlas="5" data-radius="18">
+        <span class="metric-label">Frame Budget</span>
+        <strong class="metric-value">0.4 ms</strong>
+        <span class="metric-sub">Zero DOM box-shadow repaints on hover</span>
+      </article>
+    </section>
+  </main>
+
+  <script type="module" src="./script.js"></script>
+</body>
+</html>

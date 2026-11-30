@@ -1,0 +1,30 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>10 · Ambient World — Kinetic Kit</title>
+  <link rel="stylesheet" href="../shared/kinetic-demo-ui.css" />
+  <link rel="stylesheet" href="./style.css" />
+</head>
+<body>
+  <canvas id="ambient-canvas"></canvas>
+
+  <section class="ambient-hud">
+    <div class="ambient-kicker">DRAG-TO-LOOK PARALLAX SANCTUARY</div>
+    <h1>Ambient World</h1>
+    <p>
+      Click and drag anywhere across the canvas to look around with spring-smooth damping. Toggle the generative Web Audio drone to hear the harmonic filter respond to your gaze.
+    </p>
+    <div class="ambient-controls">
+      <button type="button" id="audio-btn" class="ambient-btn">Enable Ambient Drone</button>
+      <button type="button" id="recenter-btn" class="ambient-btn is-secondary">Recenter Gaze</button>
+    </div>
+    <div class="gaze-readout">
+      YAW <strong id="look-x">0.00</strong> · PITCH <strong id="look-y">0.00</strong>
+    </div>
+  </section>
+
+  <script type="module" src="./script.js"></script>
+</body>
+</html>
