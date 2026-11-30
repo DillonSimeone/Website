@@ -2,26 +2,56 @@ let latestData = null;
 let initializedDom = false;
 
 const STAT_META = {
-  STR:  { label: 'Strength',     desc: 'Boosts True Raw Attack & Partbreak damage.' },
-  DEX:  { label: 'Dexterity',    desc: 'Boosts Affinity (Crit %), Crit Damage & Attack Animation Speed.' },
-  INT:  { label: 'Intelligence', desc: 'Boosts Elemental & Status buildup.' },
-  VIT:  { label: 'Vitality',     desc: 'Boosts Max HP, Damage Reduction & Roar Resistance (Lv.1 @ 15, Lv.2 @ 30, Lv.3 @ 50 VIT).' },
-  AGI:  { label: 'Agility',      desc: 'Boosts Run/Move Speed & Stamina efficiency.' },
-  LUCK: { label: 'Luck',         desc: 'Boosts bonus Carve, Gather & Fishing drop rolls.' },
+  STR:  { label: 'Strength',     desc: 'Boosts True Raw, Partbreak, KO Stun, Grab Escape, Guard Power, Tremor Resist & Egg Carry.' },
+  DEX:  { label: 'Dexterity',    desc: 'Boosts Affinity, Crit Damage, Attack/Reload/Charge/Morph Speed, Razor Sharp & Whetstone.' },
+  INT:  { label: 'Intelligence', desc: 'Boosts Element/Status, Item/Gauge/Mantle Duration, Mantle CD, Wide-Range & Palico Power.' },
+  VIT:  { label: 'Vitality',     desc: 'Boosts Max HP, Defense, Guard Chip, Heal/Regen, Roar/Stun/Flinch/Wind/Status Resist.' },
+  AGI:  { label: 'Agility',      desc: 'Boosts Move/Sheathe/Rope/Sneak Speed, Potion Drink Speed & Stamina efficiency.' },
+  LUCK: { label: 'Luck',         desc: 'Boosts Bonus Loot, Free Meal, Spare Shot & Palico Power.' },
 };
 
 const DERIVED_KEYS = [
   ['true_raw_pct',         'True Raw Bonus',    (v) => `+${v ?? 0}%`],
+  ['partbreak_pct',        'Partbreak / Wound', (v) => `+${v ?? 0}%`],
+  ['ko_stun_pct',          'KO / Stun Power',   (v) => `+${v ?? 0}%`],
+  ['grab_escape_pct',      'Grab Escape Speed', (v) => `+${v ?? 0}%`],
+  ['guard_power_add',      'Guard Power',       (v) => `+${v ?? 0}`],
+  ['tremor_resist_lv',     'Tremor Resistance', (v) => `Lv. ${v ?? 0} / 3`],
+  ['egg_carry_pct',        'Egg Carry Speed',   (v) => `+${v ?? 0}%`],
   ['affinity_pct',         'Affinity',          (v) => `+${v ?? 0}%`],
   ['crit_damage_pct',      'Crit Damage',       (v) => `+${v ?? 0}%`],
   ['attack_speed_pct',     'Attack Speed',      (v) => `+${v ?? 0}%`],
+  ['reload_speed_pct',     'Bowgun Reload',     (v) => `+${v ?? 0}%`],
+  ['charge_speed_pct',     'Charge Speed',      (v) => `+${v ?? 0}%`],
+  ['morph_speed_pct',      'SA / CB Morph',     (v) => `+${v ?? 0}%`],
+  ['razor_sharp_pct',      'Razor Sharp Save',  (v) => `${v ?? 0}%`],
+  ['sharpen_skip',         'Whetstone Speed',   (v) => `-${v ?? 0} strokes`],
   ['element_pct',          'Element / Status',  (v) => `+${v ?? 0}%`],
+  ['item_duration_pct',    'Item Buff Duration',(v) => `+${v ?? 0}%`],
+  ['gauge_duration_pct',   'Power Prolonger',   (v) => `+${v ?? 0}%`],
+  ['mantle_duration_pct',  'Mantle Duration',   (v) => `+${v ?? 0}%`],
+  ['mantle_cd_save_pct',   'Mantle CD Saved',   (v) => `${v ?? 0}%`],
+  ['wide_range_pct',       'Wide-Range Share',  (v) => `${v ?? 0}%`],
+  ['palico_power_pct',     'Palico Atk / Def',  (v) => `+${v ?? 0}%`],
   ['max_hp_bonus',         'Max HP Bonus',      (v) => `+${v ?? 0}`],
-  ['damage_reduction_pct', 'Damage Reduction',  (v) => `${v ?? 0}%`],
+  ['defense_bonus_pct',    'Defense Bonus',     (v) => `+${v ?? 0}%`],
+  ['guard_chip_save_pct',  'Guard Chip Saved',  (v) => `${v ?? 0}%`],
+  ['heal_speed_pct',       'Heal / Red HP Spd', (v) => `+${v ?? 0}%`],
+  ['passive_regen',        'Passive HP Regen',  (v) => `+${v ?? 0} / tick`],
   ['roar_resist_lv',       'Roar Resistance',   (v) => `Lv. ${v ?? 0} / 3`],
+  ['stun_resist_lv',       'Stun Resistance',   (v) => `Lv. ${v ?? 0} / 3`],
+  ['flinch_free_lv',       'Flinch Free',       (v) => `Lv. ${v ?? 0} / 3`],
+  ['wind_resist_lv',       'Windproof',         (v) => `Lv. ${v ?? 0} / 3`],
+  ['status_immune_lv',     'Status Immunity',   (v) => `Tier ${v ?? 0} / 3`],
   ['move_speed_pct',       'Move Speed',        (v) => `+${v ?? 0}%`],
+  ['sheathe_speed_pct',    'Sheathe Speed',     (v) => `+${v ?? 0}%`],
+  ['traversal_speed_pct',  'Rope / Climb Speed',(v) => `+${v ?? 0}%`],
+  ['sneak_speed_pct',      'Sneak Speed',       (v) => `+${v ?? 0}%`],
+  ['fast_eating_lv',       'Potion / Eat Speed',(v) => `Lv. ${v ?? 0} / 3`],
   ['stamina_save_pct',     'Stamina Saved',     (v) => `${v ?? 0}%`],
   ['bonus_loot_pct',       'Bonus Loot Chance', (v) => `+${v ?? 0}%`],
+  ['free_meal_pct',        'Free Meal Chance',  (v) => `${v ?? 0}%`],
+  ['spare_shot_pct',       'Spare Shot Chance', (v) => `${v ?? 0}%`],
 ];
 
 function escapeHtml(str) {
@@ -82,17 +112,29 @@ function initDomOnce(data) {
         <div class="tt-title">${meta.label} (${val})</div>
         <div class="tt-sub">${meta.desc}</div>
         ${stat === 'STR' ? `<div class="tt-line"><span>True Raw</span><span class="tt-pos">+${p.derived.true_raw_pct ?? 0}%</span></div>
-                            <div class="tt-line"><span>Partbreak</span><span class="tt-pos">+${p.derived.partbreak_pct}%</span></div>` : ''}
-        ${stat === 'DEX' ? `<div class="tt-line"><span>Affinity</span><span class="tt-pos">+${p.derived.affinity_pct}%</span></div>
-                            <div class="tt-line"><span>Crit Damage</span><span class="tt-pos">+${p.derived.crit_damage_pct}%</span></div>
-                            <div class="tt-line"><span>Attack Speed</span><span class="tt-pos">+${p.derived.attack_speed_pct || 0}%</span></div>` : ''}
-        ${stat === 'INT' ? `<div class="tt-line"><span>Element / Status</span><span class="tt-pos">+${p.derived.element_pct}%</span></div>` : ''}
-        ${stat === 'VIT' ? `<div class="tt-line"><span>Max HP</span><span class="tt-pos">+${p.derived.max_hp_bonus ?? 0}</span></div>
-                            <div class="tt-line"><span>Damage Reduction</span><span class="tt-pos">${p.derived.damage_reduction_pct ?? 0}%</span></div>
-                            <div class="tt-line"><span>Roar Resistance</span><span class="tt-pos">Lv. ${p.derived.roar_resist_lv ?? 0} / 3</span></div>` : ''}
-        ${stat === 'AGI' ? `<div class="tt-line"><span>Move Speed</span><span class="tt-pos">+${p.derived.move_speed_pct}%</span></div>
-                            <div class="tt-line"><span>Stamina Saved</span><span class="tt-pos">${p.derived.stamina_save_pct}%</span></div>` : ''}
-        ${stat === 'LUCK' ? `<div class="tt-line"><span>Bonus Loot Roll</span><span class="tt-pos">+${p.derived.bonus_loot_pct}%</span></div>` : ''}
+                            <div class="tt-line"><span>Partbreak / KO</span><span class="tt-pos">+${p.derived.partbreak_pct ?? 0}% / +${p.derived.ko_stun_pct ?? 0}%</span></div>
+                            <div class="tt-line"><span>Grab Escape / Egg Carry</span><span class="tt-pos">+${p.derived.grab_escape_pct ?? 0}% / +${p.derived.egg_carry_pct ?? 0}%</span></div>
+                            <div class="tt-line"><span>Guard Power / Tremor</span><span class="tt-pos">+${p.derived.guard_power_add ?? 0} / Lv.${p.derived.tremor_resist_lv ?? 0}</span></div>` : ''}
+        ${stat === 'DEX' ? `<div class="tt-line"><span>Affinity / Crit Dmg</span><span class="tt-pos">+${p.derived.affinity_pct ?? 0}% / +${p.derived.crit_damage_pct ?? 0}%</span></div>
+                            <div class="tt-line"><span>Attack / Reload / Charge</span><span class="tt-pos">+${p.derived.attack_speed_pct ?? 0}% / +${p.derived.reload_speed_pct ?? 0}% / +${p.derived.charge_speed_pct ?? 0}%</span></div>
+                            <div class="tt-line"><span>Morph Speed / Razor Sharp</span><span class="tt-pos">+${p.derived.morph_speed_pct ?? 0}% / ${p.derived.razor_sharp_pct ?? 0}%</span></div>
+                            <div class="tt-line"><span>Whetstone Speed</span><span class="tt-pos">-${p.derived.sharpen_skip ?? 0} strokes</span></div>` : ''}
+        ${stat === 'INT' ? `<div class="tt-line"><span>Element / Status</span><span class="tt-pos">+${p.derived.element_pct ?? 0}%</span></div>
+                            <div class="tt-line"><span>Item / Gauge Duration</span><span class="tt-pos">+${p.derived.item_duration_pct ?? 0}% / +${p.derived.gauge_duration_pct ?? 0}%</span></div>
+                            <div class="tt-line"><span>Mantle Dur / CD Saved</span><span class="tt-pos">+${p.derived.mantle_duration_pct ?? 0}% / ${p.derived.mantle_cd_save_pct ?? 0}%</span></div>
+                            <div class="tt-line"><span>Wide-Range / Palico</span><span class="tt-pos">${p.derived.wide_range_pct ?? 0}% / +${p.derived.palico_power_pct ?? 0}%</span></div>` : ''}
+        ${stat === 'VIT' ? `<div class="tt-line"><span>Max HP / Defense</span><span class="tt-pos">+${p.derived.max_hp_bonus ?? 0} / +${p.derived.defense_bonus_pct ?? 0}%</span></div>
+                            <div class="tt-line"><span>Heal Spd / Regen</span><span class="tt-pos">+${p.derived.heal_speed_pct ?? 0}% / +${p.derived.passive_regen ?? 0}</span></div>
+                            <div class="tt-line"><span>Guard Chip Saved</span><span class="tt-pos">${p.derived.guard_chip_save_pct ?? 0}%</span></div>
+                            <div class="tt-line"><span>Roar / Stun / Flinch / Wind</span><span class="tt-pos">Lv.${p.derived.roar_resist_lv ?? 0}/${p.derived.stun_resist_lv ?? 0}/${p.derived.flinch_free_lv ?? 0}/${p.derived.wind_resist_lv ?? 0}</span></div>
+                            <div class="tt-line"><span>Status Immunity</span><span class="tt-pos">Tier ${p.derived.status_immune_lv ?? 0} / 3</span></div>` : ''}
+        ${stat === 'AGI' ? `<div class="tt-line"><span>Move / Sheathe</span><span class="tt-pos">+${p.derived.move_speed_pct ?? 0}% / +${p.derived.sheathe_speed_pct ?? 0}%</span></div>
+                            <div class="tt-line"><span>Rope / Sneak Speed</span><span class="tt-pos">+${p.derived.traversal_speed_pct ?? 0}% / +${p.derived.sneak_speed_pct ?? 0}%</span></div>
+                            <div class="tt-line"><span>Potion / Eat Speed</span><span class="tt-pos">Lv. ${p.derived.fast_eating_lv ?? 0} / 3</span></div>
+                            <div class="tt-line"><span>Stamina Saved</span><span class="tt-pos">${p.derived.stamina_save_pct ?? 0}%</span></div>` : ''}
+        ${stat === 'LUCK' ? `<div class="tt-line"><span>Bonus Loot Roll</span><span class="tt-pos">+${p.derived.bonus_loot_pct ?? 0}%</span></div>
+                             <div class="tt-line"><span>Free Meal / Spare Shot</span><span class="tt-pos">${p.derived.free_meal_pct ?? 0}% / ${p.derived.spare_shot_pct ?? 0}%</span></div>
+                             <div class="tt-line"><span>Palico Power</span><span class="tt-pos">+${p.derived.palico_power_pct ?? 0}%</span></div>` : ''}
       `;
     });
     statsGrid.appendChild(card);
