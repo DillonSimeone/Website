@@ -51,7 +51,7 @@ export const PILLARS = [
     name: 'Stillness',
     subtitle: 'Clarity, Presence, Inner Quiet',
     prompt: 'When the noise stops, how at ease are you in your own mind without reaching for distraction?',
-    materialId: 0,
+    materialId: 4,
     materialLabel: 'Brushed Silver',
     colorHex: '#c4cdd9',
   },
