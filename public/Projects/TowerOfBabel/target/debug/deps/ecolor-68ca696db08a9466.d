@@ -1,0 +1,10 @@
+F:\Github\Website\public\Projects\TowerOfBabel\target\debug\deps\ecolor-68ca696db08a9466.d: C:\Users\DoctorNightmares\.cargo\registry\src\index.crates.io-1949cf8c6b5b557f\ecolor-0.30.0\src\lib.rs C:\Users\DoctorNightmares\.cargo\registry\src\index.crates.io-1949cf8c6b5b557f\ecolor-0.30.0\src\color32.rs C:\Users\DoctorNightmares\.cargo\registry\src\index.crates.io-1949cf8c6b5b557f\ecolor-0.30.0\src\hsva_gamma.rs C:\Users\DoctorNightmares\.cargo\registry\src\index.crates.io-1949cf8c6b5b557f\ecolor-0.30.0\src\hsva.rs C:\Users\DoctorNightmares\.cargo\registry\src\index.crates.io-1949cf8c6b5b557f\ecolor-0.30.0\src\rgba.rs C:\Users\DoctorNightmares\.cargo\registry\src\index.crates.io-1949cf8c6b5b557f\ecolor-0.30.0\src\hex_color_runtime.rs
+
+F:\Github\Website\public\Projects\TowerOfBabel\target\debug\deps\libecolor-68ca696db08a9466.rmeta: C:\Users\DoctorNightmares\.cargo\registry\src\index.crates.io-1949cf8c6b5b557f\ecolor-0.30.0\src\lib.rs C:\Users\DoctorNightmares\.cargo\registry\src\index.crates.io-1949cf8c6b5b557f\ecolor-0.30.0\src\color32.rs C:\Users\DoctorNightmares\.cargo\registry\src\index.crates.io-1949cf8c6b5b557f\ecolor-0.30.0\src\hsva_gamma.rs C:\Users\DoctorNightmares\.cargo\registry\src\index.crates.io-1949cf8c6b5b557f\ecolor-0.30.0\src\hsva.rs C:\Users\DoctorNightmares\.cargo\registry\src\index.crates.io-1949cf8c6b5b557f\ecolor-0.30.0\src\rgba.rs C:\Users\DoctorNightmares\.cargo\registry\src\index.crates.io-1949cf8c6b5b557f\ecolor-0.30.0\src\hex_color_runtime.rs
+
+C:\Users\DoctorNightmares\.cargo\registry\src\index.crates.io-1949cf8c6b5b557f\ecolor-0.30.0\src\lib.rs:
+C:\Users\DoctorNightmares\.cargo\registry\src\index.crates.io-1949cf8c6b5b557f\ecolor-0.30.0\src\color32.rs:
+C:\Users\DoctorNightmares\.cargo\registry\src\index.crates.io-1949cf8c6b5b557f\ecolor-0.30.0\src\hsva_gamma.rs:
+C:\Users\DoctorNightmares\.cargo\registry\src\index.crates.io-1949cf8c6b5b557f\ecolor-0.30.0\src\hsva.rs:
+C:\Users\DoctorNightmares\.cargo\registry\src\index.crates.io-1949cf8c6b5b557f\ecolor-0.30.0\src\rgba.rs:
+C:\Users\DoctorNightmares\.cargo\registry\src\index.crates.io-1949cf8c6b5b557f\ecolor-0.30.0\src\hex_color_runtime.rs:

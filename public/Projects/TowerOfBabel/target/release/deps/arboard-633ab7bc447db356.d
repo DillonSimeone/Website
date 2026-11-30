@@ -1,0 +1,10 @@
+F:\Github\Website\public\Projects\TowerOfBabel\target\release\deps\arboard-633ab7bc447db356.d: C:\Users\DoctorNightmares\.cargo\registry\src\index.crates.io-1949cf8c6b5b557f\arboard-3.7.0\src\lib.rs C:\Users\DoctorNightmares\.cargo\registry\src\index.crates.io-1949cf8c6b5b557f\arboard-3.7.0\src\common.rs C:\Users\DoctorNightmares\.cargo\registry\src\index.crates.io-1949cf8c6b5b557f\arboard-3.7.0\src\platform\mod.rs C:\Users\DoctorNightmares\.cargo\registry\src\index.crates.io-1949cf8c6b5b557f\arboard-3.7.0\src\platform\windows.rs
+
+F:\Github\Website\public\Projects\TowerOfBabel\target\release\deps\libarboard-633ab7bc447db356.rlib: C:\Users\DoctorNightmares\.cargo\registry\src\index.crates.io-1949cf8c6b5b557f\arboard-3.7.0\src\lib.rs C:\Users\DoctorNightmares\.cargo\registry\src\index.crates.io-1949cf8c6b5b557f\arboard-3.7.0\src\common.rs C:\Users\DoctorNightmares\.cargo\registry\src\index.crates.io-1949cf8c6b5b557f\arboard-3.7.0\src\platform\mod.rs C:\Users\DoctorNightmares\.cargo\registry\src\index.crates.io-1949cf8c6b5b557f\arboard-3.7.0\src\platform\windows.rs
+
+F:\Github\Website\public\Projects\TowerOfBabel\target\release\deps\libarboard-633ab7bc447db356.rmeta: C:\Users\DoctorNightmares\.cargo\registry\src\index.crates.io-1949cf8c6b5b557f\arboard-3.7.0\src\lib.rs C:\Users\DoctorNightmares\.cargo\registry\src\index.crates.io-1949cf8c6b5b557f\arboard-3.7.0\src\common.rs C:\Users\DoctorNightmares\.cargo\registry\src\index.crates.io-1949cf8c6b5b557f\arboard-3.7.0\src\platform\mod.rs C:\Users\DoctorNightmares\.cargo\registry\src\index.crates.io-1949cf8c6b5b557f\arboard-3.7.0\src\platform\windows.rs
+
+C:\Users\DoctorNightmares\.cargo\registry\src\index.crates.io-1949cf8c6b5b557f\arboard-3.7.0\src\lib.rs:
+C:\Users\DoctorNightmares\.cargo\registry\src\index.crates.io-1949cf8c6b5b557f\arboard-3.7.0\src\common.rs:
+C:\Users\DoctorNightmares\.cargo\registry\src\index.crates.io-1949cf8c6b5b557f\arboard-3.7.0\src\platform\mod.rs:
+C:\Users\DoctorNightmares\.cargo\registry\src\index.crates.io-1949cf8c6b5b557f\arboard-3.7.0\src\platform\windows.rs:

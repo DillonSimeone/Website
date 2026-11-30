@@ -16,10 +16,26 @@ ctx.lineJoin = 'round';
 ctx.shadowColor = 'rgba(229, 193, 88, 0.4)';
 ctx.shadowBlur = 3;
 
+let sharedAudioCtx = null;
+
+function getCanvasCoords(e) {
+  const rect = canvas.getBoundingClientRect();
+  const clientX = e.touches ? e.touches[0].clientX : e.clientX;
+  const clientY = e.touches ? e.touches[0].clientY : e.clientY;
+  return {
+    x: (clientX - rect.left) * (canvas.width / rect.width),
+    y: (clientY - rect.top) * (canvas.height / rect.height)
+  };
+}
+
 // Synthesize a soft wind gust sweeping chime using Web Audio
 function playWindSweep() {
   try {
-    const audioCtx = new (window.AudioContext || window.webkitAudioContext)();
+    if (!sharedAudioCtx) {
+      sharedAudioCtx = new (window.AudioContext || window.webkitAudioContext)();
+    }
+    if (sharedAudioCtx.state === 'suspended') sharedAudioCtx.resume();
+    const audioCtx = sharedAudioCtx;
     const osc = audioCtx.createOscillator();
     const gain = audioCtx.createGain();
     
@@ -45,9 +61,7 @@ function playWindSweep() {
 function draw(e) {
   if (!isDrawing) return;
   
-  const rect = canvas.getBoundingClientRect();
-  const x = e.clientX - rect.left;
-  const y = e.clientY - rect.top;
+  const { x, y } = getCanvasCoords(e);
   
   // Draw whiplash curve using quadratic curve paths
   ctx.beginPath();
@@ -67,10 +81,11 @@ function draw(e) {
 }
 
 canvas.addEventListener('mousedown', (e) => {
+  e.preventDefault();
   isDrawing = true;
-  const rect = canvas.getBoundingClientRect();
-  lastX = e.clientX - rect.left;
-  lastY = e.clientY - rect.top;
+  const { x, y } = getCanvasCoords(e);
+  lastX = x;
+  lastY = y;
   playWindSweep();
 });
 

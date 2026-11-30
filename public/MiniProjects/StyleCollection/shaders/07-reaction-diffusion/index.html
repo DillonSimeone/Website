@@ -1,0 +1,55 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>07 · Reaction-Diffusion Organic Borders</title>
+  <link rel="stylesheet" href="../shared/shader-hud.css" />
+  <link rel="stylesheet" href="./style.css" />
+</head>
+<body>
+  <canvas id="gl-canvas" aria-hidden="true"></canvas>
+
+  <main class="page">
+    <header class="topbar">
+      <div>
+        <span class="kicker">GRAY-SCOTT PDE · 16-BIT PACKED PING-PONG FBO</span>
+        <h1>Living Organic Card Borders</h1>
+      </div>
+      <div class="toolbar">
+        <button class="tool-btn is-active" data-pattern="coral">Coral</button>
+        <button class="tool-btn" data-pattern="maze">Labyrinth</button>
+        <button class="tool-btn" data-pattern="mitosis">Mitosis</button>
+        <button class="tool-btn tool-btn-accent" id="btn-reseed">Reseed</button>
+      </div>
+    </header>
+
+    <p class="subtitle">Hover or click along any card perimeter to inject catalyst chemical B and watch Turing morphogenesis patterns grow organically around your UI.</p>
+
+    <section class="card-row">
+      <article class="bio-card" data-card="0">
+        <span class="tag">SPECIMEN 01</span>
+        <h2>Morphogenesis Frame</h2>
+        <p>Two virtual chemicals diffuse and react across a 2D GPU lattice every frame, forming self-organizing coral tendrils along the card boundary.</p>
+        <div class="card-foot">Click border to seed</div>
+      </article>
+
+      <article class="bio-card" data-card="1">
+        <span class="tag">SPECIMEN 02</span>
+        <h2>Turing Instability</h2>
+        <p>Tiny shifts in Feed (f) and Kill (k) parameters transition the living border between branching coral, tight mazes, and dividing spots.</p>
+        <div class="card-foot">Hover to catalyze</div>
+      </article>
+
+      <article class="bio-card" data-card="2">
+        <span class="tag">SPECIMEN 03</span>
+        <h2>Bump-Lit Bioluminescence</h2>
+        <p>Finite-difference gradients of chemical concentration B drive per-pixel surface normals and cyan-emerald subsurface glow.</p>
+        <div class="card-foot">8 sub-steps / frame</div>
+      </article>
+    </section>
+  </main>
+
+  <script type="module" src="./script.js"></script>
+</body>
+</html>

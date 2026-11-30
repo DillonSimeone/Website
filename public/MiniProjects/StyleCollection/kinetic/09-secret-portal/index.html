@@ -1,0 +1,41 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>09 · Secret Portal — Kinetic Kit</title>
+  <link rel="stylesheet" href="../shared/kinetic-demo-ui.css" />
+  <link rel="stylesheet" href="./style.css" />
+</head>
+<body>
+  <main class="outer-hall">
+    <div class="hall-kicker">HIDDEN CHAMBER TRIGGER</div>
+    <h1>Hold the Sigil to Cross</h1>
+    <p class="hall-desc">
+      Press and hold the resonant seal until the radial ring completes. Crossing pushes <code>#secret-vault</code> into browser history so your Back button or <kbd>Esc</kbd> returns seamlessly.
+    </p>
+
+    <button type="button" id="portal-trigger" class="sigil-btn" aria-label="Press and hold to open secret portal">
+      <span class="sigil-glyph" aria-hidden="true">❖</span>
+      <span id="sigil-label" class="sigil-label">HOLD TO ENTER</span>
+    </button>
+
+    <div class="portal-status">
+      URL HASH: <strong id="hash-readout">(none)</strong>
+    </div>
+  </main>
+
+  <section id="portal-chamber" class="portal-chamber" aria-hidden="true">
+    <div class="chamber-inner">
+      <div class="chamber-kicker">SECRET VAULT · HISTORY STATE ACTIVE</div>
+      <h2>You Entered the Hidden Chamber</h2>
+      <p>
+        Notice the URL hash updated via <code>history.pushState</code>. Click your browser's Back button, press <kbd>Esc</kbd>, or use the button below to fold the portal back.
+      </p>
+      <button type="button" id="exit-portal-btn" class="exit-btn">Return to Outer Hall</button>
+    </div>
+  </section>
+
+  <script type="module" src="./script.js"></script>
+</body>
+</html>

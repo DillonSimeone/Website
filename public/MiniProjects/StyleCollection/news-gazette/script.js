@@ -1,29 +1,43 @@
 document.addEventListener('DOMContentLoaded', () => {
   const page = document.getElementById('news-page');
   const lens = document.getElementById('mag-lens');
+  const ZOOM = 1.75;
 
-  // Interactive Magnifying Glass zoom math
-  page.addEventListener('mousemove', (e) => {
-    lens.classList.add('active');
+  // Clone the newspaper DOM inside the lens so real typography & halftone graphics magnify
+  const clone = page.cloneNode(true);
+  clone.removeAttribute('id');
+  clone.classList.add('magnifier-lens-clone');
+  clone.setAttribute('aria-hidden', 'true');
+  lens.innerHTML = '';
+  lens.appendChild(clone);
 
-    // Position the lens centered at cursor coords
-    const x = e.pageX;
-    const y = e.pageY;
-    
-    lens.style.left = `${x - 70}px`;
-    lens.style.top = `${y - 70}px`;
-
-    // Calculate background offsets relative to page sheet bounds
+  function syncCloneDimensions() {
     const rect = page.getBoundingClientRect();
+    clone.style.width = `${rect.width}px`;
+    clone.style.height = `${rect.height}px`;
+  }
+
+  syncCloneDimensions();
+  window.addEventListener('resize', syncCloneDimensions);
+
+  page.addEventListener('mousemove', (e) => {
+    const rect = page.getBoundingClientRect();
+    if (clone.offsetWidth !== Math.round(rect.width)) {
+      syncCloneDimensions();
+    }
+
+    const lensRadius = lens.offsetWidth / 2;
     const pageX = e.clientX - rect.left;
     const pageY = e.clientY - rect.top;
 
-    // Zoom factor is 1.6x. Offset background position of the lens
-    // to align the zoomed backdrop print properly
-    const bgX = -((pageX * 1.6) - 70);
-    const bgY = -((pageY * 1.6) - 70);
+    lens.classList.add('active');
+    lens.style.left = `${e.clientX - lensRadius}px`;
+    lens.style.top = `${e.clientY - lensRadius}px`;
 
-    lens.style.backgroundPosition = `${bgX}px ${bgY}px`;
+    // Align the zoomed clone directly under the cursor inside the circular lens
+    const tx = lensRadius - pageX * ZOOM;
+    const ty = lensRadius - pageY * ZOOM;
+    clone.style.transform = `translate(${tx}px, ${ty}px) scale(${ZOOM})`;
   });
 
   page.addEventListener('mouseleave', () => {

@@ -1,0 +1,37 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Favorite Quotes App</title>
+  <link rel="stylesheet" href="https://stackpath.bootstrapcdn.com/bootstrap/4.3.1/css/bootstrap.min.css">
+</head>
+<body class="bg-light">
+  <div class="container mt-5">
+    <h1 class="mb-3">Favorite Quotes</h1>
+    <p class="lead">
+      This simple app lets you save your favorite quotes and keep them even after refreshing or closing the page.
+      Enter a quote and its author, and it will be stored in your browser using localStorage. You can also view or clear your saved quotes.
+    </p>
+
+    <form id="quote-form" class="mb-4">
+      <div class="form-group">
+        <label for="quote">Quote:</label>
+        <input type="text" id="quote" name="quote" class="form-control" placeholder="e.g., The journey of a thousand miles begins with one step.">
+      </div>
+      <div class="form-group">
+        <label for="author">Author:</label>
+        <input type="text" id="author" name="author" class="form-control" placeholder="e.g., Lao Tzu">
+      </div>
+      <button type="submit" id="save-button" class="btn btn-primary">Save Quote</button>
+    </form>
+
+    <h2>Saved Quotes</h2>
+    <ul id="quote-list" class="list-group mb-4"></ul>
+
+    <button id="clear-button" class="btn btn-danger">Clear All Quotes</button>
+  </div>
+
+  <script src="quotes.js"></script>
+</body>
+</html>

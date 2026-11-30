@@ -1,0 +1,31 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>04 · Boot Veil — Kinetic Kit</title>
+  <link rel="stylesheet" href="../shared/kinetic-demo-ui.css" />
+  <link rel="stylesheet" href="./style.css" />
+</head>
+<body>
+  <main class="sanctuary">
+    <div class="sanctuary-card">
+      <div class="sanctuary-kicker">ARCHIVE SANCTUARY</div>
+      <h1>Stage Ready</h1>
+      <p class="sanctuary-desc">
+        The Boot Veil masks initial asset hydration behind a staged cinematic curtain.
+        Press <strong>Replay Boot Veil</strong> below or in the drawer, and press <kbd>Space</kbd> mid-sequence to skip immediately.
+      </p>
+      <div class="sanctuary-actions">
+        <button type="button" id="replay-btn" class="primary-btn">Replay Boot Veil</button>
+      </div>
+      <div class="log-panel">
+        <div class="log-title">SEQUENCE LOG</div>
+        <ul id="boot-log" class="boot-log"></ul>
+      </div>
+    </div>
+  </main>
+
+  <script type="module" src="./script.js"></script>
+</body>
+</html>

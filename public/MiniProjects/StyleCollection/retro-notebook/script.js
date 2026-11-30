@@ -12,11 +12,27 @@ ctx.lineWidth = 1.8;
 ctx.lineCap = 'round';
 ctx.lineJoin = 'round';
 
+let sharedAudioCtx = null;
+
+function getCanvasCoords(e) {
+  const rect = canvas.getBoundingClientRect();
+  const clientX = e.touches ? e.touches[0].clientX : e.clientX;
+  const clientY = e.touches ? e.touches[0].clientY : e.clientY;
+  return {
+    x: (clientX - rect.left) * (canvas.width / rect.width),
+    y: (clientY - rect.top) * (canvas.height / rect.height)
+  };
+}
+
 // Play a quiet pencil rustling sound using Web Audio noise filter
 function playPencilSound() {
   try {
-    const audioCtx = new (window.AudioContext || window.webkitAudioContext)();
-    const bufferSize = audioCtx.sampleRate * 0.04;
+    if (!sharedAudioCtx) {
+      sharedAudioCtx = new (window.AudioContext || window.webkitAudioContext)();
+    }
+    if (sharedAudioCtx.state === 'suspended') sharedAudioCtx.resume();
+    const audioCtx = sharedAudioCtx;
+    const bufferSize = Math.floor(audioCtx.sampleRate * 0.04);
     const buffer = audioCtx.createBuffer(1, bufferSize, audioCtx.sampleRate);
     const data = buffer.getChannelData(0);
     
@@ -48,9 +64,7 @@ function playPencilSound() {
 function draw(e) {
   if (!isDrawing) return;
   
-  const rect = canvas.getBoundingClientRect();
-  const x = e.clientX - rect.left;
-  const y = e.clientY - rect.top;
+  const { x, y } = getCanvasCoords(e);
   
   ctx.beginPath();
   ctx.moveTo(lastX, lastY);
@@ -66,10 +80,11 @@ function draw(e) {
 }
 
 canvas.addEventListener('mousedown', (e) => {
+  e.preventDefault();
   isDrawing = true;
-  const rect = canvas.getBoundingClientRect();
-  lastX = e.clientX - rect.left;
-  lastY = e.clientY - rect.top;
+  const { x, y } = getCanvasCoords(e);
+  lastX = x;
+  lastY = y;
   playPencilSound();
 });
 

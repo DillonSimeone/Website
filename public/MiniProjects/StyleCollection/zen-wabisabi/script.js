@@ -16,11 +16,27 @@ ctx.lineJoin = 'round';
 ctx.shadowColor = 'rgba(28, 28, 26, 0.45)';
 ctx.shadowBlur = 4;
 
+let sharedAudioCtx = null;
+
+function getCanvasCoords(e) {
+  const rect = canvas.getBoundingClientRect();
+  const clientX = e.touches ? e.touches[0].clientX : e.clientX;
+  const clientY = e.touches ? e.touches[0].clientY : e.clientY;
+  return {
+    x: (clientX - rect.left) * (canvas.width / rect.width),
+    y: (clientY - rect.top) * (canvas.height / rect.height)
+  };
+}
+
 // Play a quiet brush rustling sound using Web Audio noise filter
 function playBrushSound() {
   try {
-    const audioCtx = new (window.AudioContext || window.webkitAudioContext)();
-    const bufferSize = audioCtx.sampleRate * 0.05; // 50ms buffer
+    if (!sharedAudioCtx) {
+      sharedAudioCtx = new (window.AudioContext || window.webkitAudioContext)();
+    }
+    if (sharedAudioCtx.state === 'suspended') sharedAudioCtx.resume();
+    const audioCtx = sharedAudioCtx;
+    const bufferSize = Math.floor(audioCtx.sampleRate * 0.05); // 50ms buffer
     const buffer = audioCtx.createBuffer(1, bufferSize, audioCtx.sampleRate);
     const data = buffer.getChannelData(0);
     
@@ -53,10 +69,7 @@ function playBrushSound() {
 function draw(e) {
   if (!isDrawing) return;
   
-  // Calculate coordinates relative to canvas
-  const rect = canvas.getBoundingClientRect();
-  const x = e.clientX - rect.left;
-  const y = e.clientY - rect.top;
+  const { x, y } = getCanvasCoords(e);
   
   ctx.beginPath();
   ctx.moveTo(lastX, lastY);
@@ -73,10 +86,11 @@ function draw(e) {
 }
 
 canvas.addEventListener('mousedown', (e) => {
+  e.preventDefault();
   isDrawing = true;
-  const rect = canvas.getBoundingClientRect();
-  lastX = e.clientX - rect.left;
-  lastY = e.clientY - rect.top;
+  const { x, y } = getCanvasCoords(e);
+  lastX = x;
+  lastY = y;
   playBrushSound();
 });
 

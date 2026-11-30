@@ -1,0 +1,194 @@
+* {
+  box-sizing: border-box;
+  margin: 0;
+  padding: 0;
+}
+
+html, body {
+  width: 100%;
+  height: 100%;
+  overflow: hidden;
+  background: #050811;
+  color: #e2e8f0;
+  font-family: 'Inter', -apple-system, BlinkMacSystemFont, 'Segoe UI', sans-serif;
+}
+
+#telemetry-canvas {
+  position: fixed;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  display: block;
+}
+
+.hud-mount {
+  position: fixed;
+  top: 16px;
+  right: 16px;
+  z-index: 40;
+  width: min(360px, calc(100vw - 32px));
+}
+
+.k-telemetry-hud {
+  border-radius: 14px;
+  background: rgba(7, 11, 22, 0.86);
+  border: 1px solid rgba(56, 189, 248, 0.3);
+  backdrop-filter: blur(16px);
+  -webkit-backdrop-filter: blur(16px);
+  box-shadow: 0 20px 48px rgba(0, 0, 0, 0.55);
+  overflow: hidden;
+  font-family: 'JetBrains Mono', ui-monospace, monospace;
+}
+
+.k-tel-bar {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  padding: 10px 12px;
+  border-bottom: 1px solid rgba(255, 255, 255, 0.08);
+  background: rgba(255, 255, 255, 0.03);
+}
+
+.k-tel-status {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  font-size: 11px;
+}
+
+.k-tel-led {
+  width: 8px;
+  height: 8px;
+  border-radius: 50%;
+  background: #4ade80;
+  box-shadow: 0 0 10px #4ade80;
+  animation: k-led-blink 1.5s infinite ease-in-out;
+}
+
+.k-telemetry-hud[data-level="warn"] .k-tel-led {
+  background: #fbbf24;
+  box-shadow: 0 0 10px #fbbf24;
+}
+
+@keyframes k-led-blink {
+  0%, 100% { opacity: 1; }
+  50% { opacity: 0.35; }
+}
+
+.k-tel-title {
+  font-weight: 700;
+  letter-spacing: 0.08em;
+}
+
+.k-tel-badge {
+  padding: 2px 6px;
+  border-radius: 4px;
+  background: rgba(74, 222, 128, 0.14);
+  color: #4ade80;
+  font-size: 10px;
+}
+
+.k-telemetry-hud[data-level="warn"] .k-tel-badge {
+  background: rgba(251, 191, 36, 0.16);
+  color: #fbbf24;
+}
+
+.k-tel-fps-wrap {
+  display: flex;
+  align-items: baseline;
+  gap: 4px;
+}
+
+.k-tel-fps {
+  font-size: 16px;
+  font-weight: 700;
+  color: #38bdf8;
+}
+
+.k-tel-fps[data-health="warn"] { color: #fbbf24; }
+.k-tel-fps[data-health="low"] { color: #f87171; }
+
+.k-tel-unit {
+  font-size: 10px;
+  color: #94a3b8;
+}
+
+.k-tel-diag-btn {
+  appearance: none;
+  border: 1px solid rgba(56, 189, 248, 0.4);
+  background: rgba(56, 189, 248, 0.12);
+  color: #e0f2fe;
+  font-family: inherit;
+  font-size: 10px;
+  font-weight: 700;
+  padding: 4px 8px;
+  border-radius: 6px;
+  cursor: pointer;
+}
+
+.k-tel-diag-btn:hover {
+  background: rgba(56, 189, 248, 0.25);
+}
+
+.k-tel-metrics {
+  display: grid;
+  grid-template-columns: repeat(3, 1fr);
+  gap: 8px;
+  padding: 10px 12px;
+}
+
+.k-tel-metric {
+  display: flex;
+  flex-direction: column;
+  gap: 3px;
+  padding: 8px;
+  border-radius: 8px;
+  background: rgba(255, 255, 255, 0.03);
+  border: 1px solid rgba(255, 255, 255, 0.06);
+}
+
+.k-tel-metric-label {
+  font-size: 9px;
+  color: #94a3b8;
+  letter-spacing: 0.08em;
+}
+
+.k-tel-metric-val {
+  font-size: 13px;
+  font-weight: 700;
+  color: #f8fafc;
+}
+
+.k-tel-drawer {
+  border-top: 1px solid rgba(255, 255, 255, 0.1);
+  padding: 10px 12px 12px;
+  background: rgba(2, 6, 14, 0.65);
+}
+
+.k-tel-drawer-head {
+  font-size: 9px;
+  letter-spacing: 0.14em;
+  color: #94a3b8;
+  margin-bottom: 8px;
+}
+
+.k-tel-overrides {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+.k-tel-override {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  font-size: 11px;
+  color: #cbd5e1;
+}
+
+.k-tel-override input[type="range"] {
+  width: 130px;
+  accent-color: #38bdf8;
+}
