@@ -72,6 +72,7 @@ public/ESP32Codes/_tooling/uploader/catalog.log
 tools/
 *.exe
 *.zip
+**/target/
 
 # Agent MD files (local only)
 **/task.md

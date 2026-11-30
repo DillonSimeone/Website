@@ -2,8 +2,84 @@ import { defineConfig } from 'vite';
 import handlebars from 'vite-plugin-handlebars';
 import { viteSingleFile } from 'vite-plugin-singlefile';
 import { ViteMinifyPlugin } from 'vite-plugin-minify';
-import { resolve, relative } from 'path';
+import { resolve, relative, extname } from 'path';
 import fs from 'fs';
+
+const PUBLIC_DIR = resolve(__dirname, 'public');
+const MIME_TYPES = {
+    '.html': 'text/html; charset=utf-8',
+    '.htm': 'text/html; charset=utf-8',
+    '.js': 'application/javascript; charset=utf-8',
+    '.mjs': 'application/javascript; charset=utf-8',
+    '.css': 'text/css; charset=utf-8',
+    '.json': 'application/json; charset=utf-8',
+    '.svg': 'image/svg+xml',
+    '.png': 'image/png',
+    '.jpg': 'image/jpeg',
+    '.jpeg': 'image/jpeg',
+    '.gif': 'image/gif',
+    '.webp': 'image/webp',
+    '.ico': 'image/x-icon',
+    '.wasm': 'application/wasm',
+    '.pdf': 'application/pdf',
+    '.mp4': 'video/mp4',
+    '.webm': 'video/webm',
+    '.mp3': 'audio/mpeg',
+    '.wav': 'audio/wav',
+    '.ogg': 'audio/ogg',
+    '.m4b': 'audio/mp4',
+    '.woff': 'font/woff',
+    '.woff2': 'font/woff2',
+    '.ttf': 'font/ttf',
+    '.txt': 'text/plain; charset=utf-8',
+    '.xml': 'application/xml; charset=utf-8',
+    '.csv': 'text/csv; charset=utf-8',
+    '.md': 'text/markdown; charset=utf-8',
+    '.stl': 'model/stl',
+    '.glb': 'model/gltf-binary',
+    '.gltf': 'model/gltf+json',
+    '.zip': 'application/zip',
+};
+
+function devPublicDirPlugin() {
+    return {
+        name: 'dev-public-dir-ondemand',
+        apply: 'serve',
+        configureServer(server) {
+            server.middlewares.use((req, res, next) => {
+                if (req.method !== 'GET' && req.method !== 'HEAD') return next();
+                const rawUrl = (req.url || '').split('?')[0];
+                if (!rawUrl || rawUrl === '/' || rawUrl === '/index.html') return next();
+                let decoded;
+                try {
+                    decoded = decodeURIComponent(rawUrl);
+                } catch {
+                    return next();
+                }
+                let filePath = resolve(PUBLIC_DIR, '.' + decoded);
+                if (!filePath.startsWith(PUBLIC_DIR)) return next();
+                try {
+                    let stat = fs.statSync(filePath);
+                    if (stat.isDirectory()) {
+                        const indexFile = resolve(filePath, 'index.html');
+                        stat = fs.statSync(indexFile);
+                        filePath = indexFile;
+                    }
+                    if (!stat.isFile()) return next();
+                    const ext = extname(filePath).toLowerCase();
+                    res.statusCode = 200;
+                    res.setHeader('Content-Type', MIME_TYPES[ext] || 'application/octet-stream');
+                    res.setHeader('Content-Length', stat.size);
+                    res.setHeader('Cache-Control', 'no-cache');
+                    if (req.method === 'HEAD') return res.end();
+                    fs.createReadStream(filePath).pipe(res);
+                } catch {
+                    return next();
+                }
+            });
+        }
+    };
+}
 
 const VIDEO_PLATFORM_DIR = resolve(__dirname, 'public/Projects/VideoRecordingPlatform');
 const ZIP_SKIP_DIRS = new Set(['node_modules', '.gradle', '__pycache__', '.git', 'raw']);
@@ -81,21 +157,24 @@ function getCards(category, reverse = false) {
     return files.map(file => fs.readFileSync(resolve(dir, file), 'utf-8'));
 }
 
-export default defineConfig({
+export default defineConfig(({ command }) => ({
     root: 'src',
-    publicDir: resolve(__dirname, 'public'),
+    publicDir: command === 'serve' ? false : PUBLIC_DIR,
     base: '/',
     server: {
         host: true,
         port: 5173,
         watch: {
             ignored: [
+                '**/public/**',
+                resolve(__dirname, 'public').replace(/\\/g, '/'),
                 '**/.pio/**',
                 '**/node_modules/**',
                 '**/.venv/**',
                 '**/venv/**',
                 '**/.git/**',
                 '**/dist/**',
+                '**/target/**',
                 '**/.gradle/**',
                 '**/__pycache__/**',
             ],
@@ -117,6 +196,7 @@ export default defineConfig({
         },
     },
     plugins: [
+        devPublicDirPlugin(),
         videoPlatformManifestPlugin(),
         handlebars({
             partialDirectory: resolve(__dirname, 'src/partials'),
@@ -156,7 +236,8 @@ export default defineConfig({
                     '**/.venv',
                     '**/.pio',
                     '**/node_modules',
-                    '**/dist'
+                    '**/dist',
+                    '**/target'
                 ];
                 
                 // Helper to recursively find and delete folders
@@ -182,4 +263,4 @@ export default defineConfig({
             }
         }
     ],
-});
+}));
