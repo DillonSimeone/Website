@@ -1,9 +1,0 @@
-F:\Github\Website\public\Projects\TowerOfBabel\target\release\deps\accesskit_winit-d56913ffedc4c61b.d: C:\Users\DoctorNightmares\.cargo\registry\src\index.crates.io-1949cf8c6b5b557f\accesskit_winit-0.23.1\src\lib.rs C:\Users\DoctorNightmares\.cargo\registry\src\index.crates.io-1949cf8c6b5b557f\accesskit_winit-0.23.1\src\platform_impl\mod.rs C:\Users\DoctorNightmares\.cargo\registry\src\index.crates.io-1949cf8c6b5b557f\accesskit_winit-0.23.1\src\platform_impl\windows.rs
-
-F:\Github\Website\public\Projects\TowerOfBabel\target\release\deps\libaccesskit_winit-d56913ffedc4c61b.rlib: C:\Users\DoctorNightmares\.cargo\registry\src\index.crates.io-1949cf8c6b5b557f\accesskit_winit-0.23.1\src\lib.rs C:\Users\DoctorNightmares\.cargo\registry\src\index.crates.io-1949cf8c6b5b557f\accesskit_winit-0.23.1\src\platform_impl\mod.rs C:\Users\DoctorNightmares\.cargo\registry\src\index.crates.io-1949cf8c6b5b557f\accesskit_winit-0.23.1\src\platform_impl\windows.rs
-
-F:\Github\Website\public\Projects\TowerOfBabel\target\release\deps\libaccesskit_winit-d56913ffedc4c61b.rmeta: C:\Users\DoctorNightmares\.cargo\registry\src\index.crates.io-1949cf8c6b5b557f\accesskit_winit-0.23.1\src\lib.rs C:\Users\DoctorNightmares\.cargo\registry\src\index.crates.io-1949cf8c6b5b557f\accesskit_winit-0.23.1\src\platform_impl\mod.rs C:\Users\DoctorNightmares\.cargo\registry\src\index.crates.io-1949cf8c6b5b557f\accesskit_winit-0.23.1\src\platform_impl\windows.rs
-
-C:\Users\DoctorNightmares\.cargo\registry\src\index.crates.io-1949cf8c6b5b557f\accesskit_winit-0.23.1\src\lib.rs:
-C:\Users\DoctorNightmares\.cargo\registry\src\index.crates.io-1949cf8c6b5b557f\accesskit_winit-0.23.1\src\platform_impl\mod.rs:
-C:\Users\DoctorNightmares\.cargo\registry\src\index.crates.io-1949cf8c6b5b557f\accesskit_winit-0.23.1\src\platform_impl\windows.rs:
