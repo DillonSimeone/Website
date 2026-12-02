@@ -311,22 +311,59 @@ local function pop_and_deliver_gimmick(ctx, ic, max_pops)
     return delivered, last_item_name
 end
 
+local function collect_qol_enemy_infos(em_mgr)
+    local out = {}
+    local seen_ptr = {}
+    local function add_from_list(list)
+        if not list then return end
+        local added = 0
+        local ok_arr, arr = pcall(function() return list:get_Array() end)
+        if ok_arr and arr then
+            local ok_len, len = pcall(function() return arr:get_Length() end)
+            if ok_len and type(len) == "number" and len > 0 then
+                for i = 0, len - 1 do
+                    local ok_el, it = pcall(arr.get_element, arr, i)
+                    if ok_el and it then
+                        local ptr = it:get_address()
+                        if not seen_ptr[ptr] then
+                            seen_ptr[ptr] = true
+                            table.insert(out, it)
+                            added = added + 1
+                        end
+                    end
+                end
+            end
+        end
+        if added == 0 then
+            local ok_cnt, cnt = pcall(function() return list:get_Count() end)
+            if ok_cnt and type(cnt) == "number" and cnt > 0 then
+                for i = 0, cnt - 1 do
+                    local ok_it, it = pcall(list.get_Item, list, i)
+                    if ok_it and it then
+                        local ptr = it:get_address()
+                        if not seen_ptr[ptr] then
+                            seen_ptr[ptr] = true
+                            table.insert(out, it)
+                        end
+                    end
+                end
+            end
+        end
+    end
+
+    local ok_l1, l1 = pcall(function() return em_mgr._EnemyList end)
+    if ok_l1 and l1 then add_from_list(l1) end
+    local ok_l2, l2 = pcall(function() return em_mgr._EnemyCharacterValidList end)
+    if ok_l2 and l2 then add_from_list(l2) end
+    return out
+end
+
 local function scan_enemies_for_qol(ctx, ppos)
     local ok_em, em_mgr = pcall(sdk.get_managed_singleton, "app.EnemyManager")
     if not ok_em or not em_mgr then return false end
 
-    local ok_list, list = pcall(function() return em_mgr._EnemyList end)
-    if not ok_list or not list then return false end
-
-    -- Prefer get_Count() over get_Capacity()
-    local ok_cnt, count = pcall(function() return list:get_Count() end)
-    if not ok_cnt or type(count) ~= "number" then
-        ok_cnt, count = pcall(function() return list.Count end)
-    end
-    if not ok_cnt or type(count) ~= "number" then
-        ok_cnt, count = pcall(function() return list:get_Capacity() end)
-    end
-    if not ok_cnt or type(count) ~= "number" or count <= 0 then return false end
+    local elems = collect_qol_enemy_infos(em_mgr)
+    if #elems == 0 then return false end
 
     local rad = ctx.config.gather_radius_m or 12.0
     local rad_sq = rad * rad
@@ -337,11 +374,12 @@ local function scan_enemies_for_qol(ctx, ppos)
     local seen_ems = {}
     local send_m, pickup_m = get_item_methods()
 
-    for i = 0, count - 1 do
-        local ok_it, info = pcall(function() return list:get_Item(i) end)
-        if ok_it and info then
-            local ok_cv, cvalid = pcall(info.get_ContextValid, info)
-            if ok_cv and cvalid then
+    local carve_diag_logged = _G.__MHW_RPG_CARVE_DIAG or {}
+    _G.__MHW_RPG_CARVE_DIAG = carve_diag_logged
+
+    for _, info in pairs(elems) do
+        if info then
+            pcall(function()
                 local ok_ch, ctx_holder = pcall(info.get_Context, info)
                 local ok_ec, em_ctx = false, nil
                 if ok_ch and ctx_holder then ok_ec, em_ctx = pcall(ctx_holder.get_Em, ctx_holder) end
@@ -355,29 +393,46 @@ local function scan_enemies_for_qol(ctx, ppos)
                         if ok_h and hag then
                             local ok_en, is_en = pcall(hag.get_IsEnableHagitori, hag)
                             local ok_done, is_done = pcall(function() return hag._IsPopCompleted end)
-                            if ok_en and is_en and not is_done then
+                            if ok_en and is_en and not (ok_done and is_done) then
                                 local ok_rc, rc = pcall(function() return em_ctx.RewardController end)
                                 if ok_rc and rc then
-                                    local ok_rem, rem = pcall(rc.getRemainingRewardNum, rc, 0, 0)
+                                    local ok_pt, push_type = pcall(function() return hag._CurrentPushType end)
+                                    local ptype = (ok_pt and type(push_type) == "number") and push_type or 0
+                                    local ok_rt, reward_type = pcall(function() return hag._CurrentRewardType end)
+                                    local rtype = (ok_rt and type(reward_type) == "number") and reward_type or 0
+                                    local ok_rem, rem = pcall(rc.getRemainingRewardNum, rc, ptype, rtype)
+                                    if not (ok_rem and type(rem) == "number" and rem > 0) then
+                                        for try_pt = 0, 2 do
+                                            for try_rt = 0, 5 do
+                                                local ok_tr, tr = pcall(rc.getRemainingRewardNum, rc, try_pt, try_rt)
+                                                if ok_tr and type(tr) == "number" and tr > 0 then
+                                                    ptype = try_pt
+                                                    rtype = try_rt
+                                                    rem = tr
+                                                    ok_rem = true
+                                                    break
+                                                end
+                                            end
+                                            if ok_rem and type(rem) == "number" and rem > 0 then break end
+                                        end
+                                    end
                                     local ok_num, hnum = pcall(function() return hag._HagitoriNum end)
                                     local to_pick = (ok_rem and type(rem) == "number" and rem > 0) and rem or ((ok_num and type(hnum) == "number" and hnum > 0) and hnum or 1)
                                     local picked = 0
-                                    local ok_rt, reward_type = pcall(function() return hag._CurrentRewardType end)
-                                    local rtype = (ok_rt and type(reward_type) == "number") and reward_type or 0
                                     for _ = 1, math.min(to_pick, 8) do
                                         local carved_one = false
-                                        local ok_pk, peek = pcall(rc.checkRewardItem, rc, 0, 0)
+                                        local ok_pk, peek = pcall(rc.checkRewardItem, rc, ptype, rtype)
                                         if ok_pk and peek then
                                             local item_id, qty, em_id = extract_send_info_item(peek)
                                             if em_id > 0 then
-                                                carved_one = pcall(rc.pickReward_Enemy, rc, em_id, 0, rtype, 10, 1, -1, 0)
+                                                carved_one = pcall(rc.pickReward_Enemy, rc, em_id, ptype, rtype, 10, 1, -1, 0)
                                                 if carved_one and item_id > 0 then
                                                     roll_luck_bonus(ctx, item_id, em_id, 10)
                                                 end
                                             end
                                         end
                                         if not carved_one then
-                                            local ok_pi, send_info = pcall(rc.pickRewardItem, rc, 0, 0)
+                                            local ok_pi, send_info = pcall(rc.pickRewardItem, rc, ptype, rtype)
                                             if ok_pi and send_info then
                                                 local item_id, qty, em_id = extract_send_info_item(send_info)
                                                 if pickup_m and item_id > 0 then
@@ -390,7 +445,8 @@ local function scan_enemies_for_qol(ctx, ppos)
                                             end
                                         end
                                         if not carved_one then
-                                            carved_one = pcall(rc.pickReward, rc, 0, 0, 1)
+                                            local ok_pr, pr_res = pcall(rc.pickReward, rc, ptype, rtype, 1)
+                                            carved_one = ok_pr and pr_res ~= false and pr_res ~= nil
                                         end
                                         if carved_one then
                                             picked = picked + 1
@@ -403,11 +459,15 @@ local function scan_enemies_for_qol(ctx, ppos)
                                         pcall(function()
                                             hag._IsPopCompleted = true
                                             hag._IsEnableHagitori = false
+                                            hag._IsEnableHagitoriIgnorePopComplete = false
                                         end)
                                         local leveled, _, gained = ctx.core.add_skill_xp(ctx.profile, "carving", 40 * picked, xp_rate, pscale)
                                         ctx.ipc.mark_dirty()
                                         if leveled then urgent_save = true end
                                         ctx.log(string.format("Instant Carve (Hagitori) x%d (+%d Carving XP)%s", picked, gained, leveled and " [LEVEL UP!]" or ""))
+                                    elseif not carve_diag_logged[addr] then
+                                        carve_diag_logged[addr] = true
+                                        ctx.log(string.format("[CarveDiag] 0 picked (pt=%d rt=%d rem=%s hnum=%s)", ptype, rtype, tostring(rem), tostring(hnum)))
                                     end
                                 end
                             end
@@ -447,7 +507,7 @@ local function scan_enemies_for_qol(ctx, ppos)
                         end
                     end
                 end
-            end
+            end)
         end
     end
 

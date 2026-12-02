@@ -83,13 +83,24 @@ local function handle_commands()
     end
 end
 
+local last_err_log = 0
+local function log_tick_error(tag, err)
+    local now = os.clock()
+    if now - last_err_log >= 5.0 then
+        last_err_log = now
+        push_log(string.format("[ERR %s] %s", tag, tostring(err)))
+    end
+end
+
 local function run_game_tick()
     local now = os.clock()
-    CombatHooks.on_frame(ctx)
+    local ok_c, err_c = pcall(CombatHooks.on_frame, ctx)
+    if not ok_c then log_tick_error("Combat", err_c) end
 
     if now - state.last_qol_time >= 0.20 then
         state.last_qol_time = now
-        QoLHooks.on_tick(ctx)
+        local ok_q, err_q = pcall(QoLHooks.on_tick, ctx)
+        if not ok_q then log_tick_error("QoL", err_q) end
     end
 end
 
