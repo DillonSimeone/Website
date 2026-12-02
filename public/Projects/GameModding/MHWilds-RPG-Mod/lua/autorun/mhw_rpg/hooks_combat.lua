@@ -648,32 +648,69 @@ local function install_damage_hooks(ctx)
 end
 
 local function check_enemy_captured(info, ch)
-    local ok_ch, ctx_holder = pcall(info.get_Context, info)
-    if ok_ch and ctx_holder then
-        local ok_ec, em_ctx = pcall(ctx_holder.get_Em, ctx_holder)
-        if ok_ec and em_ctx then
-            if em_ctx.get_IsCaptured then
-                local ok_c, cap = pcall(em_ctx.get_IsCaptured, em_ctx)
-                if ok_c and cap then return true end
+    local ok, res = pcall(function()
+        local ctx_holder = info:get_Context()
+        if ctx_holder then
+            local em_ctx = ctx_holder:get_Em()
+            if em_ctx then
+                local cap_mod = em_ctx.Capture
+                if cap_mod and cap_mod.get_IsCapture and cap_mod:get_IsCapture() then
+                    return true
+                end
             end
-            if em_ctx.get_IsCapture then
-                local ok_c, cap = pcall(em_ctx.get_IsCapture, em_ctx)
-                if ok_c and cap then return true end
+        end
+        return false
+    end)
+    return (ok and res) and true or false
+end
+
+local function collect_enemy_infos(em)
+    local out = {}
+    local seen_ptr = {}
+    local function add_from_list(list)
+        if not list then return end
+        local added = 0
+        -- 1. Try list:get_Array() with indexed get_element(i) (never get_elements(), which stops at nil holes!)
+        local ok_arr, arr = pcall(function() return list:get_Array() end)
+        if ok_arr and arr then
+            local ok_len, len = pcall(function() return arr:get_Length() end)
+            if ok_len and type(len) == "number" and len > 0 then
+                for i = 0, len - 1 do
+                    local ok_el, it = pcall(arr.get_element, arr, i)
+                    if ok_el and it then
+                        local ptr = it:get_address()
+                        if not seen_ptr[ptr] then
+                            seen_ptr[ptr] = true
+                            table.insert(out, it)
+                            added = added + 1
+                        end
+                    end
+                end
             end
-            if em_ctx.Basic then
-                local ok_b, basic = pcall(function() return em_ctx.Basic end)
-                if ok_b and basic and basic.get_IsCapture then
-                    local ok_c, cap = pcall(basic.get_IsCapture, basic)
-                    if ok_c and cap then return true end
+        end
+        -- 2. Fallback to list:get_Item(i) over 0..get_Count()-1
+        if added == 0 then
+            local ok_cnt, cnt = pcall(function() return list:get_Count() end)
+            if ok_cnt and type(cnt) == "number" and cnt > 0 then
+                for i = 0, cnt - 1 do
+                    local ok_it, it = pcall(list.get_Item, list, i)
+                    if ok_it and it then
+                        local ptr = it:get_address()
+                        if not seen_ptr[ptr] then
+                            seen_ptr[ptr] = true
+                            table.insert(out, it)
+                        end
+                    end
                 end
             end
         end
     end
-    if ch and ch.get_IsCapture then
-        local ok_c, cap = pcall(ch.get_IsCapture, ch)
-        if ok_c and cap then return true end
-    end
-    return false
+
+    local ok_l1, l1 = pcall(function() return em._EnemyList end)
+    if ok_l1 and l1 then add_from_list(l1) end
+    local ok_l2, l2 = pcall(function() return em._EnemyCharacterValidList end)
+    if ok_l2 and l2 then add_from_list(l2) end
+    return out
 end
 
 local function poll_enemies(ctx)
@@ -681,26 +718,12 @@ local function poll_enemies(ctx)
     local ok_em, em = pcall(sdk.get_managed_singleton, "app.EnemyManager")
     if not ok_em or not em then return end
 
-    local ok_list, list = pcall(function() return em._EnemyList end)
-    if not ok_list or not list then
-        ok_list, list = pcall(em.get_EnemyCharacterValidList_Old, em)
-    end
-    if not ok_list or not list then return end
-
-    -- Prefer get_Count() over get_Capacity() so empty slots don't throw swallowed exceptions
-    local ok_cnt, count = pcall(function() return list:get_Count() end)
-    if not ok_cnt or type(count) ~= "number" then
-        ok_cnt, count = pcall(function() return list.Count end)
-    end
-    if not ok_cnt or type(count) ~= "number" then
-        ok_cnt, count = pcall(function() return list:get_Capacity() end)
-    end
+    local elems = collect_enemy_infos(em)
     if not logged_enemy_list_diag then
         logged_enemy_list_diag = true
-        local td = list.get_type_definition and list:get_type_definition()
-        ctx.log(string.format("[EnemyPoll] list=%s count=%s", tostring(td and td:get_full_name() or "?"), tostring(count)))
+        ctx.log(string.format("[EnemyPoll] collected active=%d enemies", #elems))
     end
-    if not ok_cnt or type(count) ~= "number" or count <= 0 then return end
+    if #elems == 0 then return end
 
     local wid = ctx.profile.equipped_weapon or "great_sword"
     local xp_rate = ctx.config.xp_rate_mult or 1.0
@@ -710,62 +733,63 @@ local function poll_enemies(ctx)
     local urgent_save = false
     local seen = {}
 
-    for i = 0, count - 1 do
-        local ok_it, info = pcall(function() return list:get_Item(i) end)
-        if ok_it and info then
-            local ok_ch, ch = pcall(info.get_Character, info)
-            if ok_ch and ch then
-                local ok_hm, hm = pcall(ch.get_HealthMgr, ch)
-                if ok_hm and hm then
-                    local ok_hp, hp = pcall(hm.get_Health, hm)
-                    local ok_max, max_hp = pcall(hm.get_MaxHealth, hm)
-                    local ok_dead, is_dead = pcall(hm.get_IsDead, hm)
-                    local is_captured = check_enemy_captured(info, ch)
-                    if ok_hp and ok_max and max_hp > 0 then
-                        local key = tostring(ch:get_address())
-                        seen[key] = true
-                        local prev = enemy_tracker[key]
-                        if not prev or math.abs((prev.max_hp or 0) - max_hp) > 5.0 then
-                            -- New monster or reused heap address with genuinely different max_hp
-                            enemy_tracker[key] = { hp = hp, max_hp = max_hp, dead = (is_dead or is_captured) and true or false }
-                        else
-                            if hp < prev.hp and not prev.dead and player_recently_hit then
-                                local dmg = prev.hp - hp
-                                local hit_xp = math.max(1, math.floor(dmg * 0.15))
-                                local leveled, lvls, gained = ctx.core.add_weapon_xp(ctx.profile, wid, hit_xp, xp_rate, pscale)
-                                ctx.ipc.mark_dirty()
-                                audit_log(ctx, string.format("ENEMY_HIT weapon=%s dmg=%.1f (hp %.1f->%.1f / %.1f) STR=%.1f DEX=%.1f INT=%.1f",
-                                    wid, dmg, prev.hp, hp, max_hp,
-                                    ctx.profile.stats.STR or 0, ctx.profile.stats.DEX or 0, ctx.profile.stats.INT or 0))
-                                if leveled then
+    for _, info in pairs(elems) do
+        if info then
+            pcall(function()
+                local ok_ch, ch = pcall(info.get_Character, info)
+                if ok_ch and ch then
+                    local ok_hm, hm = pcall(ch.get_HealthMgr, ch)
+                    if ok_hm and hm then
+                        local ok_hp, hp = pcall(hm.get_Health, hm)
+                        local ok_max, max_hp = pcall(hm.get_MaxHealth, hm)
+                        local ok_dead, is_dead = pcall(hm.get_IsDead, hm)
+                        local is_captured = check_enemy_captured(info, ch)
+                        if ok_hp and ok_max and type(hp) == "number" and type(max_hp) == "number" and max_hp > 0 then
+                            local key = tostring(ch:get_address())
+                            seen[key] = true
+                            local prev = enemy_tracker[key]
+                            if not prev or math.abs((prev.max_hp or 0) - max_hp) > 5.0 then
+                                -- New monster or reused heap address with genuinely different max_hp
+                                enemy_tracker[key] = { hp = hp, max_hp = max_hp, dead = (is_dead or is_captured) and true or false }
+                            else
+                                if hp < prev.hp and not prev.dead and player_recently_hit then
+                                    local dmg = prev.hp - hp
+                                    local hit_xp = math.max(1, math.floor(dmg * 0.15))
+                                    local leveled, lvls, gained = ctx.core.add_weapon_xp(ctx.profile, wid, hit_xp, xp_rate, pscale)
+                                    ctx.ipc.mark_dirty()
+                                    audit_log(ctx, string.format("ENEMY_HIT weapon=%s dmg=%.1f (hp %.1f->%.1f / %.1f) STR=%.1f DEX=%.1f INT=%.1f",
+                                        wid, dmg, prev.hp, hp, max_hp,
+                                        ctx.profile.stats.STR or 0, ctx.profile.stats.DEX or 0, ctx.profile.stats.INT or 0))
+                                    if leveled then
+                                        urgent_save = true
+                                        ctx.log(string.format("LEVEL UP! %s -> Lv. %d (+%d)", wid, ctx.profile.weapons[wid].level, lvls))
+                                    elseif dmg >= 20 then
+                                        ctx.log(string.format("Hit %d dmg -> +%d %s XP", math.floor(dmg), gained, wid))
+                                    end
+                                end
+                                if (is_dead or is_captured) and not prev.dead then
+                                    prev.dead = true
+                                    local rank = (max_hp >= 22000) and "tempered" or ((max_hp >= 14000) and "high" or "low")
+                                    local kill_xp = ctx.core.calc_monster_xp(max_hp, rank, 0)
+                                    if is_captured then
+                                        kill_xp = math.floor(kill_xp * 1.15)
+                                    end
+                                    local leveled, lvls, gained = ctx.core.add_weapon_xp(ctx.profile, wid, kill_xp, xp_rate, pscale)
+                                    ctx.profile.weapons[wid].kills = (ctx.profile.weapons[wid].kills or 0) + 1
                                     urgent_save = true
-                                    ctx.log(string.format("LEVEL UP! %s -> Lv. %d (+%d)", wid, ctx.profile.weapons[wid].level, lvls))
-                                elseif dmg >= 20 then
-                                    ctx.log(string.format("Hit %d dmg -> +%d %s XP", math.floor(dmg), gained, wid))
+                                    ctx.log(string.format("Monster %s (MaxHP=%d, %s)! +%d %s XP",
+                                        is_captured and "Captured" or "Slain", math.floor(max_hp), rank, gained, wid))
+                                    if leveled then
+                                        ctx.log(string.format("LEVEL UP! %s -> Lv. %d (+%d)", wid, ctx.profile.weapons[wid].level, lvls))
+                                    end
                                 end
+                                prev.hp = hp
+                                prev.max_hp = max_hp
                             end
-                            if (is_dead or is_captured) and not prev.dead then
-                                prev.dead = true
-                                local rank = (max_hp >= 22000) and "tempered" or ((max_hp >= 14000) and "high" or "low")
-                                local kill_xp = ctx.core.calc_monster_xp(max_hp, rank, 0)
-                                if is_captured then
-                                    kill_xp = math.floor(kill_xp * 1.15)
-                                end
-                                local leveled, lvls, gained = ctx.core.add_weapon_xp(ctx.profile, wid, kill_xp, xp_rate, pscale)
-                                ctx.profile.weapons[wid].kills = (ctx.profile.weapons[wid].kills or 0) + 1
-                                urgent_save = true
-                                ctx.log(string.format("Monster %s (MaxHP=%d, %s)! +%d %s XP",
-                                    is_captured and "Captured" or "Slain", math.floor(max_hp), rank, gained, wid))
-                                if leveled then
-                                    ctx.log(string.format("LEVEL UP! %s -> Lv. %d (+%d)", wid, ctx.profile.weapons[wid].level, lvls))
-                                end
-                            end
-                            prev.hp = hp
-                            prev.max_hp = max_hp
                         end
                     end
                 end
-            end
+            end)
         end
     end
 
@@ -810,11 +834,11 @@ function CombatHooks.on_frame(ctx)
     local ok_drawn, is_drawn = pcall(function() return hunter._IsWeaponOn end)
     local weapon_drawn = ok_drawn and is_drawn and true or false
 
-    -- 2. Run Speed Multiplier (Slider * AGI bonus)
+    -- 2. Run Speed Multiplier (Slider * AGI bonus), capped at 4.0x vanilla speed
     -- Hunter: only apply when weapon is sheathed so dodges, attack lunges, and knockback stay normal.
     -- Seikret Mount: apply ActionRootTransRate / StateRootTransRate only (never also BaseMotionSpeed, which squares it).
     local agi_bonus = 1.0 + ((ctx.profile.derived.move_speed_pct or 0) / 100.0)
-    local target_mult = (ctx.config.run_speed_mult or 1.0) * agi_bonus
+    local target_mult = math.min(4.0, (ctx.config.run_speed_mult or 1.0) * agi_bonus)
     local porter = get_master_porter()
     if math.abs(target_mult - 1.0) > 0.01 then
         if Vector3f then
@@ -847,10 +871,10 @@ function CombatHooks.on_frame(ctx)
         end
     end
 
-    -- 2b. DEX -> Attack Animation Speed (active when weapon is drawn)
+    -- 2b. DEX -> Attack Animation Speed (active when weapon is drawn, capped at 1.50x to prevent physics/yeet glitches)
     local dex_spd_pct = ctx.profile.derived.attack_speed_pct or 0
     if weapon_drawn and dex_spd_pct > 0.5 then
-        local atk_mult = 1.0 + (dex_spd_pct / 100.0)
+        local atk_mult = math.min(1.50, 1.0 + (dex_spd_pct / 100.0))
         pcall(hunter.set_ActionMotionSpeed, hunter, atk_mult)
         pcall(hunter.set_SubActionMotionSpeed, hunter, atk_mult)
         atk_speed_was_modified = true
