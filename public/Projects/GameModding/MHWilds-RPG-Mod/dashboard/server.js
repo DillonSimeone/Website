@@ -3,7 +3,24 @@ const fs = require('fs');
 const path = require('path');
 const rpgMath = require('./rpg_math');
 
-const DEFAULT_DATA_DIR = 'E:\\SteamLibrary\\steamapps\\common\\MonsterHunterWilds\\reframework\\data\\rpg_mod';
+function findDefaultDataDir() {
+  const drives = ['E', 'X', 'D', 'C', 'F', 'G', 'H'];
+  const subPaths = [
+    'SteamLibrary\\steamapps\\common\\MonsterHunterWilds',
+    'Program Files (x86)\\Steam\\steamapps\\common\\MonsterHunterWilds',
+  ];
+  for (const drv of drives) {
+    for (const sub of subPaths) {
+      const gameDir = `${drv}:\\${sub}`;
+      if (fs.existsSync(gameDir)) {
+        return path.join(gameDir, 'reframework', 'data', 'rpg_mod');
+      }
+    }
+  }
+  return 'E:\\SteamLibrary\\steamapps\\common\\MonsterHunterWilds\\reframework\\data\\rpg_mod';
+}
+
+const DEFAULT_DATA_DIR = findDefaultDataDir();
 
 const ALLOWED_CONFIG_KEYS = new Set([
   'run_speed_mult',
