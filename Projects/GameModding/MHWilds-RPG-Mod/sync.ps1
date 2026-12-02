@@ -1,15 +1,26 @@
 param(
-    [string]$GameDir = "E:\SteamLibrary\steamapps\common\MonsterHunterWilds"
+    [string]$GameDir = ""
 )
 
 $ErrorActionPreference = "Stop"
+
+if (-not $GameDir) {
+    foreach ($drv in (Get-PSDrive -PSProvider FileSystem)) {
+        foreach ($sub in @("SteamLibrary\steamapps\common\MonsterHunterWilds", "Program Files (x86)\Steam\steamapps\common\MonsterHunterWilds")) {
+            $cand = Join-Path $drv.Root $sub
+            if (Test-Path $cand) { $GameDir = $cand; break }
+        }
+        if ($GameDir) { break }
+    }
+}
+
+if (-not $GameDir -or -not (Test-Path $GameDir)) {
+    Write-Error "MonsterHunterWilds directory not found on any drive. Pass -GameDir explicitly."
+}
+
 $RepoRoot = Split-Path -Parent $MyInvocation.MyCommand.Path
 $AutorunDst = Join-Path $GameDir "reframework\autorun"
 $DataDst = Join-Path $GameDir "reframework\data\rpg_mod"
-
-if (-not (Test-Path $GameDir)) {
-    Write-Error "Game directory not found: $GameDir"
-}
 
 New-Item -ItemType Directory -Force -Path $AutorunDst | Out-Null
 New-Item -ItemType Directory -Force -Path $DataDst | Out-Null

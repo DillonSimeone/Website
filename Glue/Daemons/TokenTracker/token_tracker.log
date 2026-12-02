@@ -22633,3 +22633,291 @@ OSError: [Errno 22] Invalid argument: 'F:\\Github\\Website\\public\\Glue\\Daemon
 2026-11-30 11:29:33,900 [INFO] data_sources: Discovered Cursor global source: C:\Users\DoctorNightmares\AppData\Roaming\Cursor\User\globalStorage\state.vscdb (account: dillonsimeone@gmail.com)
 2026-11-30 11:29:34,262 [INFO] token_tracker: Saved 55498 entries to F:\Github\Website\public\Glue\Daemons\TokenTracker\cache.json
 2026-11-30 11:29:34,262 [INFO] token_tracker: Scan complete: 55498 entries in 0.382s
+2026-11-30 12:29:35,275 [INFO] token_tracker: Auto-refreshing data...
+2026-11-30 12:29:35,276 [INFO] token_tracker: Scanning all data sources...
+2026-11-30 12:29:35,290 [INFO] data_sources: Discovered AntiGravity source: C:\Users\DoctorNightmares\.gemini\antigravity\conversations (account: antigravity@1796070119)
+2026-11-30 12:29:35,293 [INFO] data_sources: Discovered AntiGravity source: C:\Users\DoctorNightmares\.gemini\antigravity-backup\conversations (account: antigravity-backup@1779158214)
+2026-11-30 12:29:35,304 [INFO] data_sources: Discovered AntiGravity source: C:\Users\DoctorNightmares\.gemini\antigravity-ide\conversations (account: antigravity-ide@1793144228)
+2026-11-30 12:29:35,321 [INFO] data_sources: Discovered Cursor global source: C:\Users\DoctorNightmares\AppData\Roaming\Cursor\User\globalStorage\state.vscdb (account: dillonsimeone@gmail.com)
+2026-11-30 12:29:35,824 [INFO] token_tracker: Saved 55538 entries to F:\Github\Website\public\Glue\Daemons\TokenTracker\cache.json
+2026-11-30 12:29:35,824 [INFO] token_tracker: Scan complete: 55538 entries in 0.548s
+2026-11-30 13:29:36,879 [INFO] token_tracker: Auto-refreshing data...
+2026-11-30 13:29:37,589 [INFO] token_tracker: Scanning all data sources...
+2026-11-30 13:29:37,596 [INFO] data_sources: Discovered AntiGravity source: C:\Users\DoctorNightmares\.gemini\antigravity\conversations (account: antigravity@1796071360)
+2026-11-30 13:29:37,599 [INFO] data_sources: Discovered AntiGravity source: C:\Users\DoctorNightmares\.gemini\antigravity-backup\conversations (account: antigravity-backup@1779158214)
+2026-11-30 13:29:37,603 [INFO] data_sources: Discovered AntiGravity source: C:\Users\DoctorNightmares\.gemini\antigravity-ide\conversations (account: antigravity-ide@1793144228)
+2026-11-30 13:29:37,613 [INFO] data_sources: Discovered Cursor global source: C:\Users\DoctorNightmares\AppData\Roaming\Cursor\User\globalStorage\state.vscdb (account: dillonsimeone@gmail.com)
+2026-11-30 13:29:37,977 [INFO] token_tracker: Saved 55541 entries to F:\Github\Website\public\Glue\Daemons\TokenTracker\cache.json
+2026-11-30 13:29:37,977 [INFO] token_tracker: Scan complete: 55541 entries in 0.388s
+2026-11-30 14:29:38,842 [INFO] token_tracker: Auto-refreshing data...
+2026-11-30 14:29:38,842 [INFO] token_tracker: Scanning all data sources...
+2026-11-30 14:29:38,853 [INFO] data_sources: Discovered AntiGravity source: C:\Users\DoctorNightmares\.gemini\antigravity\conversations (account: antigravity@1796071360)
+2026-11-30 14:29:38,857 [INFO] data_sources: Discovered AntiGravity source: C:\Users\DoctorNightmares\.gemini\antigravity-backup\conversations (account: antigravity-backup@1779158214)
+2026-11-30 14:29:38,860 [INFO] data_sources: Discovered AntiGravity source: C:\Users\DoctorNightmares\.gemini\antigravity-ide\conversations (account: antigravity-ide@1793144228)
+2026-11-30 14:29:38,896 [INFO] data_sources: Discovered Cursor global source: C:\Users\DoctorNightmares\AppData\Roaming\Cursor\User\globalStorage\state.vscdb (account: dillonsimeone@gmail.com)
+2026-11-30 14:29:39,841 [INFO] token_tracker: Saved 55541 entries to F:\Github\Website\public\Glue\Daemons\TokenTracker\cache.json
+2026-11-30 14:29:39,841 [INFO] token_tracker: Scan complete: 55541 entries in 1.000s
+2026-11-30 15:29:40,851 [INFO] token_tracker: Auto-refreshing data...
+2026-11-30 15:29:40,851 [INFO] token_tracker: Scanning all data sources...
+2026-11-30 15:29:40,861 [INFO] data_sources: Discovered AntiGravity source: C:\Users\DoctorNightmares\.gemini\antigravity\conversations (account: antigravity@1796071360)
+2026-11-30 15:29:40,865 [INFO] data_sources: Discovered AntiGravity source: C:\Users\DoctorNightmares\.gemini\antigravity-backup\conversations (account: antigravity-backup@1779158214)
+2026-11-30 15:29:40,869 [INFO] data_sources: Discovered AntiGravity source: C:\Users\DoctorNightmares\.gemini\antigravity-ide\conversations (account: antigravity-ide@1793144228)
+2026-11-30 15:29:40,903 [INFO] data_sources: Discovered Cursor global source: C:\Users\DoctorNightmares\AppData\Roaming\Cursor\User\globalStorage\state.vscdb (account: dillonsimeone@gmail.com)
+2026-11-30 15:29:41,679 [INFO] token_tracker: Saved 55541 entries to F:\Github\Website\public\Glue\Daemons\TokenTracker\cache.json
+2026-11-30 15:29:41,679 [INFO] token_tracker: Scan complete: 55541 entries in 0.828s
+2026-11-30 16:29:42,915 [INFO] token_tracker: Auto-refreshing data...
+2026-11-30 16:29:42,915 [INFO] token_tracker: Scanning all data sources...
+2026-11-30 16:29:42,926 [INFO] data_sources: Discovered AntiGravity source: C:\Users\DoctorNightmares\.gemini\antigravity\conversations (account: antigravity@1796083006)
+2026-11-30 16:29:42,932 [INFO] data_sources: Discovered AntiGravity source: C:\Users\DoctorNightmares\.gemini\antigravity-backup\conversations (account: antigravity-backup@1779158214)
+2026-11-30 16:29:42,938 [INFO] data_sources: Discovered AntiGravity source: C:\Users\DoctorNightmares\.gemini\antigravity-ide\conversations (account: antigravity-ide@1793144228)
+2026-11-30 16:29:42,954 [INFO] data_sources: Discovered Cursor global source: C:\Users\DoctorNightmares\AppData\Roaming\Cursor\User\globalStorage\state.vscdb (account: dillonsimeone@gmail.com)
+2026-11-30 16:29:43,622 [INFO] token_tracker: Saved 55572 entries to F:\Github\Website\public\Glue\Daemons\TokenTracker\cache.json
+2026-11-30 16:29:43,622 [INFO] token_tracker: Scan complete: 55572 entries in 0.707s
+2026-11-30 17:29:47,897 [INFO] token_tracker: Auto-refreshing data...
+2026-11-30 17:29:47,897 [INFO] token_tracker: Scanning all data sources...
+2026-11-30 17:29:47,906 [INFO] data_sources: Discovered AntiGravity source: C:\Users\DoctorNightmares\.gemini\antigravity\conversations (account: antigravity@1796085673)
+2026-11-30 17:29:47,910 [INFO] data_sources: Discovered AntiGravity source: C:\Users\DoctorNightmares\.gemini\antigravity-backup\conversations (account: antigravity-backup@1779158214)
+2026-11-30 17:29:47,915 [INFO] data_sources: Discovered AntiGravity source: C:\Users\DoctorNightmares\.gemini\antigravity-ide\conversations (account: antigravity-ide@1793144228)
+2026-11-30 17:29:47,925 [INFO] data_sources: Discovered Cursor global source: C:\Users\DoctorNightmares\AppData\Roaming\Cursor\User\globalStorage\state.vscdb (account: dillonsimeone@gmail.com)
+2026-11-30 17:29:48,398 [INFO] token_tracker: Saved 55592 entries to F:\Github\Website\public\Glue\Daemons\TokenTracker\cache.json
+2026-11-30 17:29:48,398 [INFO] token_tracker: Scan complete: 55592 entries in 0.501s
+2026-11-30 18:29:49,606 [INFO] token_tracker: Auto-refreshing data...
+2026-11-30 18:29:49,606 [INFO] token_tracker: Scanning all data sources...
+2026-11-30 18:29:49,619 [INFO] data_sources: Discovered AntiGravity source: C:\Users\DoctorNightmares\.gemini\antigravity\conversations (account: antigravity@1796089960)
+2026-11-30 18:29:49,625 [INFO] data_sources: Discovered AntiGravity source: C:\Users\DoctorNightmares\.gemini\antigravity-backup\conversations (account: antigravity-backup@1779158214)
+2026-11-30 18:29:49,631 [INFO] data_sources: Discovered AntiGravity source: C:\Users\DoctorNightmares\.gemini\antigravity-ide\conversations (account: antigravity-ide@1793144228)
+2026-11-30 18:29:49,668 [INFO] data_sources: Discovered Cursor global source: C:\Users\DoctorNightmares\AppData\Roaming\Cursor\User\globalStorage\state.vscdb (account: dillonsimeone@gmail.com)
+2026-11-30 18:29:50,944 [INFO] token_tracker: Saved 55604 entries to F:\Github\Website\public\Glue\Daemons\TokenTracker\cache.json
+2026-11-30 18:29:50,944 [INFO] token_tracker: Scan complete: 55604 entries in 1.338s
+2026-11-30 19:29:52,167 [INFO] token_tracker: Auto-refreshing data...
+2026-11-30 19:29:52,168 [INFO] token_tracker: Scanning all data sources...
+2026-11-30 19:29:52,182 [INFO] data_sources: Discovered AntiGravity source: C:\Users\DoctorNightmares\.gemini\antigravity\conversations (account: antigravity@1796089960)
+2026-11-30 19:29:52,187 [INFO] data_sources: Discovered AntiGravity source: C:\Users\DoctorNightmares\.gemini\antigravity-backup\conversations (account: antigravity-backup@1779158214)
+2026-11-30 19:29:52,200 [INFO] data_sources: Discovered AntiGravity source: C:\Users\DoctorNightmares\.gemini\antigravity-ide\conversations (account: antigravity-ide@1793144228)
+2026-11-30 19:29:52,226 [INFO] data_sources: Discovered Cursor global source: C:\Users\DoctorNightmares\AppData\Roaming\Cursor\User\globalStorage\state.vscdb (account: dillonsimeone@gmail.com)
+2026-11-30 19:29:52,968 [INFO] token_tracker: Saved 55604 entries to F:\Github\Website\public\Glue\Daemons\TokenTracker\cache.json
+2026-11-30 19:29:52,968 [INFO] token_tracker: Scan complete: 55604 entries in 0.801s
+2026-12-01 04:56:35,292 [INFO] data_sources: Discovered AntiGravity source: C:\Users\DoctorNightmares\.gemini\antigravity\conversations (account: antigravity@1796089960)
+2026-12-01 04:56:35,352 [INFO] data_sources: Discovered AntiGravity source: C:\Users\DoctorNightmares\.gemini\antigravity-backup\conversations (account: antigravity-backup@1779158214)
+2026-12-01 04:56:35,386 [INFO] data_sources: Discovered AntiGravity source: C:\Users\DoctorNightmares\.gemini\antigravity-ide\conversations (account: antigravity-ide@1793144228)
+2026-12-01 04:56:35,403 [INFO] data_sources: Discovered Cursor global source: C:\Users\DoctorNightmares\AppData\Roaming\Cursor\User\globalStorage\state.vscdb (account: dillonsimeone@gmail.com)
+2026-12-01 04:56:35,406 [INFO] token_tracker: Starting LLM Token Tracker (headless=true, once=false)...
+2026-12-01 04:56:35,406 [INFO] token_tracker: Providers: antigravity, cursor
+2026-12-01 04:56:35,406 [INFO] token_tracker: Data dir: F:\Github\Website\public\Glue\Daemons\TokenTracker
+2026-12-01 04:56:35,406 [INFO] token_tracker: Discovered 30 data sources
+2026-12-01 04:56:35,406 [INFO] token_tracker:   [antigravity] C:\Users\DoctorNightmares\.gemini\antigravity\conversations (antigravity@1796089960)
+2026-12-01 04:56:35,406 [INFO] token_tracker:   [antigravity] C:\Users\DoctorNightmares\.gemini\antigravity-backup\conversations (antigravity-backup@1779158214)
+2026-12-01 04:56:35,406 [INFO] token_tracker:   [antigravity] C:\Users\DoctorNightmares\.gemini\antigravity-ide\conversations (antigravity-ide@1793144228)
+2026-12-01 04:56:35,406 [INFO] token_tracker:   [cursor] C:\Users\DoctorNightmares\AppData\Roaming\Cursor\User\globalStorage\state.vscdb (dillonsimeone@gmail.com)
+2026-12-01 04:56:35,406 [INFO] token_tracker:   [cursor] C:\Users\DoctorNightmares\AppData\Roaming\Cursor\User\workspaceStorage\10743a669343903cdd2e406838d5759e\state.vscdb (dillonsimeone@gmail.com)
+2026-12-01 04:56:35,406 [INFO] token_tracker:   [cursor] C:\Users\DoctorNightmares\AppData\Roaming\Cursor\User\workspaceStorage\1e1a8d35ee0cd5bacea4d4d15646d479\state.vscdb (dillonsimeone@gmail.com)
+2026-12-01 04:56:35,406 [INFO] token_tracker:   [cursor] C:\Users\DoctorNightmares\AppData\Roaming\Cursor\User\workspaceStorage\273617fe6440129a8d3e3e243e810646\state.vscdb (dillonsimeone@gmail.com)
+2026-12-01 04:56:35,406 [INFO] token_tracker:   [cursor] C:\Users\DoctorNightmares\AppData\Roaming\Cursor\User\workspaceStorage\2ea6c867554538346d999300537e4044\state.vscdb (dillonsimeone@gmail.com)
+2026-12-01 04:56:35,406 [INFO] token_tracker:   [cursor] C:\Users\DoctorNightmares\AppData\Roaming\Cursor\User\workspaceStorage\3619ccb5f8147f7611bd0a262884ce5c\state.vscdb (dillonsimeone@gmail.com)
+2026-12-01 04:56:35,406 [INFO] token_tracker:   [cursor] C:\Users\DoctorNightmares\AppData\Roaming\Cursor\User\workspaceStorage\365c1c8ad9f55101eb9a6d8273160368\state.vscdb (dillonsimeone@gmail.com)
+2026-12-01 04:56:35,406 [INFO] token_tracker:   [cursor] C:\Users\DoctorNightmares\AppData\Roaming\Cursor\User\workspaceStorage\3f1a18873125bfe5b3d28cc778eb323a\state.vscdb (dillonsimeone@gmail.com)
+2026-12-01 04:56:35,406 [INFO] token_tracker:   [cursor] C:\Users\DoctorNightmares\AppData\Roaming\Cursor\User\workspaceStorage\3fd526d221bfbb2cf6cf60cd6588e2ac\state.vscdb (dillonsimeone@gmail.com)
+2026-12-01 04:56:35,406 [INFO] token_tracker:   [cursor] C:\Users\DoctorNightmares\AppData\Roaming\Cursor\User\workspaceStorage\414a3994d6cf14eec40cc7fb72dad279\state.vscdb (dillonsimeone@gmail.com)
+2026-12-01 04:56:35,406 [INFO] token_tracker:   [cursor] C:\Users\DoctorNightmares\AppData\Roaming\Cursor\User\workspaceStorage\462c0a81ab33f5fccdfd88e4d8118a50\state.vscdb (dillonsimeone@gmail.com)
+2026-12-01 04:56:35,406 [INFO] token_tracker:   [cursor] C:\Users\DoctorNightmares\AppData\Roaming\Cursor\User\workspaceStorage\5ec37765fbe3c114bd93dd6fe319bf0b\state.vscdb (dillonsimeone@gmail.com)
+2026-12-01 04:56:35,406 [INFO] token_tracker:   [cursor] C:\Users\DoctorNightmares\AppData\Roaming\Cursor\User\workspaceStorage\65fa20a243ef7ab9f0ba3d718d329637\state.vscdb (dillonsimeone@gmail.com)
+2026-12-01 04:56:35,406 [INFO] token_tracker:   [cursor] C:\Users\DoctorNightmares\AppData\Roaming\Cursor\User\workspaceStorage\66e23ec6ac5c4e32c1123e3917ff803c\state.vscdb (dillonsimeone@gmail.com)
+2026-12-01 04:56:35,406 [INFO] token_tracker:   [cursor] C:\Users\DoctorNightmares\AppData\Roaming\Cursor\User\workspaceStorage\7ddf9dd076fba2edfd964eb66bd6c87a\state.vscdb (dillonsimeone@gmail.com)
+2026-12-01 04:56:35,406 [INFO] token_tracker:   [cursor] C:\Users\DoctorNightmares\AppData\Roaming\Cursor\User\workspaceStorage\7ed97a58bcced0babc3cec69a7c183d3\state.vscdb (dillonsimeone@gmail.com)
+2026-12-01 04:56:35,406 [INFO] token_tracker:   [cursor] C:\Users\DoctorNightmares\AppData\Roaming\Cursor\User\workspaceStorage\8189400db010c8abbf740c9971a35649\state.vscdb (dillonsimeone@gmail.com)
+2026-12-01 04:56:35,406 [INFO] token_tracker:   [cursor] C:\Users\DoctorNightmares\AppData\Roaming\Cursor\User\workspaceStorage\849e4ebf7b677dea62973b1943fa6350\state.vscdb (dillonsimeone@gmail.com)
+2026-12-01 04:56:35,406 [INFO] token_tracker:   [cursor] C:\Users\DoctorNightmares\AppData\Roaming\Cursor\User\workspaceStorage\a7c76f88a5c3bc384a02ad60f4ac7cc1\state.vscdb (dillonsimeone@gmail.com)
+2026-12-01 04:56:35,406 [INFO] token_tracker:   [cursor] C:\Users\DoctorNightmares\AppData\Roaming\Cursor\User\workspaceStorage\b3a16af3841777b15a4123567c4d0525\state.vscdb (dillonsimeone@gmail.com)
+2026-12-01 04:56:35,406 [INFO] token_tracker:   [cursor] C:\Users\DoctorNightmares\AppData\Roaming\Cursor\User\workspaceStorage\b685c871518315abbbedbe3400c2046c\state.vscdb (dillonsimeone@gmail.com)
+2026-12-01 04:56:35,406 [INFO] token_tracker:   [cursor] C:\Users\DoctorNightmares\AppData\Roaming\Cursor\User\workspaceStorage\c1602f467721d838406fe973f27d807a\state.vscdb (dillonsimeone@gmail.com)
+2026-12-01 04:56:35,406 [INFO] token_tracker:   [cursor] C:\Users\DoctorNightmares\AppData\Roaming\Cursor\User\workspaceStorage\d96e9ec38df0b365770787d609c2abea\state.vscdb (dillonsimeone@gmail.com)
+2026-12-01 04:56:35,406 [INFO] token_tracker:   [cursor] C:\Users\DoctorNightmares\AppData\Roaming\Cursor\User\workspaceStorage\ead6b0cf219d64f2ee425db1085b8f37\state.vscdb (dillonsimeone@gmail.com)
+2026-12-01 04:56:35,406 [INFO] token_tracker:   [cursor] C:\Users\DoctorNightmares\AppData\Roaming\Cursor\User\workspaceStorage\empty-window\state.vscdb (dillonsimeone@gmail.com)
+2026-12-01 04:56:35,406 [INFO] token_tracker:   [cursor] C:\Users\DoctorNightmares\AppData\Roaming\Cursor\User\workspaceStorage\f9f5f0d448e80f0bb2cb5184963b4940\state.vscdb (dillonsimeone@gmail.com)
+2026-12-01 04:56:35,406 [INFO] token_tracker:   [cursor] C:\Users\DoctorNightmares\AppData\Roaming\Cursor\User\workspaceStorage\fc9468ba7beb841d815eca286060f017\state.vscdb (dillonsimeone@gmail.com)
+2026-12-01 04:56:35,406 [INFO] token_tracker: Refresh interval: 60 minutes
+2026-12-01 04:56:35,561 [INFO] token_tracker: Loaded 55604 cached entries from cache. Last scan: Some(2026-12-01T03:29:52.868519900Z)
+2026-12-01 04:56:35,561 [INFO] token_tracker: Scanning all data sources...
+2026-12-01 04:56:35,565 [INFO] data_sources: Discovered AntiGravity source: C:\Users\DoctorNightmares\.gemini\antigravity\conversations (account: antigravity@1796089960)
+2026-12-01 04:56:35,567 [INFO] data_sources: Discovered AntiGravity source: C:\Users\DoctorNightmares\.gemini\antigravity-backup\conversations (account: antigravity-backup@1779158214)
+2026-12-01 04:56:35,571 [INFO] data_sources: Discovered AntiGravity source: C:\Users\DoctorNightmares\.gemini\antigravity-ide\conversations (account: antigravity-ide@1793144228)
+2026-12-01 04:56:35,574 [INFO] data_sources: Discovered Cursor global source: C:\Users\DoctorNightmares\AppData\Roaming\Cursor\User\globalStorage\state.vscdb (account: dillonsimeone@gmail.com)
+2026-12-01 04:56:36,197 [INFO] token_tracker: Saved 55604 entries to F:\Github\Website\public\Glue\Daemons\TokenTracker\cache.json
+2026-12-01 04:56:36,197 [INFO] token_tracker: Scan complete: 55604 entries in 0.636s
+2026-12-01 04:56:36,197 [INFO] token_tracker: Running in headless background scanner mode...
+2026-12-01 05:56:37,443 [INFO] token_tracker: Auto-refreshing data...
+2026-12-01 05:56:37,443 [INFO] token_tracker: Scanning all data sources...
+2026-12-01 05:56:37,477 [INFO] data_sources: Discovered AntiGravity source: C:\Users\DoctorNightmares\.gemini\antigravity\conversations (account: antigravity@1796133176)
+2026-12-01 05:56:37,486 [INFO] data_sources: Discovered AntiGravity source: C:\Users\DoctorNightmares\.gemini\antigravity-backup\conversations (account: antigravity-backup@1779158214)
+2026-12-01 05:56:37,500 [INFO] data_sources: Discovered AntiGravity source: C:\Users\DoctorNightmares\.gemini\antigravity-ide\conversations (account: antigravity-ide@1793144228)
+2026-12-01 05:56:37,544 [INFO] data_sources: Discovered Cursor global source: C:\Users\DoctorNightmares\AppData\Roaming\Cursor\User\globalStorage\state.vscdb (account: dillonsimeone@gmail.com)
+2026-12-01 05:56:39,002 [INFO] token_tracker: Saved 55617 entries to F:\Github\Website\public\Glue\Daemons\TokenTracker\cache.json
+2026-12-01 05:56:39,002 [INFO] token_tracker: Scan complete: 55617 entries in 1.559s
+2026-12-01 06:56:40,357 [INFO] token_tracker: Auto-refreshing data...
+2026-12-01 06:56:40,357 [INFO] token_tracker: Scanning all data sources...
+2026-12-01 06:56:40,368 [INFO] data_sources: Discovered AntiGravity source: C:\Users\DoctorNightmares\.gemini\antigravity\conversations (account: antigravity@1796133176)
+2026-12-01 06:56:40,372 [INFO] data_sources: Discovered AntiGravity source: C:\Users\DoctorNightmares\.gemini\antigravity-backup\conversations (account: antigravity-backup@1779158214)
+2026-12-01 06:56:40,382 [INFO] data_sources: Discovered AntiGravity source: C:\Users\DoctorNightmares\.gemini\antigravity-ide\conversations (account: antigravity-ide@1793144228)
+2026-12-01 06:56:40,399 [INFO] data_sources: Discovered Cursor global source: C:\Users\DoctorNightmares\AppData\Roaming\Cursor\User\globalStorage\state.vscdb (account: dillonsimeone@gmail.com)
+2026-12-01 06:56:41,039 [INFO] token_tracker: Saved 55617 entries to F:\Github\Website\public\Glue\Daemons\TokenTracker\cache.json
+2026-12-01 06:56:41,039 [INFO] token_tracker: Scan complete: 55617 entries in 0.682s
+2026-12-01 07:56:42,511 [INFO] token_tracker: Auto-refreshing data...
+2026-12-01 07:56:42,512 [INFO] token_tracker: Scanning all data sources...
+2026-12-01 07:56:42,556 [INFO] data_sources: Discovered AntiGravity source: C:\Users\DoctorNightmares\.gemini\antigravity\conversations (account: antigravity@1796133176)
+2026-12-01 07:56:42,565 [INFO] data_sources: Discovered AntiGravity source: C:\Users\DoctorNightmares\.gemini\antigravity-backup\conversations (account: antigravity-backup@1779158214)
+2026-12-01 07:56:42,598 [INFO] data_sources: Discovered AntiGravity source: C:\Users\DoctorNightmares\.gemini\antigravity-ide\conversations (account: antigravity-ide@1793144228)
+2026-12-01 07:56:42,631 [INFO] data_sources: Discovered Cursor global source: C:\Users\DoctorNightmares\AppData\Roaming\Cursor\User\globalStorage\state.vscdb (account: dillonsimeone@gmail.com)
+2026-12-01 07:56:43,966 [INFO] token_tracker: Saved 55617 entries to F:\Github\Website\public\Glue\Daemons\TokenTracker\cache.json
+2026-12-01 07:56:43,966 [INFO] token_tracker: Scan complete: 55617 entries in 1.455s
+2026-12-01 08:56:45,258 [INFO] token_tracker: Auto-refreshing data...
+2026-12-01 08:56:45,259 [INFO] token_tracker: Scanning all data sources...
+2026-12-01 08:56:45,272 [INFO] data_sources: Discovered AntiGravity source: C:\Users\DoctorNightmares\.gemini\antigravity\conversations (account: antigravity@1796133176)
+2026-12-01 08:56:45,276 [INFO] data_sources: Discovered AntiGravity source: C:\Users\DoctorNightmares\.gemini\antigravity-backup\conversations (account: antigravity-backup@1779158214)
+2026-12-01 08:56:45,282 [INFO] data_sources: Discovered AntiGravity source: C:\Users\DoctorNightmares\.gemini\antigravity-ide\conversations (account: antigravity-ide@1793144228)
+2026-12-01 08:56:45,300 [INFO] data_sources: Discovered Cursor global source: C:\Users\DoctorNightmares\AppData\Roaming\Cursor\User\globalStorage\state.vscdb (account: dillonsimeone@gmail.com)
+2026-12-01 08:56:45,888 [INFO] token_tracker: Saved 55617 entries to F:\Github\Website\public\Glue\Daemons\TokenTracker\cache.json
+2026-12-01 08:56:45,888 [INFO] token_tracker: Scan complete: 55617 entries in 0.629s
+2026-12-01 09:56:47,170 [INFO] token_tracker: Auto-refreshing data...
+2026-12-01 09:56:47,170 [INFO] token_tracker: Scanning all data sources...
+2026-12-01 09:56:47,178 [INFO] data_sources: Discovered AntiGravity source: C:\Users\DoctorNightmares\.gemini\antigravity\conversations (account: antigravity@1796133176)
+2026-12-01 09:56:47,181 [INFO] data_sources: Discovered AntiGravity source: C:\Users\DoctorNightmares\.gemini\antigravity-backup\conversations (account: antigravity-backup@1779158214)
+2026-12-01 09:56:47,186 [INFO] data_sources: Discovered AntiGravity source: C:\Users\DoctorNightmares\.gemini\antigravity-ide\conversations (account: antigravity-ide@1793144228)
+2026-12-01 09:56:47,196 [INFO] data_sources: Discovered Cursor global source: C:\Users\DoctorNightmares\AppData\Roaming\Cursor\User\globalStorage\state.vscdb (account: dillonsimeone@gmail.com)
+2026-12-01 09:56:47,622 [INFO] token_tracker: Saved 55617 entries to F:\Github\Website\public\Glue\Daemons\TokenTracker\cache.json
+2026-12-01 09:56:47,622 [INFO] token_tracker: Scan complete: 55617 entries in 0.452s
+2026-12-01 10:56:48,914 [INFO] token_tracker: Auto-refreshing data...
+2026-12-01 10:56:48,914 [INFO] token_tracker: Scanning all data sources...
+2026-12-01 10:56:48,928 [INFO] data_sources: Discovered AntiGravity source: C:\Users\DoctorNightmares\.gemini\antigravity\conversations (account: antigravity@1796150857)
+2026-12-01 10:56:48,931 [INFO] data_sources: Discovered AntiGravity source: C:\Users\DoctorNightmares\.gemini\antigravity-backup\conversations (account: antigravity-backup@1779158214)
+2026-12-01 10:56:48,936 [INFO] data_sources: Discovered AntiGravity source: C:\Users\DoctorNightmares\.gemini\antigravity-ide\conversations (account: antigravity-ide@1793144228)
+2026-12-01 10:56:48,952 [INFO] data_sources: Discovered Cursor global source: C:\Users\DoctorNightmares\AppData\Roaming\Cursor\User\globalStorage\state.vscdb (account: dillonsimeone@gmail.com)
+2026-12-01 10:56:49,420 [INFO] token_tracker: Saved 55625 entries to F:\Github\Website\public\Glue\Daemons\TokenTracker\cache.json
+2026-12-01 10:56:49,420 [INFO] token_tracker: Scan complete: 55625 entries in 0.505s
+2026-12-01 11:56:50,324 [INFO] token_tracker: Auto-refreshing data...
+2026-12-01 11:56:50,324 [INFO] token_tracker: Scanning all data sources...
+2026-12-01 11:56:50,329 [INFO] data_sources: Discovered AntiGravity source: C:\Users\DoctorNightmares\.gemini\antigravity\conversations (account: antigravity@1796150857)
+2026-12-01 11:56:50,331 [INFO] data_sources: Discovered AntiGravity source: C:\Users\DoctorNightmares\.gemini\antigravity-backup\conversations (account: antigravity-backup@1779158214)
+2026-12-01 11:56:50,335 [INFO] data_sources: Discovered AntiGravity source: C:\Users\DoctorNightmares\.gemini\antigravity-ide\conversations (account: antigravity-ide@1793144228)
+2026-12-01 11:56:50,343 [INFO] data_sources: Discovered Cursor global source: C:\Users\DoctorNightmares\AppData\Roaming\Cursor\User\globalStorage\state.vscdb (account: dillonsimeone@gmail.com)
+2026-12-01 11:56:50,705 [INFO] token_tracker: Saved 55625 entries to F:\Github\Website\public\Glue\Daemons\TokenTracker\cache.json
+2026-12-01 11:56:50,705 [INFO] token_tracker: Scan complete: 55625 entries in 0.381s
+2026-12-01 12:56:51,398 [INFO] token_tracker: Auto-refreshing data...
+2026-12-01 12:56:51,398 [INFO] token_tracker: Scanning all data sources...
+2026-12-01 12:56:51,402 [INFO] data_sources: Discovered AntiGravity source: C:\Users\DoctorNightmares\.gemini\antigravity\conversations (account: antigravity@1796150857)
+2026-12-01 12:56:51,405 [INFO] data_sources: Discovered AntiGravity source: C:\Users\DoctorNightmares\.gemini\antigravity-backup\conversations (account: antigravity-backup@1779158214)
+2026-12-01 12:56:51,408 [INFO] data_sources: Discovered AntiGravity source: C:\Users\DoctorNightmares\.gemini\antigravity-ide\conversations (account: antigravity-ide@1793144228)
+2026-12-01 12:56:51,417 [INFO] data_sources: Discovered Cursor global source: C:\Users\DoctorNightmares\AppData\Roaming\Cursor\User\globalStorage\state.vscdb (account: dillonsimeone@gmail.com)
+2026-12-01 12:56:51,720 [INFO] token_tracker: Saved 55625 entries to F:\Github\Website\public\Glue\Daemons\TokenTracker\cache.json
+2026-12-01 12:56:51,720 [INFO] token_tracker: Scan complete: 55625 entries in 0.322s
+2026-12-01 13:56:52,574 [INFO] token_tracker: Auto-refreshing data...
+2026-12-01 13:56:52,574 [INFO] token_tracker: Scanning all data sources...
+2026-12-01 13:56:52,579 [INFO] data_sources: Discovered AntiGravity source: C:\Users\DoctorNightmares\.gemini\antigravity\conversations (account: antigravity@1796150857)
+2026-12-01 13:56:52,582 [INFO] data_sources: Discovered AntiGravity source: C:\Users\DoctorNightmares\.gemini\antigravity-backup\conversations (account: antigravity-backup@1779158214)
+2026-12-01 13:56:52,586 [INFO] data_sources: Discovered AntiGravity source: C:\Users\DoctorNightmares\.gemini\antigravity-ide\conversations (account: antigravity-ide@1793144228)
+2026-12-01 13:56:52,595 [INFO] data_sources: Discovered Cursor global source: C:\Users\DoctorNightmares\AppData\Roaming\Cursor\User\globalStorage\state.vscdb (account: dillonsimeone@gmail.com)
+2026-12-01 13:56:52,950 [INFO] token_tracker: Saved 55625 entries to F:\Github\Website\public\Glue\Daemons\TokenTracker\cache.json
+2026-12-01 13:56:52,950 [INFO] token_tracker: Scan complete: 55625 entries in 0.375s
+2026-12-01 14:56:53,959 [INFO] token_tracker: Auto-refreshing data...
+2026-12-01 14:56:53,959 [INFO] token_tracker: Scanning all data sources...
+2026-12-01 14:56:53,964 [INFO] data_sources: Discovered AntiGravity source: C:\Users\DoctorNightmares\.gemini\antigravity\conversations (account: antigravity@1796150857)
+2026-12-01 14:56:53,967 [INFO] data_sources: Discovered AntiGravity source: C:\Users\DoctorNightmares\.gemini\antigravity-backup\conversations (account: antigravity-backup@1779158214)
+2026-12-01 14:56:53,971 [INFO] data_sources: Discovered AntiGravity source: C:\Users\DoctorNightmares\.gemini\antigravity-ide\conversations (account: antigravity-ide@1793144228)
+2026-12-01 14:56:53,981 [INFO] data_sources: Discovered Cursor global source: C:\Users\DoctorNightmares\AppData\Roaming\Cursor\User\globalStorage\state.vscdb (account: dillonsimeone@gmail.com)
+2026-12-01 14:56:54,337 [INFO] token_tracker: Saved 55625 entries to F:\Github\Website\public\Glue\Daemons\TokenTracker\cache.json
+2026-12-01 14:56:54,337 [INFO] token_tracker: Scan complete: 55625 entries in 0.378s
+2026-12-01 15:56:55,378 [INFO] token_tracker: Auto-refreshing data...
+2026-12-01 15:56:55,378 [INFO] token_tracker: Scanning all data sources...
+2026-12-01 15:56:55,384 [INFO] data_sources: Discovered AntiGravity source: C:\Users\DoctorNightmares\.gemini\antigravity\conversations (account: antigravity@1796150857)
+2026-12-01 15:56:55,387 [INFO] data_sources: Discovered AntiGravity source: C:\Users\DoctorNightmares\.gemini\antigravity-backup\conversations (account: antigravity-backup@1779158214)
+2026-12-01 15:56:55,392 [INFO] data_sources: Discovered AntiGravity source: C:\Users\DoctorNightmares\.gemini\antigravity-ide\conversations (account: antigravity-ide@1793144228)
+2026-12-01 15:56:55,402 [INFO] data_sources: Discovered Cursor global source: C:\Users\DoctorNightmares\AppData\Roaming\Cursor\User\globalStorage\state.vscdb (account: dillonsimeone@gmail.com)
+2026-12-01 15:56:55,795 [INFO] token_tracker: Saved 55625 entries to F:\Github\Website\public\Glue\Daemons\TokenTracker\cache.json
+2026-12-01 15:56:55,795 [INFO] token_tracker: Scan complete: 55625 entries in 0.417s
+2026-12-02 03:34:51,370 [INFO] data_sources: Discovered AntiGravity source: C:\Users\DoctorNightmares\.gemini\antigravity\conversations (account: antigravity@1796150857)
+2026-12-02 03:34:51,401 [INFO] data_sources: Discovered AntiGravity source: C:\Users\DoctorNightmares\.gemini\antigravity-backup\conversations (account: antigravity-backup@1779158214)
+2026-12-02 03:34:51,437 [INFO] data_sources: Discovered AntiGravity source: C:\Users\DoctorNightmares\.gemini\antigravity-ide\conversations (account: antigravity-ide@1793144228)
+2026-12-02 03:34:51,488 [INFO] data_sources: Discovered Cursor global source: C:\Users\DoctorNightmares\AppData\Roaming\Cursor\User\globalStorage\state.vscdb (account: dillonsimeone@gmail.com)
+2026-12-02 03:34:51,506 [INFO] token_tracker: Starting LLM Token Tracker (headless=true, once=false)...
+2026-12-02 03:34:51,506 [INFO] token_tracker: Providers: antigravity, cursor
+2026-12-02 03:34:51,506 [INFO] token_tracker: Data dir: F:\Github\Website\public\Glue\Daemons\TokenTracker
+2026-12-02 03:34:51,506 [INFO] token_tracker: Discovered 30 data sources
+2026-12-02 03:34:51,506 [INFO] token_tracker:   [antigravity] C:\Users\DoctorNightmares\.gemini\antigravity\conversations (antigravity@1796150857)
+2026-12-02 03:34:51,506 [INFO] token_tracker:   [antigravity] C:\Users\DoctorNightmares\.gemini\antigravity-backup\conversations (antigravity-backup@1779158214)
+2026-12-02 03:34:51,506 [INFO] token_tracker:   [antigravity] C:\Users\DoctorNightmares\.gemini\antigravity-ide\conversations (antigravity-ide@1793144228)
+2026-12-02 03:34:51,506 [INFO] token_tracker:   [cursor] C:\Users\DoctorNightmares\AppData\Roaming\Cursor\User\globalStorage\state.vscdb (dillonsimeone@gmail.com)
+2026-12-02 03:34:51,506 [INFO] token_tracker:   [cursor] C:\Users\DoctorNightmares\AppData\Roaming\Cursor\User\workspaceStorage\10743a669343903cdd2e406838d5759e\state.vscdb (dillonsimeone@gmail.com)
+2026-12-02 03:34:51,506 [INFO] token_tracker:   [cursor] C:\Users\DoctorNightmares\AppData\Roaming\Cursor\User\workspaceStorage\1e1a8d35ee0cd5bacea4d4d15646d479\state.vscdb (dillonsimeone@gmail.com)
+2026-12-02 03:34:51,506 [INFO] token_tracker:   [cursor] C:\Users\DoctorNightmares\AppData\Roaming\Cursor\User\workspaceStorage\273617fe6440129a8d3e3e243e810646\state.vscdb (dillonsimeone@gmail.com)
+2026-12-02 03:34:51,506 [INFO] token_tracker:   [cursor] C:\Users\DoctorNightmares\AppData\Roaming\Cursor\User\workspaceStorage\2ea6c867554538346d999300537e4044\state.vscdb (dillonsimeone@gmail.com)
+2026-12-02 03:34:51,506 [INFO] token_tracker:   [cursor] C:\Users\DoctorNightmares\AppData\Roaming\Cursor\User\workspaceStorage\3619ccb5f8147f7611bd0a262884ce5c\state.vscdb (dillonsimeone@gmail.com)
+2026-12-02 03:34:51,506 [INFO] token_tracker:   [cursor] C:\Users\DoctorNightmares\AppData\Roaming\Cursor\User\workspaceStorage\365c1c8ad9f55101eb9a6d8273160368\state.vscdb (dillonsimeone@gmail.com)
+2026-12-02 03:34:51,506 [INFO] token_tracker:   [cursor] C:\Users\DoctorNightmares\AppData\Roaming\Cursor\User\workspaceStorage\3f1a18873125bfe5b3d28cc778eb323a\state.vscdb (dillonsimeone@gmail.com)
+2026-12-02 03:34:51,506 [INFO] token_tracker:   [cursor] C:\Users\DoctorNightmares\AppData\Roaming\Cursor\User\workspaceStorage\3fd526d221bfbb2cf6cf60cd6588e2ac\state.vscdb (dillonsimeone@gmail.com)
+2026-12-02 03:34:51,506 [INFO] token_tracker:   [cursor] C:\Users\DoctorNightmares\AppData\Roaming\Cursor\User\workspaceStorage\414a3994d6cf14eec40cc7fb72dad279\state.vscdb (dillonsimeone@gmail.com)
+2026-12-02 03:34:51,506 [INFO] token_tracker:   [cursor] C:\Users\DoctorNightmares\AppData\Roaming\Cursor\User\workspaceStorage\462c0a81ab33f5fccdfd88e4d8118a50\state.vscdb (dillonsimeone@gmail.com)
+2026-12-02 03:34:51,506 [INFO] token_tracker:   [cursor] C:\Users\DoctorNightmares\AppData\Roaming\Cursor\User\workspaceStorage\5ec37765fbe3c114bd93dd6fe319bf0b\state.vscdb (dillonsimeone@gmail.com)
+2026-12-02 03:34:51,506 [INFO] token_tracker:   [cursor] C:\Users\DoctorNightmares\AppData\Roaming\Cursor\User\workspaceStorage\65fa20a243ef7ab9f0ba3d718d329637\state.vscdb (dillonsimeone@gmail.com)
+2026-12-02 03:34:51,506 [INFO] token_tracker:   [cursor] C:\Users\DoctorNightmares\AppData\Roaming\Cursor\User\workspaceStorage\66e23ec6ac5c4e32c1123e3917ff803c\state.vscdb (dillonsimeone@gmail.com)
+2026-12-02 03:34:51,506 [INFO] token_tracker:   [cursor] C:\Users\DoctorNightmares\AppData\Roaming\Cursor\User\workspaceStorage\7ddf9dd076fba2edfd964eb66bd6c87a\state.vscdb (dillonsimeone@gmail.com)
+2026-12-02 03:34:51,506 [INFO] token_tracker:   [cursor] C:\Users\DoctorNightmares\AppData\Roaming\Cursor\User\workspaceStorage\7ed97a58bcced0babc3cec69a7c183d3\state.vscdb (dillonsimeone@gmail.com)
+2026-12-02 03:34:51,506 [INFO] token_tracker:   [cursor] C:\Users\DoctorNightmares\AppData\Roaming\Cursor\User\workspaceStorage\8189400db010c8abbf740c9971a35649\state.vscdb (dillonsimeone@gmail.com)
+2026-12-02 03:34:51,506 [INFO] token_tracker:   [cursor] C:\Users\DoctorNightmares\AppData\Roaming\Cursor\User\workspaceStorage\849e4ebf7b677dea62973b1943fa6350\state.vscdb (dillonsimeone@gmail.com)
+2026-12-02 03:34:51,506 [INFO] token_tracker:   [cursor] C:\Users\DoctorNightmares\AppData\Roaming\Cursor\User\workspaceStorage\a7c76f88a5c3bc384a02ad60f4ac7cc1\state.vscdb (dillonsimeone@gmail.com)
+2026-12-02 03:34:51,506 [INFO] token_tracker:   [cursor] C:\Users\DoctorNightmares\AppData\Roaming\Cursor\User\workspaceStorage\b3a16af3841777b15a4123567c4d0525\state.vscdb (dillonsimeone@gmail.com)
+2026-12-02 03:34:51,506 [INFO] token_tracker:   [cursor] C:\Users\DoctorNightmares\AppData\Roaming\Cursor\User\workspaceStorage\b685c871518315abbbedbe3400c2046c\state.vscdb (dillonsimeone@gmail.com)
+2026-12-02 03:34:51,506 [INFO] token_tracker:   [cursor] C:\Users\DoctorNightmares\AppData\Roaming\Cursor\User\workspaceStorage\c1602f467721d838406fe973f27d807a\state.vscdb (dillonsimeone@gmail.com)
+2026-12-02 03:34:51,506 [INFO] token_tracker:   [cursor] C:\Users\DoctorNightmares\AppData\Roaming\Cursor\User\workspaceStorage\d96e9ec38df0b365770787d609c2abea\state.vscdb (dillonsimeone@gmail.com)
+2026-12-02 03:34:51,506 [INFO] token_tracker:   [cursor] C:\Users\DoctorNightmares\AppData\Roaming\Cursor\User\workspaceStorage\ead6b0cf219d64f2ee425db1085b8f37\state.vscdb (dillonsimeone@gmail.com)
+2026-12-02 03:34:51,506 [INFO] token_tracker:   [cursor] C:\Users\DoctorNightmares\AppData\Roaming\Cursor\User\workspaceStorage\empty-window\state.vscdb (dillonsimeone@gmail.com)
+2026-12-02 03:34:51,506 [INFO] token_tracker:   [cursor] C:\Users\DoctorNightmares\AppData\Roaming\Cursor\User\workspaceStorage\f9f5f0d448e80f0bb2cb5184963b4940\state.vscdb (dillonsimeone@gmail.com)
+2026-12-02 03:34:51,506 [INFO] token_tracker:   [cursor] C:\Users\DoctorNightmares\AppData\Roaming\Cursor\User\workspaceStorage\fc9468ba7beb841d815eca286060f017\state.vscdb (dillonsimeone@gmail.com)
+2026-12-02 03:34:51,506 [INFO] token_tracker: Refresh interval: 60 minutes
+2026-12-02 03:34:52,844 [INFO] token_tracker: Loaded 55625 cached entries from cache. Last scan: Some(2026-12-01T23:56:55.745526500Z)
+2026-12-02 03:34:52,844 [INFO] token_tracker: Scanning all data sources...
+2026-12-02 03:34:52,848 [INFO] data_sources: Discovered AntiGravity source: C:\Users\DoctorNightmares\.gemini\antigravity\conversations (account: antigravity@1796150857)
+2026-12-02 03:34:52,850 [INFO] data_sources: Discovered AntiGravity source: C:\Users\DoctorNightmares\.gemini\antigravity-backup\conversations (account: antigravity-backup@1779158214)
+2026-12-02 03:34:52,854 [INFO] data_sources: Discovered AntiGravity source: C:\Users\DoctorNightmares\.gemini\antigravity-ide\conversations (account: antigravity-ide@1793144228)
+2026-12-02 03:34:52,857 [INFO] data_sources: Discovered Cursor global source: C:\Users\DoctorNightmares\AppData\Roaming\Cursor\User\globalStorage\state.vscdb (account: dillonsimeone@gmail.com)
+2026-12-02 03:34:53,928 [INFO] token_tracker: Saved 55625 entries to F:\Github\Website\public\Glue\Daemons\TokenTracker\cache.json
+2026-12-02 03:34:53,928 [INFO] token_tracker: Scan complete: 55625 entries in 1.084s
+2026-12-02 03:34:53,928 [INFO] token_tracker: Running in headless background scanner mode...
+2026-12-02 04:34:54,975 [INFO] token_tracker: Auto-refreshing data...
+2026-12-02 04:34:54,976 [INFO] token_tracker: Scanning all data sources...
+2026-12-02 04:34:54,995 [INFO] data_sources: Discovered AntiGravity source: C:\Users\DoctorNightmares\.gemini\antigravity\conversations (account: antigravity@1796150857)
+2026-12-02 04:34:54,999 [INFO] data_sources: Discovered AntiGravity source: C:\Users\DoctorNightmares\.gemini\antigravity-backup\conversations (account: antigravity-backup@1779158214)
+2026-12-02 04:34:55,011 [INFO] data_sources: Discovered AntiGravity source: C:\Users\DoctorNightmares\.gemini\antigravity-ide\conversations (account: antigravity-ide@1793144228)
+2026-12-02 04:34:55,031 [INFO] data_sources: Discovered Cursor global source: C:\Users\DoctorNightmares\AppData\Roaming\Cursor\User\globalStorage\state.vscdb (account: dillonsimeone@gmail.com)
+2026-12-02 04:34:55,556 [INFO] token_tracker: Saved 55625 entries to F:\Github\Website\public\Glue\Daemons\TokenTracker\cache.json
+2026-12-02 04:34:55,556 [INFO] token_tracker: Scan complete: 55625 entries in 0.581s
+2026-12-02 05:34:56,629 [INFO] token_tracker: Auto-refreshing data...
+2026-12-02 05:34:56,629 [INFO] token_tracker: Scanning all data sources...
+2026-12-02 05:34:56,634 [INFO] data_sources: Discovered AntiGravity source: C:\Users\DoctorNightmares\.gemini\antigravity\conversations (account: antigravity@1796150857)
+2026-12-02 05:34:56,637 [INFO] data_sources: Discovered AntiGravity source: C:\Users\DoctorNightmares\.gemini\antigravity-backup\conversations (account: antigravity-backup@1779158214)
+2026-12-02 05:34:56,643 [INFO] data_sources: Discovered AntiGravity source: C:\Users\DoctorNightmares\.gemini\antigravity-ide\conversations (account: antigravity-ide@1793144228)
+2026-12-02 05:34:56,654 [INFO] data_sources: Discovered Cursor global source: C:\Users\DoctorNightmares\AppData\Roaming\Cursor\User\globalStorage\state.vscdb (account: dillonsimeone@gmail.com)
+2026-12-02 05:34:57,069 [INFO] token_tracker: Saved 55625 entries to F:\Github\Website\public\Glue\Daemons\TokenTracker\cache.json
+2026-12-02 05:34:57,070 [INFO] token_tracker: Scan complete: 55625 entries in 0.440s
+2026-12-02 06:34:58,156 [INFO] token_tracker: Auto-refreshing data...
+2026-12-02 06:34:58,156 [INFO] token_tracker: Scanning all data sources...
+2026-12-02 06:34:58,161 [INFO] data_sources: Discovered AntiGravity source: C:\Users\DoctorNightmares\.gemini\antigravity\conversations (account: antigravity@1796150857)
+2026-12-02 06:34:58,163 [INFO] data_sources: Discovered AntiGravity source: C:\Users\DoctorNightmares\.gemini\antigravity-backup\conversations (account: antigravity-backup@1779158214)
+2026-12-02 06:34:58,167 [INFO] data_sources: Discovered AntiGravity source: C:\Users\DoctorNightmares\.gemini\antigravity-ide\conversations (account: antigravity-ide@1793144228)
+2026-12-02 06:34:58,178 [INFO] data_sources: Discovered Cursor global source: C:\Users\DoctorNightmares\AppData\Roaming\Cursor\User\globalStorage\state.vscdb (account: dillonsimeone@gmail.com)
+2026-12-02 06:34:58,535 [INFO] token_tracker: Saved 55625 entries to F:\Github\Website\public\Glue\Daemons\TokenTracker\cache.json
+2026-12-02 06:34:58,535 [INFO] token_tracker: Scan complete: 55625 entries in 0.379s
+2026-12-02 07:34:59,599 [INFO] token_tracker: Auto-refreshing data...
+2026-12-02 07:34:59,599 [INFO] token_tracker: Scanning all data sources...
+2026-12-02 07:34:59,604 [INFO] data_sources: Discovered AntiGravity source: C:\Users\DoctorNightmares\.gemini\antigravity\conversations (account: antigravity@1796150857)
+2026-12-02 07:34:59,606 [INFO] data_sources: Discovered AntiGravity source: C:\Users\DoctorNightmares\.gemini\antigravity-backup\conversations (account: antigravity-backup@1779158214)
+2026-12-02 07:34:59,612 [INFO] data_sources: Discovered AntiGravity source: C:\Users\DoctorNightmares\.gemini\antigravity-ide\conversations (account: antigravity-ide@1793144228)
+2026-12-02 07:34:59,620 [INFO] data_sources: Discovered Cursor global source: C:\Users\DoctorNightmares\AppData\Roaming\Cursor\User\globalStorage\state.vscdb (account: dillonsimeone@gmail.com)
+2026-12-02 07:34:59,984 [INFO] token_tracker: Saved 55625 entries to F:\Github\Website\public\Glue\Daemons\TokenTracker\cache.json
+2026-12-02 07:34:59,984 [INFO] token_tracker: Scan complete: 55625 entries in 0.385s
+2026-12-02 08:35:01,053 [INFO] token_tracker: Auto-refreshing data...
+2026-12-02 08:35:01,053 [INFO] token_tracker: Scanning all data sources...
+2026-12-02 08:35:01,059 [INFO] data_sources: Discovered AntiGravity source: C:\Users\DoctorNightmares\.gemini\antigravity\conversations (account: antigravity@1796150857)
+2026-12-02 08:35:01,062 [INFO] data_sources: Discovered AntiGravity source: C:\Users\DoctorNightmares\.gemini\antigravity-backup\conversations (account: antigravity-backup@1779158214)
+2026-12-02 08:35:01,066 [INFO] data_sources: Discovered AntiGravity source: C:\Users\DoctorNightmares\.gemini\antigravity-ide\conversations (account: antigravity-ide@1793144228)
+2026-12-02 08:35:01,077 [INFO] data_sources: Discovered Cursor global source: C:\Users\DoctorNightmares\AppData\Roaming\Cursor\User\globalStorage\state.vscdb (account: dillonsimeone@gmail.com)
+2026-12-02 08:35:01,427 [INFO] token_tracker: Saved 55625 entries to F:\Github\Website\public\Glue\Daemons\TokenTracker\cache.json
+2026-12-02 08:35:01,427 [INFO] token_tracker: Scan complete: 55625 entries in 0.374s
