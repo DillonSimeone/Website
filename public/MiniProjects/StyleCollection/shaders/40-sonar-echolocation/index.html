@@ -1,0 +1,68 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>40 - Sonar Echolocation | WebGL Shader</title>
+  <link rel="stylesheet" href="../shared/shader-hud.css" />
+  <link rel="stylesheet" href="./style.css" />
+</head>
+<body>
+  <canvas id="gl-canvas" aria-hidden="true"></canvas>
+
+  <main class="sonar-stage">
+    <header class="sonar-header">
+      <p class="sonar-kicker">BATHYMETRIC ACOUSTIC ARRAY // 40</p>
+      <h1>Sonar Echolocation</h1>
+      <p class="sonar-sub">
+        Click anywhere in the dark field to emit expanding acoustic ping rings.
+        Hidden architectural cards and range targets illuminate only as the wavefront sweeps across them.
+      </p>
+      <div class="sonar-controls">
+        <button type="button" id="ping-btn" class="sonar-btn">Emit Center Ping</button>
+        <span class="sonar-readout" id="ping-readout">ACTIVE ECHOES: 0</span>
+      </div>
+    </header>
+
+    <section class="sonar-grid" aria-label="Hidden Acoustic Targets">
+      <article class="sonar-card" data-sonar-card>
+        <div class="card-meta">
+          <span class="card-id">NODE-01</span>
+          <span class="card-depth">-420m</span>
+        </div>
+        <h2>Abyssal Ridge</h2>
+        <p>Sub-surface tectonic shelf mapped via phase-coherent acoustic return.</p>
+      </article>
+
+      <article class="sonar-card" data-sonar-card>
+        <div class="card-meta">
+          <span class="card-id">NODE-02</span>
+          <span class="card-depth">-785m</span>
+        </div>
+        <h2>Thermal Vent</h2>
+        <p>High-density mineral plume producing secondary harmonic backscatter.</p>
+      </article>
+
+      <article class="sonar-card" data-sonar-card>
+        <div class="card-meta">
+          <span class="card-id">NODE-03</span>
+          <span class="card-depth">-1,140m</span>
+        </div>
+        <h2>Cable Trench</h2>
+        <p>Transoceanic fiber conduit recessed along a basalt canyon floor.</p>
+      </article>
+
+      <article class="sonar-card" data-sonar-card>
+        <div class="card-meta">
+          <span class="card-id">NODE-04</span>
+          <span class="card-depth">-1,620m</span>
+        </div>
+        <h2>Sunken Array</h2>
+        <p>Autonomous hydrophone lattice listening on low-frequency channels.</p>
+      </article>
+    </section>
+  </main>
+
+  <script type="module" src="./script.js"></script>
+</body>
+</html>

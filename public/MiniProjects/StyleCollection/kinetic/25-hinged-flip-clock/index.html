@@ -1,0 +1,43 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Hinged Flip Clock &amp; Departure Board</title>
+  <link rel="stylesheet" href="../shared/kinetic-demo-ui.css" />
+  <link rel="stylesheet" href="./style.css" />
+</head>
+<body>
+  <main class="terminal">
+    <section class="board-frame" aria-label="Mechanical split-flap departure board">
+      <header class="board-header">
+        <div class="board-title-group">
+          <h1>TERMINAL BOARD 04</h1>
+          <span class="board-sub" id="boardModeLabel">TRANSIT DEPARTURES</span>
+        </div>
+        <div class="clock-strip" id="clockStrip" aria-label="Live split-flap clock"></div>
+      </header>
+
+      <div class="board-columns" aria-hidden="true">
+        <span>TIME</span>
+        <span>HEADLINE / DESTINATION</span>
+        <span>BAY</span>
+        <span>STATUS</span>
+      </div>
+
+      <div class="board-rows" id="boardRows"></div>
+
+      <footer class="board-footer">
+        <div class="feed-tabs" role="tablist" aria-label="Board presets">
+          <button type="button" class="feed-btn is-active" data-feed="departures">Departures</button>
+          <button type="button" class="feed-btn" data-feed="studio">Studio</button>
+          <button type="button" class="feed-btn" data-feed="telemetry">Telemetry</button>
+        </div>
+        <span class="board-hint">Click any row to cycle its mechanical flaps</span>
+      </footer>
+    </section>
+  </main>
+
+  <script type="module" src="./script.js"></script>
+</body>
+</html>

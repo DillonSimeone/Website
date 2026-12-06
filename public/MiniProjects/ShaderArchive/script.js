@@ -1,16 +1,16 @@
 const SHADER_PROJECTS = [
   {
     id: 'stylecollection-shaders',
-    title: 'StyleCollection — Web-Design Shaders',
+    title: 'StyleCollection: Web-Design Shaders',
     category: 'ui',
     categoryLabel: 'UI & Atmosphere',
     launchUrl: '../StyleCollection/index.html?tab=shader',
-    description: '10 standalone GLSL web-design techniques overcoming CSS limits: single-shader page style atlas, Snell optical glass, SDF metaball UI, procedural materials, reaction-diffusion borders, and raymarched portals.',
-    tags: ['WebGL2', 'Style Atlas', 'SDF UI', 'Optical Glass'],
+    description: '16 standalone GLSL web-design techniques overcoming CSS limits: single-shader page style atlas, Snell optical glass, SDF metaball UI, uber-BRDF procedural material lab, 13 raymarched portals, 2D global illumination, Voronoi shatter, and hyperbolic navigation.',
+    tags: ['WebGL2', 'Style Atlas', 'SDF UI', 'Material Lab'],
     files: [
       { label: '01-style-atlas/script.js', path: '../StyleCollection/shaders/01-style-atlas/script.js' },
-      { label: '02-optical-glass/script.js', path: '../StyleCollection/shaders/02-optical-glass/script.js' },
-      { label: '03-sdf-metaballs/script.js', path: '../StyleCollection/shaders/03-sdf-metaballs/script.js' }
+      { label: '04-procedural-materials/script.js', path: '../StyleCollection/shaders/04-procedural-materials/script.js' },
+      { label: '08-raymarched-portals/script.js', path: '../StyleCollection/shaders/08-raymarched-portals/script.js' }
     ]
   },
   {
@@ -31,7 +31,7 @@ const SHADER_PROJECTS = [
   },
   {
     id: 'math-in-arts',
-    title: 'Math in Arts — 9 GLSL Profiles',
+    title: 'Math in Arts: 9 GLSL Profiles',
     category: 'math',
     categoryLabel: 'Generative / Math',
     launchUrl: '../CollegeCourses/MathInArts/FinalProject/Infinity.html',
@@ -67,7 +67,7 @@ const SHADER_PROJECTS = [
   },
   {
     id: 'djwish',
-    title: 'DJ Deaf Wish — Live Stage Rig',
+    title: 'DJ Deaf Wish: Live Stage Rig',
     category: 'audio',
     categoryLabel: 'Audio / Demoscene',
     launchUrl: '../../Work/DJwish/index.html',
@@ -101,7 +101,7 @@ const SHADER_PROJECTS = [
   },
   {
     id: 'kinetic-menu',
-    title: 'KineticMenu — Shader Labyrinth',
+    title: 'KineticMenu: Shader Labyrinth',
     category: 'ui',
     categoryLabel: 'UI & Atmosphere',
     launchUrl: '../KineticMenu/Approach1_ShaderLabyrinth/index.html',
@@ -130,7 +130,7 @@ const SHADER_PROJECTS = [
   },
   {
     id: '3d-model-racing',
-    title: '3DModelRacing — GPU Grass & Weather',
+    title: '3DModelRacing: GPU Grass & Weather',
     category: 'worlds',
     categoryLabel: 'Interactive Worlds',
     launchUrl: '../../Projects/3DModelRacing/grassStudy/index.html',
@@ -143,7 +143,7 @@ const SHADER_PROJECTS = [
   },
   {
     id: 'tower-of-babel',
-    title: 'Tower of Babel — Environment & PostFX',
+    title: 'Tower of Babel: Environment & PostFX',
     category: 'worlds',
     categoryLabel: 'Interactive Worlds',
     launchUrl: '../../Projects/TowerOfBabel/legacy/index.html',

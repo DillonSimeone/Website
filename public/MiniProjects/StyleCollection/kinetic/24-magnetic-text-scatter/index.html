@@ -1,0 +1,27 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Magnetic Text Scatter</title>
+  <link rel="stylesheet" href="../shared/kinetic-demo-ui.css" />
+  <link rel="stylesheet" href="./style.css" />
+</head>
+<body>
+  <main class="field-stage" id="fieldStage">
+    <div class="cursor-ring" id="cursorRing" aria-hidden="true"></div>
+
+    <section class="poster">
+      <p class="poster-kicker">INTERACTIVE GLYPH PHYSICS</p>
+      <h1 class="scatter-headline" id="scatterHeadline" aria-label="KINETIC LETTERS"></h1>
+      <p class="poster-sub">Sweep your cursor across the display type to scatter individual glyphs, or click anywhere to fire a radial shockwave.</p>
+    </section>
+
+    <footer class="field-footer">
+      <span id="fieldStatus">Field idle: move pointer over headline</span>
+    </footer>
+  </main>
+
+  <script type="module" src="./script.js"></script>
+</body>
+</html>

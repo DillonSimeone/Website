@@ -1,0 +1,56 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Rotary Dial Timeline</title>
+  <link rel="stylesheet" href="../shared/kinetic-demo-ui.css" />
+  <link rel="stylesheet" href="style.css" />
+</head>
+<body>
+  <main class="stage">
+    <section class="dial-column">
+      <div class="dial-housing" id="dial-housing" aria-label="Rotary timeline dial" tabindex="0">
+        <div class="dial-ticks" id="dial-ticks" aria-hidden="true"></div>
+        <div class="dial-pointer" aria-hidden="true"></div>
+        <div class="dial-rotor" id="dial-rotor">
+          <div class="dial-knurl"></div>
+          <div class="dial-marker"></div>
+          <div class="dial-center">
+            <span class="dial-year" id="dial-year">2020</span>
+            <span class="dial-deg" id="dial-deg">000 deg</span>
+          </div>
+        </div>
+      </div>
+      <p class="dial-hint">Drag circularly, scroll wheel, or press Left/Right keys</p>
+    </section>
+
+    <section class="milestone-column" aria-live="polite">
+      <p class="eyebrow">Kinetic Study 17</p>
+      <div class="milestone-card" id="milestone-card">
+        <span class="milestone-index" id="ms-index">DETENT 01 / 06</span>
+        <h1 id="ms-title">Analog Prototype</h1>
+        <p class="ms-copy" id="ms-copy"></p>
+        <div class="ms-meta">
+          <div>
+            <span class="meta-label">Era</span>
+            <span class="meta-val" id="ms-era">2020</span>
+          </div>
+          <div>
+            <span class="meta-label">Detent Angle</span>
+            <span class="meta-val" id="ms-angle">0 deg</span>
+          </div>
+          <div>
+            <span class="meta-label">Signal</span>
+            <span class="meta-val" id="ms-signal">Locked</span>
+          </div>
+        </div>
+      </div>
+
+      <div class="stop-dots" id="stop-dots" role="tablist" aria-label="Timeline milestones"></div>
+    </section>
+  </main>
+
+  <script type="module" src="script.js"></script>
+</body>
+</html>

@@ -1,0 +1,162 @@
+*,
+*::before,
+*::after {
+  box-sizing: border-box;
+}
+
+html,
+body {
+  margin: 0;
+  min-height: 100%;
+  background: linear-gradient(155deg, #0b243b 0%, #153c59 42%, #294e66 72%, #112438 100%);
+  color: #f0f8ff;
+  font-family: "Inter", -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
+  overflow-x: hidden;
+}
+
+.weather-board {
+  position: relative;
+  z-index: 1;
+  min-height: 100vh;
+  max-width: 980px;
+  margin: 0 auto;
+  padding: 96px 24px 120px;
+  display: flex;
+  align-items: center;
+}
+
+.cabin-view {
+  width: 100%;
+  padding: clamp(28px, 5vw, 44px);
+  border-radius: 28px;
+  background: rgba(8, 24, 40, 0.58);
+  border: 1px solid rgba(205, 238, 255, 0.24);
+  box-shadow: 0 28px 64px rgba(0, 0, 0, 0.45);
+  display: flex;
+  flex-direction: column;
+  gap: 24px;
+}
+
+.board-header {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 16px;
+}
+
+.eyebrow {
+  margin: 0 0 8px;
+  font-size: 11.5px;
+  font-weight: 700;
+  letter-spacing: 0.14em;
+  text-transform: uppercase;
+  color: #9de2ff;
+}
+
+.cabin-view h1 {
+  margin: 0;
+  font-size: clamp(2rem, 4.4vw, 3.2rem);
+  letter-spacing: -0.03em;
+  color: #ffffff;
+}
+
+.temp-badge {
+  font-family: "JetBrains Mono", ui-monospace, monospace;
+  font-size: 28px;
+  font-weight: 700;
+  padding: 10px 18px;
+  border-radius: 16px;
+  background: rgba(157, 226, 255, 0.14);
+  border: 1px solid rgba(157, 226, 255, 0.34);
+  color: #e4f7ff;
+}
+
+.instruction {
+  margin: 0;
+  max-width: 660px;
+  font-size: 15.5px;
+  line-height: 1.62;
+  color: #cce3f2;
+}
+
+.forecast-grid {
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  gap: 14px;
+}
+
+@media (max-width: 680px) {
+  .forecast-grid {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+}
+
+.forecast-item {
+  padding: 18px;
+  border-radius: 16px;
+  background: rgba(255, 255, 255, 0.08);
+  border: 1px solid rgba(205, 238, 255, 0.16);
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+
+.forecast-item .time {
+  font-family: "JetBrains Mono", ui-monospace, monospace;
+  font-size: 12px;
+  color: #9ad8f4;
+}
+
+.forecast-item strong {
+  font-size: 22px;
+  color: #ffffff;
+}
+
+.forecast-item span:last-child {
+  font-size: 13px;
+  color: #bfd8e8;
+}
+
+.board-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 12px;
+}
+
+.action-btn {
+  appearance: none;
+  border: 1px solid rgba(186, 234, 255, 0.42);
+  background: rgba(157, 226, 255, 0.14);
+  color: #ffffff;
+  padding: 10px 16px;
+  border-radius: 12px;
+  font-size: 13px;
+  font-weight: 600;
+  cursor: pointer;
+  transition: background 0.18s ease, transform 0.14s ease;
+}
+
+.action-btn:hover {
+  background: rgba(157, 226, 255, 0.25);
+  transform: translateY(-1px);
+}
+
+#gl-canvas {
+  position: fixed;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  display: block;
+  z-index: 2;
+  pointer-events: none;
+}
+
+body.css-fallback #gl-canvas {
+  opacity: 0;
+}
+
+body.css-fallback .cabin-view {
+  backdrop-filter: blur(10px);
+  -webkit-backdrop-filter: blur(10px);
+  border-color: rgba(220, 245, 255, 0.55);
+}

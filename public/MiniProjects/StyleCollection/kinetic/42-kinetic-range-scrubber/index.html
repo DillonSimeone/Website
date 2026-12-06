@@ -1,0 +1,66 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Kinetic Range Scrubber</title>
+  <link rel="stylesheet" href="../shared/kinetic-demo-ui.css" />
+  <link rel="stylesheet" href="style.css" />
+</head>
+<body>
+  <main class="stage">
+    <section class="deck" aria-label="Elastic timeline scrubber deck">
+      <header class="deck-top">
+        <div>
+          <span class="deck-kicker">ELASTIC STRING TIMELINE</span>
+          <h1>Kinetic Range Scrubber</h1>
+        </div>
+        <div class="time-display">
+          <span id="currentTime">01:18.40</span>
+          <span class="time-sep">/</span>
+          <span class="time-total">03:45.00</span>
+        </div>
+      </header>
+
+      <div class="waveform" id="waveform" aria-hidden="true"></div>
+
+      <div class="scrubber-zone" id="scrubberZone" role="slider" tabindex="0"
+           aria-label="Timeline position" aria-valuemin="0" aria-valuemax="100" aria-valuenow="35">
+        <svg class="string-svg" id="stringSvg" viewBox="0 0 800 180" preserveAspectRatio="none">
+          <defs>
+            <linearGradient id="activeGrad" x1="0%" y1="0%" x2="100%" y2="0%">
+              <stop offset="0%" stop-color="#38bdf8" />
+              <stop offset="100%" stop-color="#a855f7" />
+            </linearGradient>
+            <filter id="glow">
+              <feGaussianBlur stdDeviation="4" result="blur" />
+              <feMerge>
+                <feMergeNode in="blur" />
+                <feMergeNode in="SourceGraphic" />
+              </feMerge>
+            </filter>
+          </defs>
+          <path id="trackBase" class="track-base" d="M 32 90 Q 400 90 768 90" />
+          <path id="trackActive" class="track-active" d="M 32 90 Q 400 90 768 90" />
+          <circle id="rippleRing" class="ripple-ring" cx="300" cy="90" r="10" />
+          <g id="thumbGroup" class="thumb-group" transform="translate(300, 90)">
+            <circle class="thumb-halo" r="18" />
+            <circle class="thumb-core" r="9" />
+          </g>
+        </svg>
+      </div>
+
+      <footer class="deck-footer">
+        <button type="button" class="play-btn" id="playBtn">Play</button>
+        <div class="metrics">
+          <span>Deflection <strong id="bendReadout">0 px</strong></span>
+          <span>Velocity <strong id="velReadout">0 px/s</strong></span>
+        </div>
+        <span class="hint">Drag horizontally to scrub, pull vertically and release to pluck</span>
+      </footer>
+    </section>
+  </main>
+
+  <script type="module" src="script.js"></script>
+</body>
+</html>

@@ -1,0 +1,43 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Kinetic Scale Ruler</title>
+  <link rel="stylesheet" href="../shared/kinetic-demo-ui.css" />
+  <link rel="stylesheet" href="style.css" />
+</head>
+<body>
+  <main class="stage">
+    <header class="readout-panel">
+      <span class="kicker">PRECISION INFINITE RULER</span>
+      <div class="value-line">
+        <span id="valueDisplay">0.00</span>
+        <span class="unit-label" id="unitDisplay">mm</span>
+      </div>
+      <div class="sub-metrics">
+        <span>Zoom <strong id="zoomReadout">1.00x</strong></span>
+        <span>Major Step <strong id="stepReadout">10 mm</strong></span>
+        <span>Detent <strong id="detentReadout">Locked</strong></span>
+      </div>
+    </header>
+
+    <section class="ruler-shell" id="rulerShell" aria-label="Infinite pannable precision ruler">
+      <canvas id="rulerCanvas"></canvas>
+      <div class="center-reticle" id="centerReticle" aria-hidden="true"></div>
+    </section>
+
+    <div class="quick-actions">
+      <button type="button" class="jump-btn" data-delta="-50">-50</button>
+      <button type="button" class="jump-btn" data-delta="-10">-10</button>
+      <button type="button" class="jump-btn is-accent" data-zero="true">Zero</button>
+      <button type="button" class="jump-btn" data-delta="10">+10</button>
+      <button type="button" class="jump-btn" data-delta="50">+50</button>
+    </div>
+
+    <p class="hint">Drag horizontally and flick to pan with momentum. Scroll wheel to zoom around the hairline.</p>
+  </main>
+
+  <script type="module" src="script.js"></script>
+</body>
+</html>

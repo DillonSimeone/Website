@@ -1,0 +1,93 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>15 - Live Cellular Automata Surface UI</title>
+  <link rel="stylesheet" href="../shared/shader-hud.css" />
+  <link rel="stylesheet" href="style.css" />
+</head>
+<body>
+  <canvas id="ca-canvas" aria-hidden="true"></canvas>
+
+  <main class="ca-shell">
+    <header class="ca-header">
+      <div class="ca-copy">
+        <span class="ca-kicker">Ping-Pong FBO GPU Cellular Automata</span>
+        <h1>Automata Surface UI</h1>
+        <p>A live GPU cellular automaton runs directly inside card header banners, divider strips, and progress tracks. Paint across any surface with your cursor or click actions to seed new colonies.</p>
+      </div>
+      <div class="ca-controls" role="group" aria-label="Automata controls">
+        <button type="button" class="ca-btn is-active" id="btn-conway">Conway's Life</button>
+        <button type="button" class="ca-btn" id="btn-brian">Brian's Brain</button>
+        <button type="button" class="ca-btn" id="btn-soup">Seed Soup</button>
+        <button type="button" class="ca-btn" id="btn-clear">Clear</button>
+      </div>
+    </header>
+
+    <section class="ca-cards" aria-label="Automata dashboard cards">
+      <article class="ca-card">
+        <div class="ca-banner" data-ca-surface>
+          <span class="banner-label">LIVE HEADER / 01</span>
+        </div>
+        <div class="ca-card-body">
+          <h2>Emergent Header</h2>
+          <p>Each banner opens a synchronized GPU window into the underlying ping-pong FBO lattice, updating thousands of cells in parallel.</p>
+          <button type="button" class="ca-action" data-seed-burst>Pulse Colony</button>
+        </div>
+      </article>
+
+      <article class="ca-card">
+        <div class="ca-banner" data-ca-surface>
+          <span class="banner-label">LIVE HEADER / 02</span>
+        </div>
+        <div class="ca-card-body">
+          <h2>Dual Rule Engine</h2>
+          <p>Switch instantly between Conway's B3/S23 oscillators and Brian's Brain 3-state firing-refractory waves without resetting the canvas.</p>
+          <button type="button" class="ca-action" data-seed-burst>Ignite Wavefront</button>
+        </div>
+      </article>
+
+      <article class="ca-card">
+        <div class="ca-banner" data-ca-surface>
+          <span class="banner-label">LIVE HEADER / 03</span>
+        </div>
+        <div class="ca-card-body">
+          <h2>Cursor Seeding</h2>
+          <p>Pointer trails inject deterministic micro-clusters into the FBO state texture, spawning gliders and chaotic blooms along your path.</p>
+          <button type="button" class="ca-action" data-seed-burst>Scatter Seeds</button>
+        </div>
+      </article>
+    </section>
+
+    <div class="ca-divider-wrap">
+      <span class="ca-strip-title">LIVE AUTOMATA DIVIDER STRIP</span>
+      <div class="ca-divider" data-ca-surface></div>
+    </div>
+
+    <section class="ca-tracks" aria-label="Automata progress tracks">
+      <div class="track-row">
+        <div class="track-meta">
+          <span>GPU Compute Pipeline</span>
+          <strong>84% Active</strong>
+        </div>
+        <div class="track-outer">
+          <div class="track-fill" style="width: 84%" data-ca-surface></div>
+        </div>
+      </div>
+
+      <div class="track-row">
+        <div class="track-meta">
+          <span>Phosphor Trail Buffer</span>
+          <strong>68% Active</strong>
+        </div>
+        <div class="track-outer">
+          <div class="track-fill" style="width: 68%" data-ca-surface></div>
+        </div>
+      </div>
+    </section>
+  </main>
+
+  <script type="module" src="script.js"></script>
+</body>
+</html>

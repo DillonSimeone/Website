@@ -1,0 +1,55 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>26 - Ink-Bleed Paper Editorial Cards | WebGL Shader Demo</title>
+  <link rel="stylesheet" href="../shared/shader-hud.css" />
+  <link rel="stylesheet" href="./style.css" />
+</head>
+<body>
+  <canvas id="gl-canvas" aria-hidden="true"></canvas>
+
+  <main class="journal">
+    <header class="masthead">
+      <p class="eyebrow">Capillary Pigment Diffusion / Demo 26</p>
+      <h1>Ink-Bleed Editorial Folio</h1>
+      <p class="dek">
+        Hover or click any essay card below to release a fresh droplet of pigment into cold-press cotton paper.
+        Capillary FBM tendrils wick outward and pool into dark pigment rings along the drying edge.
+      </p>
+      <div class="ink-bar" role="group" aria-label="Ink pigment selection">
+        <button type="button" class="ink-btn is-active" data-ink="0">Sumi Indigo</button>
+        <button type="button" class="ink-btn" data-ink="1">Vermilion Wash</button>
+        <button type="button" class="ink-btn" data-ink="2">Botanical Viridian</button>
+        <button type="button" class="ink-btn" id="clear-ink">Fresh Sheet</button>
+      </div>
+    </header>
+
+    <section class="folio-grid" aria-label="Editorial essays">
+      <article class="folio-card" data-card="0">
+        <span class="issue">ISSUE 01 / PAPER</span>
+        <h2>Cold-Press Grain</h2>
+        <p>Click anywhere on this card to watch wet ink feather along microscopic cotton pulp fibers.</p>
+        <span class="read-more">Drop Pigment -></span>
+      </article>
+
+      <article class="folio-card" data-card="1">
+        <span class="issue">ISSUE 02 / PIGMENT</span>
+        <h2>Coffee-Ring Edge</h2>
+        <p>Suspended pigment concentrates at the expanding wet perimeter, creating authentic watercolor granulation.</p>
+        <span class="read-more">Drop Pigment -></span>
+      </article>
+
+      <article class="folio-card" data-card="2">
+        <span class="issue">ISSUE 03 / PRINT</span>
+        <h2>Tactile Typography</h2>
+        <p>High-contrast serif headings sit cleanly over warm rag paper while blooms expand beneath the type.</p>
+        <span class="read-more">Drop Pigment -></span>
+      </article>
+    </section>
+  </main>
+
+  <script type="module" src="./script.js"></script>
+</body>
+</html>

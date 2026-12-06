@@ -1,0 +1,75 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>17 - Crystal Prism Refraction UI | WebGL Shader Demo</title>
+  <link rel="stylesheet" href="../shared/shader-hud.css" />
+  <link rel="stylesheet" href="./style.css" />
+</head>
+<body>
+  <canvas id="gl-canvas" aria-hidden="true"></canvas>
+
+  <main class="stage">
+    <header class="hero">
+      <p class="eyebrow">Optical UI Surface / Demo 17</p>
+      <h1>Faceted Crystal Prism Cards</h1>
+      <p class="lead">
+        Move your pointer to sweep the studio key light across Voronoi crystal facets.
+        Each card computes per-facet normals, Snell refraction, and RGB spectral dispersion in real time.
+      </p>
+      <div class="preset-bar" role="group" aria-label="Crystal mineral presets">
+        <button type="button" class="preset-btn is-active" data-preset="quartz">Clear Quartz</button>
+        <button type="button" class="preset-btn" data-preset="amethyst">Amethyst Cut</button>
+        <button type="button" class="preset-btn" data-preset="opal">Prism Opal</button>
+      </div>
+    </header>
+
+    <section class="prism-grid" aria-label="Crystal pricing and spec cards">
+      <article class="prism-card" data-card="0">
+        <div class="card-top">
+          <span class="chip">IOR 1.54</span>
+          <span class="index">01</span>
+        </div>
+        <h2>Crown Cut</h2>
+        <p class="desc">Low-dispersion optical glass tuned for crisp editorial overlays and subtle edge rainbows.</p>
+        <dl class="specs">
+          <div><dt>Abbe No.</dt><dd>64.2</dd></div>
+          <div><dt>Facets</dt><dd>Voronoi F2-F1</dd></div>
+        </dl>
+        <button type="button" class="card-cta" data-pulse="0">Refract Pulse</button>
+      </article>
+
+      <article class="prism-card is-featured" data-card="1">
+        <div class="card-top">
+          <span class="chip">IOR 2.42</span>
+          <span class="index">02</span>
+        </div>
+        <h2>Diamond Dispersion</h2>
+        <p class="desc">High refractive index with aggressive chromatic separation across beveled Voronoi cell walls.</p>
+        <dl class="specs">
+          <div><dt>Abbe No.</dt><dd>55.3</dd></div>
+          <div><dt>Dispersion</dt><dd>3-Band RGB</dd></div>
+        </dl>
+        <button type="button" class="card-cta" data-pulse="1">Refract Pulse</button>
+      </article>
+
+      <article class="prism-card" data-card="2">
+        <div class="card-top">
+          <span class="chip">IOR 1.77</span>
+          <span class="index">03</span>
+        </div>
+        <h2>Sapphire Prism</h2>
+        <p class="desc">Deep sapphire internal tint with specular glint tracking the cursor light vector across the viewport.</p>
+        <dl class="specs">
+          <div><dt>Abbe No.</dt><dd>72.2</dd></div>
+          <div><dt>Caustic</dt><dd>Edge Fresnel</dd></div>
+        </dl>
+        <button type="button" class="card-cta" data-pulse="2">Refract Pulse</button>
+      </article>
+    </section>
+  </main>
+
+  <script type="module" src="./script.js"></script>
+</body>
+</html>

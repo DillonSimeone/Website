@@ -1,0 +1,165 @@
+* {
+  box-sizing: border-box;
+  margin: 0;
+  padding: 0;
+}
+
+html, body {
+  width: 100%;
+  height: 100%;
+  overflow: hidden;
+  background: #060913;
+  color: #f1f5f9;
+  font-family: 'Inter', -apple-system, BlinkMacSystemFont, 'Segoe UI', sans-serif;
+}
+
+.vel-hud {
+  position: fixed;
+  top: 16px;
+  right: 16px;
+  z-index: 40;
+  display: flex;
+  gap: 16px;
+  padding: 10px 16px;
+  border-radius: 12px;
+  background: rgba(9, 13, 26, 0.82);
+  border: 1px solid rgba(56, 189, 248, 0.24);
+  backdrop-filter: blur(14px);
+}
+
+.vel-stat {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+}
+
+.vel-stat span {
+  font-family: 'JetBrains Mono', ui-monospace, monospace;
+  font-size: 9px;
+  letter-spacing: 0.14em;
+  color: #64748b;
+}
+
+.vel-stat strong {
+  font-family: 'JetBrains Mono', ui-monospace, monospace;
+  font-size: 12px;
+  color: #38bdf8;
+  min-width: 68px;
+}
+
+.warp-viewport {
+  position: fixed;
+  inset: 0;
+  overflow: hidden;
+  cursor: grab;
+  user-select: none;
+  touch-action: none;
+  background: radial-gradient(circle at 20% 25%, rgba(56, 189, 248, 0.12), transparent 44%),
+              radial-gradient(circle at 80% 70%, rgba(244, 114, 182, 0.11), transparent 44%),
+              #060913;
+}
+
+.warp-viewport.is-dragging {
+  cursor: grabbing;
+}
+
+.warp-content {
+  max-width: 1060px;
+  margin: 0 auto;
+  padding: 120px 28px 180px;
+  display: flex;
+  flex-direction: column;
+  gap: 88px;
+  will-change: transform;
+}
+
+.warp-hero {
+  text-align: center;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 14px;
+}
+
+.hero-kicker {
+  font-family: 'JetBrains Mono', ui-monospace, monospace;
+  font-size: 11px;
+  letter-spacing: 0.22em;
+  color: #38bdf8;
+}
+
+.kinetic-headline {
+  font-size: clamp(2.8rem, 8vw, 6.2rem);
+  font-weight: 900;
+  letter-spacing: -0.04em;
+  line-height: 0.96;
+  text-transform: uppercase;
+  will-change: transform;
+}
+
+.hero-sub {
+  max-width: 560px;
+  font-size: 15px;
+  line-height: 1.6;
+  color: #94a3b8;
+}
+
+.headline-break {
+  text-align: center;
+  padding: 18px 0;
+}
+
+.media-band {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 20px;
+  will-change: transform;
+}
+
+.media-card {
+  min-height: 210px;
+  padding: 24px;
+  border-radius: 18px;
+  border: 1px solid rgba(255, 255, 255, 0.14);
+  background: rgba(15, 23, 42, 0.85);
+  display: flex;
+  flex-direction: column;
+  justify-content: flex-end;
+  gap: 8px;
+  box-shadow: 0 20px 44px rgba(0, 0, 0, 0.45);
+}
+
+.tone-cyan { background: linear-gradient(155deg, rgba(14, 165, 233, 0.22), rgba(11, 17, 32, 0.94)); }
+.tone-indigo { background: linear-gradient(155deg, rgba(99, 102, 241, 0.22), rgba(11, 17, 32, 0.94)); }
+.tone-violet { background: linear-gradient(155deg, rgba(168, 85, 247, 0.22), rgba(11, 17, 32, 0.94)); }
+.tone-rose { background: linear-gradient(155deg, rgba(244, 114, 182, 0.22), rgba(11, 17, 32, 0.94)); }
+.tone-emerald { background: linear-gradient(155deg, rgba(52, 211, 153, 0.22), rgba(11, 17, 32, 0.94)); }
+.tone-amber { background: linear-gradient(155deg, rgba(251, 191, 36, 0.2), rgba(11, 17, 32, 0.94)); }
+
+.card-idx {
+  font-family: 'JetBrains Mono', ui-monospace, monospace;
+  font-size: 11px;
+  letter-spacing: 0.16em;
+  color: #7dd3fc;
+  margin-bottom: auto;
+}
+
+.media-card h3 {
+  font-size: 19px;
+  font-weight: 700;
+}
+
+.media-card p {
+  font-size: 13px;
+  line-height: 1.5;
+  color: #cbd5e1;
+}
+
+@media (max-width: 780px) {
+  .media-band {
+    grid-template-columns: 1fr;
+  }
+  .vel-hud {
+    display: none;
+  }
+}

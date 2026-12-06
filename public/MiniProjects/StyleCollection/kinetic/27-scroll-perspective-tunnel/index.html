@@ -1,0 +1,33 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Scroll Perspective Tunnel</title>
+  <link rel="stylesheet" href="../shared/kinetic-demo-ui.css" />
+  <link rel="stylesheet" href="./style.css" />
+</head>
+<body>
+  <main class="tunnel-app" id="tunnelApp">
+    <nav class="depth-nav" id="depthNav" aria-label="Tunnel frame navigation"></nav>
+
+    <section class="viewport-3d" id="viewport3d" aria-label="3D perspective corridor">
+      <div class="corridor-guides" aria-hidden="true">
+        <span class="guide guide-tl"></span>
+        <span class="guide guide-tr"></span>
+        <span class="guide guide-bl"></span>
+        <span class="guide guide-br"></span>
+      </div>
+      <div class="world-3d" id="world3d"></div>
+    </section>
+
+    <footer class="tunnel-hud">
+      <span id="depthReadout">DEPTH: 0000 px</span>
+      <span class="hud-sep">/</span>
+      <span>Scroll wheel, drag vertically, or use Up / Down keys to travel along Z</span>
+    </footer>
+  </main>
+
+  <script type="module" src="./script.js"></script>
+</body>
+</html>

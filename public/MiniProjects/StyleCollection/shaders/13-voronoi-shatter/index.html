@@ -1,0 +1,83 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>13 - Voronoi Shatter & Self-Healing Glass Layout</title>
+  <link rel="stylesheet" href="../shared/shader-hud.css" />
+  <link rel="stylesheet" href="style.css" />
+</head>
+<body>
+  <main class="shatter-stage">
+    <header class="shatter-header">
+      <div class="shatter-copy">
+        <span class="shatter-kicker">Procedural Voronoi Fracture + Thermal Anneal</span>
+        <h1>Self-Healing Glass Layout</h1>
+        <p>Click or press-and-hold on any feature card to stress the glass surface. Procedural Voronoi fracture seams propagate radially with faceted shard speculars, then smoothly anneal back to unbroken clarity.</p>
+      </div>
+      <div class="shatter-controls">
+        <button type="button" class="s-btn" id="btn-strike-all">Stress Test All Cards</button>
+        <button type="button" class="s-btn" id="btn-heal-now">Instant Anneal</button>
+      </div>
+    </header>
+
+    <section class="glass-grid" aria-label="Interactive glass feature cards">
+      <article class="glass-card" data-glass-card>
+        <div class="g-meta">
+          <span class="g-index">01</span>
+          <span class="g-status">INTEGRITY 100%</span>
+        </div>
+        <h2>Tempered Lattice</h2>
+        <p>Two-pass Voronoi distance (F2 minus F1) isolates exact crystalline cell edges around each impact epicenter without pre-baked crack textures.</p>
+        <div class="g-footer">
+          <span>Click to fracture</span>
+          <span class="g-pill">F2 - F1 Edge</span>
+        </div>
+      </article>
+
+      <article class="glass-card" data-glass-card>
+        <div class="g-meta">
+          <span class="g-index">02</span>
+          <span class="g-status">INTEGRITY 100%</span>
+        </div>
+        <h2>Facet Speculars</h2>
+        <p>Each Voronoi shard hashes a deterministic 3D tilt normal that catches grazing overhead light and splits subtle cyan-amber prismatic edges.</p>
+        <div class="g-footer">
+          <span>Hold to build stress</span>
+          <span class="g-pill">Shard Normals</span>
+        </div>
+      </article>
+
+      <article class="glass-card" data-glass-card>
+        <div class="g-meta">
+          <span class="g-index">03</span>
+          <span class="g-status">INTEGRITY 100%</span>
+        </div>
+        <h2>Thermal Anneal</h2>
+        <p>As impact age advances, fracture radius contracts from the outer rim inward while molten-cyan seam luminescence fades to zero.</p>
+        <div class="g-footer">
+          <span>Auto-healing active</span>
+          <span class="g-pill">6 Impact Slots</span>
+        </div>
+      </article>
+
+      <article class="glass-card" data-glass-card>
+        <div class="g-meta">
+          <span class="g-index">04</span>
+          <span class="g-status">INTEGRITY 100%</span>
+        </div>
+        <h2>Zero DOM Reflow</h2>
+        <p>All fracture math executes in a single transparent WebGL overlay pass synced to card bounding boxes, keeping typography razor-sharp.</p>
+        <div class="g-footer">
+          <span>Try CSS Fallback</span>
+          <span class="g-pill">Alpha Overlay</span>
+        </div>
+      </article>
+    </section>
+  </main>
+
+  <canvas id="shatter-canvas" aria-hidden="true"></canvas>
+
+  <script type="module" src="script.js"></script>
+</body>
+</html>

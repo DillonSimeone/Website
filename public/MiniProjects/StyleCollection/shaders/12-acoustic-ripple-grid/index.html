@@ -1,0 +1,54 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>12 - Acoustic Wave-Equation Interactive Grid</title>
+  <link rel="stylesheet" href="../shared/shader-hud.css" />
+  <link rel="stylesheet" href="style.css" />
+</head>
+<body>
+  <canvas id="wave-canvas" aria-hidden="true"></canvas>
+
+  <main class="wave-ui">
+    <header class="wave-header">
+      <div class="wave-intro">
+        <span class="wave-kicker">Ping-Pong FBO 2D PDE Solver</span>
+        <h1>Acoustic Ripple Grid</h1>
+        <p>Click, drag, or hover anywhere on the viewport to inject physical impulses into a live 2D wave-equation simulation. Traveling wavefronts refract the underlying layout grid and sweep specular caustics beneath the cards.</p>
+      </div>
+      <div class="wave-toolbar" role="group" aria-label="Wave impulse controls">
+        <button type="button" class="w-btn" id="btn-dual">Dual Interference</button>
+        <button type="button" class="w-btn" id="btn-ring">Radial Burst</button>
+        <button type="button" class="w-btn is-active" id="btn-rain">Ambient Rain: On</button>
+        <button type="button" class="w-btn" id="btn-clear">Calm Field</button>
+      </div>
+    </header>
+
+    <section class="wave-cards" aria-label="Acoustic grid modules">
+      <article class="w-card" data-ripple-card>
+        <span class="w-tag">NODE 01 / PDE</span>
+        <h2>Discrete Laplacian</h2>
+        <p>Each simulation frame samples four orthogonal texels from a 16-bit fixed-point ping-pong FBO to integrate the 2D acoustic wave equation.</p>
+        <div class="w-stat"><span>Resolution</span><strong>256 x 256 FBO</strong></div>
+      </article>
+
+      <article class="w-card" data-ripple-card>
+        <span class="w-tag">NODE 02 / OPTICS</span>
+        <h2>Refracted Grid Lines</h2>
+        <p>Surface height gradients bend the UV coordinates of the structured layout grid and split subtle RGB dispersion along steep wavefront crests.</p>
+        <div class="w-stat"><span>Dispersion</span><strong>Gradient Normal</strong></div>
+      </article>
+
+      <article class="w-card" data-ripple-card>
+        <span class="w-tag">NODE 03 / INPUT</span>
+        <h2>Constructive Interference</h2>
+        <p>Click two adjacent cards in quick succession to watch expanding circular wavefronts cross, amplify, and reflect off viewport boundaries.</p>
+        <div class="w-stat"><span>Boundary</span><strong>Reflective</strong></div>
+      </article>
+    </section>
+  </main>
+
+  <script type="module" src="script.js"></script>
+</body>
+</html>

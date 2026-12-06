@@ -1,0 +1,324 @@
+*,
+*::before,
+*::after {
+  box-sizing: border-box;
+}
+
+:root {
+  --bg: #0c0e12;
+  --frame: #161920;
+  --tile: #1d212b;
+  --tile-top: #232834;
+  --tile-bot: #171b24;
+  --border: rgba(255, 255, 255, 0.1);
+  --text: #f3f4f6;
+  --amber: #fbbf24;
+  --mint: #34d399;
+  --coral: #fb7185;
+  --muted: #8b93a7;
+  --flip-ms: 210ms;
+}
+
+html,
+body {
+  margin: 0;
+  padding: 0;
+  width: 100%;
+  height: 100%;
+  overflow: auto;
+  background: var(--bg);
+  color: var(--text);
+  font-family: 'Inter', -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif;
+}
+
+.terminal {
+  min-height: 100%;
+  display: grid;
+  place-items: center;
+  padding: 72px 20px 36px;
+  background:
+    radial-gradient(circle at 50% 10%, rgba(251, 191, 36, 0.08), transparent 45%),
+    var(--bg);
+}
+
+.board-frame {
+  width: min(940px, 100%);
+  border-radius: 18px;
+  background: linear-gradient(180deg, #1a1e26, #12151b);
+  border: 1px solid var(--border);
+  box-shadow:
+    0 32px 80px rgba(0, 0, 0, 0.65),
+    inset 0 1px 0 rgba(255, 255, 255, 0.08);
+  padding: 22px 24px 18px;
+}
+
+.board-header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 16px;
+  flex-wrap: wrap;
+  padding-bottom: 16px;
+  border-bottom: 1px solid rgba(255, 255, 255, 0.08);
+}
+
+.board-title-group h1 {
+  margin: 0 0 3px;
+  font-family: 'JetBrains Mono', ui-monospace, monospace;
+  font-size: 16px;
+  letter-spacing: 0.14em;
+  color: var(--amber);
+}
+
+.board-sub {
+  font-size: 11px;
+  letter-spacing: 0.14em;
+  color: var(--muted);
+}
+
+.clock-strip {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+}
+
+.clock-colon {
+  font-family: 'JetBrains Mono', ui-monospace, monospace;
+  font-weight: 700;
+  font-size: 20px;
+  color: var(--amber);
+  padding: 0 2px;
+}
+
+.board-columns {
+  display: grid;
+  grid-template-columns: 118px 1fr 78px 170px;
+  gap: 14px;
+  padding: 14px 10px 8px;
+  font-family: 'JetBrains Mono', ui-monospace, monospace;
+  font-size: 10px;
+  letter-spacing: 0.14em;
+  color: var(--muted);
+}
+
+.board-rows {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+
+.board-row {
+  display: grid;
+  grid-template-columns: 118px 1fr 78px 170px;
+  gap: 14px;
+  align-items: center;
+  padding: 8px 10px;
+  border-radius: 10px;
+  background: rgba(0, 0, 0, 0.28);
+  border: 1px solid rgba(255, 255, 255, 0.05);
+  cursor: pointer;
+  transition: border-color 0.16s ease, background 0.16s ease;
+}
+
+.board-row:hover {
+  border-color: rgba(251, 191, 36, 0.3);
+  background: rgba(255, 255, 255, 0.03);
+}
+
+.flap-word {
+  display: inline-flex;
+  gap: 3px;
+  flex-wrap: nowrap;
+}
+
+/* Individual 3D Split-Flap Cell */
+.flap-cell {
+  position: relative;
+  width: 24px;
+  height: 36px;
+  perspective: 260px;
+  font-family: 'JetBrains Mono', ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+  font-size: 20px;
+  font-weight: 700;
+  line-height: 36px;
+  text-align: center;
+  border-radius: 4px;
+  box-shadow: 0 3px 8px rgba(0, 0, 0, 0.55);
+  user-select: none;
+}
+
+.flap-cell.is-clock {
+  width: 28px;
+  height: 42px;
+  font-size: 24px;
+  line-height: 42px;
+}
+
+.flap-cell.is-amber {
+  color: var(--amber);
+}
+
+.flap-cell.is-mint {
+  color: var(--mint);
+}
+
+.flap-cell.is-coral {
+  color: var(--coral);
+}
+
+.flap-half {
+  position: absolute;
+  left: 0;
+  width: 100%;
+  height: 50%;
+  overflow: hidden;
+  backface-visibility: hidden;
+}
+
+.flap-half span {
+  display: block;
+  width: 100%;
+  height: 200%;
+}
+
+.flap-top-static,
+.flap-top-anim {
+  top: 0;
+  background: linear-gradient(180deg, var(--tile-top), var(--tile));
+  border-radius: 4px 4px 0 0;
+  border-bottom: 1px solid rgba(0, 0, 0, 0.65);
+}
+
+.flap-top-static span,
+.flap-top-anim span {
+  transform: translateY(0);
+}
+
+.flap-bot-static,
+.flap-bot-anim {
+  bottom: 0;
+  background: linear-gradient(180deg, var(--tile-bot), #12151d);
+  border-radius: 0 0 4px 4px;
+  border-top: 1px solid rgba(255, 255, 255, 0.05);
+}
+
+.flap-bot-static span,
+.flap-bot-anim span {
+  transform: translateY(-50%);
+}
+
+.flap-top-anim {
+  z-index: 3;
+  transform-origin: bottom center;
+  transform: rotateX(0deg);
+}
+
+.flap-bot-anim {
+  z-index: 4;
+  transform-origin: top center;
+  transform: rotateX(90deg);
+}
+
+.flap-cell.is-flipping .flap-top-anim {
+  animation: flapTopFold calc(var(--flip-ms) * 0.5) ease-in forwards;
+}
+
+.flap-cell.is-flipping .flap-bot-anim {
+  animation: flapBotUnfold calc(var(--flip-ms) * 0.5) ease-out calc(var(--flip-ms) * 0.5) forwards;
+}
+
+/* Hinge seam pins */
+.flap-cell::after {
+  content: '';
+  position: absolute;
+  left: 0;
+  right: 0;
+  top: 50%;
+  height: 1px;
+  background: rgba(0, 0, 0, 0.85);
+  z-index: 5;
+  pointer-events: none;
+}
+
+@keyframes flapTopFold {
+  0% {
+    transform: rotateX(0deg);
+    filter: brightness(1);
+  }
+  100% {
+    transform: rotateX(-90deg);
+    filter: brightness(0.45);
+  }
+}
+
+@keyframes flapBotUnfold {
+  0% {
+    transform: rotateX(90deg);
+    filter: brightness(0.5);
+  }
+  100% {
+    transform: rotateX(0deg);
+    filter: brightness(1);
+  }
+}
+
+.board-footer {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  flex-wrap: wrap;
+  margin-top: 16px;
+  padding-top: 14px;
+  border-top: 1px solid rgba(255, 255, 255, 0.08);
+}
+
+.feed-tabs {
+  display: inline-flex;
+  gap: 6px;
+}
+
+.feed-btn {
+  appearance: none;
+  border: 1px solid var(--border);
+  background: rgba(255, 255, 255, 0.04);
+  color: var(--muted);
+  padding: 6px 12px;
+  border-radius: 7px;
+  font-family: inherit;
+  font-size: 12px;
+  font-weight: 600;
+  cursor: pointer;
+  transition: background 0.15s ease, color 0.15s ease, border-color 0.15s ease;
+}
+
+.feed-btn:hover {
+  color: var(--text);
+}
+
+.feed-btn.is-active {
+  background: rgba(251, 191, 36, 0.16);
+  border-color: var(--amber);
+  color: var(--amber);
+}
+
+.board-hint {
+  font-size: 12px;
+  color: var(--muted);
+}
+
+@media (max-width: 820px) {
+  .board-columns {
+    display: none;
+  }
+  .board-row {
+    grid-template-columns: 1fr;
+    gap: 8px;
+  }
+  .flap-cell {
+    width: 20px;
+    height: 30px;
+    font-size: 16px;
+    line-height: 30px;
+  }
+}

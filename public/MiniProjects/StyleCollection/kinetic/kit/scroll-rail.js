@@ -1,6 +1,6 @@
 /**
- * scroll-rail.js — Kinetic Kit
- * Wheel, touch, and keyboard-driven smooth progress rail `t ∈ [0, 1]`
+ * scroll-rail.js - Kinetic Kit
+ * Wheel, touch, and keyboard-driven smooth progress rail t in [0, 1]
  * with waypoint snapping, section dots, and prev/next navigation.
  */
 

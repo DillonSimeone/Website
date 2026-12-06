@@ -1,0 +1,56 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>24 - Holographic Foil Badge | WebGL Shader Demo</title>
+  <link rel="stylesheet" href="../shared/shader-hud.css" />
+  <link rel="stylesheet" href="./style.css" />
+</head>
+<body>
+  <canvas id="gl-canvas" aria-hidden="true"></canvas>
+
+  <main class="badge-stage">
+    <header class="badge-header">
+      <p class="eyebrow">Diffractive Micro-Grating / Demo 24</p>
+      <h1>Holographic Foil Credentials</h1>
+      <p class="lede">
+        Tilt your pointer across the collector passes below. Real-time diffraction grating equations shift
+        spectral rainbow bands and embossed micro-guilloche patterns based on viewing angle.
+      </p>
+    </header>
+
+    <section class="badge-row" aria-label="Holographic membership badges">
+      <article class="holo-card" data-card="0">
+        <div class="holo-top">
+          <span class="issuer">SPECTRUM PASS</span>
+          <span class="serial">NO. 0419 / 1000</span>
+        </div>
+        <div class="holo-seal" aria-hidden="true">HOLO-01</div>
+        <h2>Founder Edition</h2>
+        <p class="holder">Diffractive 1200 lines/mm foil stamping with dual-axis rainbow phase shift.</p>
+        <div class="holo-foot">
+          <span>VERIFIED</span>
+          <span>2026</span>
+        </div>
+      </article>
+
+      <article class="holo-card" data-card="1">
+        <div class="holo-top">
+          <span class="issuer">PRISM ACCESS</span>
+          <span class="serial">NO. 0882 / 1000</span>
+        </div>
+        <div class="holo-seal" aria-hidden="true">HOLO-02</div>
+        <h2>Studio Keycard</h2>
+        <p class="holder">Radial guilloche micro-grooves diffract incident white light into crisp spectral bands.</p>
+        <div class="holo-foot">
+          <span>TIER III</span>
+          <span>ACTIVE</span>
+        </div>
+      </article>
+    </section>
+  </main>
+
+  <script type="module" src="./script.js"></script>
+</body>
+</html>

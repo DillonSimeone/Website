@@ -1,0 +1,131 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>04 - Kinetic Menus | Kinetic Kit</title>
+  <link rel="stylesheet" href="../shared/kinetic-demo-ui.css" />
+  <link rel="stylesheet" href="./style.css" />
+</head>
+<body>
+  <header class="top-bar">
+    <nav class="paradigm-tabs" role="tablist" aria-label="Kinetic menu paradigms">
+      <button type="button" class="tab-btn is-active" data-tab="peel" role="tab" aria-selected="true">Peel-Off Cards</button>
+      <button type="button" class="tab-btn" data-tab="radial" role="tab" aria-selected="false">Rotary Radial Disc</button>
+      <button type="button" class="tab-btn" data-tab="dock" role="tab" aria-selected="false">Magnetic Elastic Dock</button>
+      <button type="button" class="tab-btn" data-tab="fan" role="tab" aria-selected="false">3D Fan-Out Deck</button>
+    </nav>
+    <div id="action-readout" class="action-readout">Select a paradigm above to interact</div>
+  </header>
+
+  <main class="stage">
+    <!-- Paradigm 1: Peel-Off Viewport Cards -->
+    <section class="panel is-active" id="panel-peel" data-panel="peel">
+      <div class="panel-intro">
+        <h1>Peel-Off Viewport Cards</h1>
+        <p>Click any card to physically peel the actual DOM element out of its grid slot into the viewport, then return it cleanly to its exact cell.</p>
+      </div>
+      <div class="peel-grid" id="peel-grid">
+        <article class="peel-card" data-peel-card data-title="Acoustic Topology">
+          <div class="peel-card-head">
+            <span class="peel-num">01</span>
+            <button type="button" class="peel-close-btn" data-peel-close aria-label="Close card">Close</button>
+          </div>
+          <h2>Acoustic Topology</h2>
+          <p class="peel-summary">Spatial impulse response curves mapped to interactive surfaces.</p>
+          <div class="peel-expanded-body">
+            <p>This card was not cloned into a modal. The live grid element itself lifted in 3D perspective, left a recessed slot placeholder behind, and expanded directly into the viewport.</p>
+            <div class="peel-metrics">
+              <div><span>DECAY</span><strong>1.84s</strong></div>
+              <div><span>DENSITY</span><strong>94%</strong></div>
+              <div><span>MODE</span><strong>In-Place FLIP</strong></div>
+            </div>
+          </div>
+        </article>
+
+        <article class="peel-card" data-peel-card data-title="Thermal Lattice">
+          <div class="peel-card-head">
+            <span class="peel-num">02</span>
+            <button type="button" class="peel-close-btn" data-peel-close aria-label="Close card">Close</button>
+          </div>
+          <h2>Thermal Lattice</h2>
+          <p class="peel-summary">Adaptive heat distribution grids for high-density actuators.</p>
+          <div class="peel-expanded-body">
+            <p>Direction-aware 3D peel tilt responds to the card's distance from the viewport center, giving each grid position a unique physical lift arc.</p>
+            <div class="peel-metrics">
+              <div><span>FLUX</span><strong>42.8W</strong></div>
+              <div><span>DELTA</span><strong>+3.1C</strong></div>
+              <div><span>STATE</span><strong>Nominal</strong></div>
+            </div>
+          </div>
+        </article>
+
+        <article class="peel-card" data-peel-card data-title="Harmonic Drive">
+          <div class="peel-card-head">
+            <span class="peel-num">03</span>
+            <button type="button" class="peel-close-btn" data-peel-close aria-label="Close card">Close</button>
+          </div>
+          <h2>Harmonic Drive</h2>
+          <p class="peel-summary">Zero-backlash strain-wave gearing for silent motion control.</p>
+          <div class="peel-expanded-body">
+            <p>Press Escape, click outside, or hit Close to fold this element smoothly back into cell 03 with zero layout shift across neighboring cards.</p>
+            <div class="peel-metrics">
+              <div><span>RATIO</span><strong>100:1</strong></div>
+              <div><span>TORQUE</span><strong>18 Nm</strong></div>
+              <div><span>BACKLASH</span><strong>0.0 arcmin</strong></div>
+            </div>
+          </div>
+        </article>
+
+        <article class="peel-card" data-peel-card data-title="Optical Relay">
+          <div class="peel-card-head">
+            <span class="peel-num">04</span>
+            <button type="button" class="peel-close-btn" data-peel-close aria-label="Close card">Close</button>
+          </div>
+          <h2>Optical Relay</h2>
+          <p class="peel-summary">Low-latency fiber routing with deterministic phase alignment.</p>
+          <div class="peel-expanded-body">
+            <p>Works seamlessly with any existing CSS grid layout. Adjust peel duration and tilt angle live from the Playground drawer.</p>
+            <div class="peel-metrics">
+              <div><span>LATENCY</span><strong>0.42ms</strong></div>
+              <div><span>BAND</span><strong>1550nm</strong></div>
+              <div><span>LOCK</span><strong>Active</strong></div>
+            </div>
+          </div>
+        </article>
+      </div>
+    </section>
+
+    <!-- Paradigm 2: Rotary Radial Disc -->
+    <section class="panel" id="panel-radial" data-panel="radial">
+      <div class="panel-intro">
+        <h1>Rotary Radial Disc</h1>
+        <p>Toggle the tactile command wheel with the button below or press <strong>[S]</strong>, then sweep your pointer around the ring to aim and click.</p>
+        <button type="button" class="primary-btn" id="toggle-radial-btn">Toggle Radial Disc [S]</button>
+      </div>
+      <div class="radial-stage" id="radial-mount"></div>
+    </section>
+
+    <!-- Paradigm 3: Magnetic Elastic Dock -->
+    <section class="panel" id="panel-dock" data-panel="dock">
+      <div class="panel-intro">
+        <h1>Magnetic Elastic Dock</h1>
+        <p>Move across the dock items to feel magnetic cursor attraction and spring-physics scaling with velocity overshoot. Click any item for an elastic bounce.</p>
+      </div>
+      <div class="dock-stage" id="dock-mount"></div>
+    </section>
+
+    <!-- Paradigm 4: 3D Fan-Out Deck -->
+    <section class="panel" id="panel-fan" data-panel="fan">
+      <div class="panel-intro">
+        <h1>3D Fan-Out Deck Menu</h1>
+        <p>Hover or click the stacked 3D deck to fan the cards out in a curved perspective arc. Click any fanned card to select it.</p>
+        <button type="button" class="primary-btn" id="toggle-fan-btn">Toggle Deck Fan</button>
+      </div>
+      <div class="fan-stage" id="fan-mount"></div>
+    </section>
+  </main>
+
+  <script type="module" src="./script.js"></script>
+</body>
+</html>

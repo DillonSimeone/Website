@@ -1,0 +1,51 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>37 - Pixel Sort Glitch | WebGL Shader Demo</title>
+  <link rel="stylesheet" href="../shared/shader-hud.css" />
+  <link rel="stylesheet" href="style.css" />
+</head>
+<body>
+  <canvas id="gl-canvas" aria-hidden="true"></canvas>
+  <div class="css-fallback-bg" aria-hidden="true"></div>
+
+  <main class="poster-page">
+    <header class="poster-hero">
+      <div class="index-tag">SIGNAL ARTIFACT // SHADER 37</div>
+      <h1>Luminance Pixel-Sort Glitch</h1>
+      <p>
+        Whip your pointer across the canvas or click anywhere to trigger a kinetic luminance-threshold
+        pixel-sorting smear across bold graphic geometry.
+      </p>
+      <div class="action-bar">
+        <button type="button" class="burst-btn" id="burst-btn">Trigger Sort Burst</button>
+        <span class="hint">Velocity + Click Reactive</span>
+      </div>
+    </header>
+
+    <section class="graphic-grid" aria-label="Graphic artifact specs">
+      <article class="graphic-card">
+        <span class="g-num">A-01</span>
+        <h2>Luminance Gate</h2>
+        <p>Pixels exceeding the threshold mask detach and stretch along the active sort axis.</p>
+      </article>
+
+      <article class="graphic-card">
+        <span class="g-num">B-02</span>
+        <h2>Velocity Smear</h2>
+        <p>Pointer speed modulates streak span in real time with elastic momentum decay.</p>
+      </article>
+
+      <article class="graphic-card">
+        <span class="g-num">C-03</span>
+        <h2>Chroma Channel Split</h2>
+        <p>Red, green, and blue spans sample slightly offset intervals for crisp RGB glitch fringes.</p>
+      </article>
+    </section>
+  </main>
+
+  <script type="module" src="script.js"></script>
+</body>
+</html>

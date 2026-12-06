@@ -1,0 +1,102 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Chain-Link Sidebar</title>
+  <link rel="stylesheet" href="../shared/kinetic-demo-ui.css">
+  <link rel="stylesheet" href="./style.css">
+</head>
+<body>
+  <main class="stage">
+    <aside class="sidebar-zone" id="sidebarZone" aria-label="Spring-chained navigation">
+      <svg class="chain-svg" id="chainSvg" aria-hidden="true">
+        <path id="chainPath" class="chain-path" d=""></path>
+      </svg>
+
+      <div class="anchor-handle" id="anchorHandle" role="button" tabindex="0" aria-label="Drag handle to whip navigation chain">
+        <div class="grip-dots" aria-hidden="true">
+          <span></span><span></span><span></span>
+          <span></span><span></span><span></span>
+        </div>
+        <div class="anchor-copy">
+          <span class="anchor-title">Nav Anchor</span>
+          <span class="anchor-hint">Drag &amp; whip</span>
+        </div>
+      </div>
+
+      <nav class="chain-nav" id="chainNav" aria-label="Primary sections">
+        <button type="button" class="chain-link is-active" data-index="0">
+          <span class="link-num">01</span>
+          <span class="link-name">Overview</span>
+          <span class="link-pin" aria-hidden="true"></span>
+        </button>
+        <button type="button" class="chain-link" data-index="1">
+          <span class="link-num">02</span>
+          <span class="link-name">Kinematics</span>
+          <span class="link-pin" aria-hidden="true"></span>
+        </button>
+        <button type="button" class="chain-link" data-index="2">
+          <span class="link-num">03</span>
+          <span class="link-name">Telemetry</span>
+          <span class="link-pin" aria-hidden="true"></span>
+        </button>
+        <button type="button" class="chain-link" data-index="3">
+          <span class="link-num">04</span>
+          <span class="link-name">Surface Mesh</span>
+          <span class="link-pin" aria-hidden="true"></span>
+        </button>
+        <button type="button" class="chain-link" data-index="4">
+          <span class="link-num">05</span>
+          <span class="link-name">Harmonics</span>
+          <span class="link-pin" aria-hidden="true"></span>
+        </button>
+        <button type="button" class="chain-link" data-index="5">
+          <span class="link-num">06</span>
+          <span class="link-name">Pipelines</span>
+          <span class="link-pin" aria-hidden="true"></span>
+        </button>
+        <button type="button" class="chain-link" data-index="6">
+          <span class="link-num">07</span>
+          <span class="link-name">Calibration</span>
+          <span class="link-pin" aria-hidden="true"></span>
+        </button>
+      </nav>
+    </aside>
+
+    <section class="viewport-panel" id="viewportPanel" aria-live="polite">
+      <div class="panel-header">
+        <span class="panel-index" id="panelIndex">01 / 07</span>
+        <h1 class="panel-title" id="panelTitle">Overview</h1>
+        <p class="panel-lead" id="panelLead">
+          Grab the top anchor handle and drag it across the canvas. Each navigation item is coupled to its neighbor via a damped spring chain, creating realistic whip propagation and rotational follow-through.
+        </p>
+      </div>
+
+      <div class="telemetry-strip">
+        <div class="metric-box">
+          <span class="metric-label">Anchor Offset</span>
+          <span class="metric-val" id="metricOffset">0, 0 px</span>
+        </div>
+        <div class="metric-box">
+          <span class="metric-label">Tail Velocity</span>
+          <span class="metric-val" id="metricSpeed">0.0 px/s</span>
+        </div>
+        <div class="metric-box">
+          <span class="metric-label">Max Swing Angle</span>
+          <span class="metric-val" id="metricAngle">0.0 deg</span>
+        </div>
+      </div>
+
+      <div class="panel-card" id="panelCard">
+        <h2 class="card-heading" id="cardHeading">Coupled Mass-Spring Topology</h2>
+        <p class="card-body" id="cardBody">
+          Every link integrates two restoring forces: a primary tether to the link directly above it and a soft homing spring toward its resting slot. Increasing chain coupling amplifies wave travel down the menu.
+        </p>
+      </div>
+    </section>
+  </main>
+
+  <script type="module" src="./script.js"></script>
+</body>
+</html>

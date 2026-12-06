@@ -1,0 +1,46 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>23 - Magnetic Ferrofluid Dock & Cards | WebGL Shader Demo</title>
+  <link rel="stylesheet" href="../shared/shader-hud.css" />
+  <link rel="stylesheet" href="./style.css" />
+</head>
+<body>
+  <canvas id="gl-canvas" aria-hidden="true"></canvas>
+
+  <main class="ferro-stage">
+    <header class="ferro-head">
+      <p class="eyebrow">Rosensweig Instability / Demo 23</p>
+      <h1>Magnetic Ferrofluid Dock</h1>
+      <p class="lede">
+        Move your cursor over the cards and dock below to pull magnetized colloidal liquid into spiky Rosensweig
+        ridges with glossy obsidian-metallic reflections.
+      </p>
+    </header>
+
+    <section class="ferro-cards" aria-label="Magnetic telemetry cards">
+      <article class="ferro-card">
+        <span class="meta">COIL A / 1.4 T</span>
+        <h2>Flux Concentrator</h2>
+        <p>Hexagonal spike lattices emerge dynamically whenever the magnetic field gradient exceeds critical tension.</p>
+      </article>
+      <article class="ferro-card">
+        <span class="meta">COIL B / 0.9 T</span>
+        <h2>Specular Obsidian</h2>
+        <p>High-gloss dark iron-oxide shading reflects sharp cyan-silver rim highlights off every fluid peak.</p>
+      </article>
+    </section>
+
+    <nav class="ferro-dock" aria-label="Magnetic tool dock">
+      <button type="button" class="dock-btn is-active" data-polarity="1">Attract (+)</button>
+      <button type="button" class="dock-btn" data-polarity="-1">Repel (-)</button>
+      <button type="button" class="dock-btn" id="pulse-coil">Coil Surge</button>
+      <span class="flux-readout" id="flux-readout">Field: 1.40 Tesla</span>
+    </nav>
+  </main>
+
+  <script type="module" src="./script.js"></script>
+</body>
+</html>

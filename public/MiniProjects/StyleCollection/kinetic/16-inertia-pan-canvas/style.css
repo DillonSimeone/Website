@@ -1,0 +1,154 @@
+*,
+*::before,
+*::after {
+  box-sizing: border-box;
+}
+
+:root {
+  --bg: #070b12;
+  --grid-line: rgba(148, 163, 184, 0.09);
+  --card-bg: rgba(15, 23, 42, 0.86);
+  --card-border: rgba(148, 163, 184, 0.22);
+  --accent: #38bdf8;
+  --text: #f8fafc;
+  --muted: #94a3b8;
+}
+
+html,
+body {
+  margin: 0;
+  width: 100%;
+  height: 100%;
+  overflow: hidden;
+  background: var(--bg);
+  color: var(--text);
+  font-family: 'Inter', -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif;
+}
+
+.viewport {
+  position: relative;
+  width: 100vw;
+  height: 100vh;
+  overflow: hidden;
+  cursor: grab;
+  touch-action: none;
+  user-select: none;
+}
+
+.viewport.is-dragging {
+  cursor: grabbing;
+}
+
+.world {
+  position: absolute;
+  top: 0;
+  left: 0;
+  width: 2200px;
+  height: 1400px;
+  transform-origin: 0 0;
+  border: 1px dashed rgba(56, 189, 248, 0.28);
+  border-radius: 28px;
+  background-color: #0b1120;
+  background-image:
+    linear-gradient(to right, var(--grid-line) 1px, transparent 1px),
+    linear-gradient(to bottom, var(--grid-line) 1px, transparent 1px);
+  background-size: 64px 64px;
+  box-shadow: 0 0 0 1px rgba(255, 255, 255, 0.04), 0 40px 120px rgba(0, 0, 0, 0.65);
+  will-change: transform;
+}
+
+body.hide-grid .world {
+  background-image: none;
+}
+
+.wires {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  pointer-events: none;
+}
+
+.wires path {
+  fill: none;
+  stroke: rgba(56, 189, 248, 0.35);
+  stroke-width: 2.5;
+  stroke-dasharray: 8 8;
+}
+
+.board-card {
+  position: absolute;
+  padding: 24px 24px 26px;
+  border-radius: 18px;
+  background: var(--card-bg);
+  border: 1px solid var(--card-border);
+  box-shadow: 0 18px 42px rgba(0, 0, 0, 0.45);
+  backdrop-filter: blur(10px);
+}
+
+.board-card.is-accent {
+  border-color: rgba(56, 189, 248, 0.55);
+  box-shadow: 0 20px 50px rgba(0, 0, 0, 0.5), 0 0 32px rgba(56, 189, 248, 0.14);
+}
+
+.card-tag {
+  display: inline-block;
+  margin-bottom: 10px;
+  font-family: 'JetBrains Mono', ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+  font-size: 11px;
+  letter-spacing: 0.13em;
+  color: var(--accent);
+}
+
+.board-card h2 {
+  margin: 0 0 10px;
+  font-size: 20px;
+  letter-spacing: -0.02em;
+}
+
+.board-card p {
+  margin: 0;
+  font-size: 13.5px;
+  line-height: 1.6;
+  color: var(--muted);
+}
+
+.hud-minimap {
+  position: fixed;
+  left: 16px;
+  bottom: 16px;
+  z-index: 40;
+  padding: 10px;
+  border-radius: 12px;
+  background: rgba(11, 14, 22, 0.82);
+  border: 1px solid rgba(255, 255, 255, 0.14);
+  backdrop-filter: blur(12px);
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  pointer-events: none;
+}
+
+.minimap-box {
+  position: relative;
+  width: 132px;
+  height: 84px;
+  border-radius: 6px;
+  background: rgba(15, 23, 42, 0.9);
+  border: 1px solid rgba(148, 163, 184, 0.2);
+  overflow: hidden;
+}
+
+.minimap-view {
+  position: absolute;
+  border: 1.5px solid var(--accent);
+  background: rgba(56, 189, 248, 0.16);
+  border-radius: 3px;
+}
+
+.hud-readout {
+  font-family: 'JetBrains Mono', ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+  font-size: 11px;
+  color: var(--muted);
+  text-align: center;
+}

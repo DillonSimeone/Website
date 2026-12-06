@@ -1,4 +1,4 @@
-/* Kinetic Tab — Shared Demo UI (Back Pill + Collapsible Playground & Code Drawer) */
+/* Kinetic Tab - Shared Demo UI (Back Pill + Collapsible Playground & Code Drawer) */
 
 :root {
   --kui-bg: rgba(11, 14, 22, 0.84);
@@ -115,18 +115,6 @@
   background: var(--kui-accent);
   box-shadow: 0 0 8px var(--kui-accent);
   flex-shrink: 0;
-}
-
-.kui-drawer-note {
-  font-size: 11px;
-  color: var(--kui-muted);
-  white-space: nowrap;
-  overflow: hidden;
-  text-overflow: ellipsis;
-}
-
-.kui-drawer.is-collapsed .kui-drawer-note {
-  display: none;
 }
 
 .kui-toggle-btn {

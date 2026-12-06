@@ -1,0 +1,55 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>29 - Stained Glass Mosaic | WebGL Shader Demo</title>
+  <link rel="stylesheet" href="../shared/shader-hud.css" />
+  <link rel="stylesheet" href="style.css" />
+</head>
+<body>
+  <canvas id="gl-canvas" aria-hidden="true"></canvas>
+  <div class="css-fallback-bg" aria-hidden="true"></div>
+
+  <main class="page">
+    <header class="hero">
+      <div class="eyebrow">Atelier Vitrail // Shader 29</div>
+      <h1>Backlit Stained-Glass Mosaic</h1>
+      <p class="lead">
+        Move your cursor across the glass to sweep a cathedral sunbeam behind Voronoi-cut panes,
+        dark lead mullions, and hammered optical grain.
+      </p>
+      <div class="palette-bar" role="group" aria-label="Glass tint presets">
+        <button type="button" class="pill is-active" data-tint="0">Cathedral Jewel</button>
+        <button type="button" class="pill" data-tint="1">Amber Rose</button>
+        <button type="button" class="pill" data-tint="2">Cobalt Vespers</button>
+      </div>
+    </header>
+
+    <section class="cards" aria-label="Glasswork commissions">
+      <article class="glass-card">
+        <span class="card-tag">01 / Rose Window</span>
+        <h2>Radial Mullion Lattice</h2>
+        <p>Voronoi F2 minus F1 edge metrics carve uniform lead cames between faceted glass cells.</p>
+        <div class="card-meta"><span>Refraction: 1.52</span><span>Lead: 6mm</span></div>
+      </article>
+
+      <article class="glass-card">
+        <span class="card-tag">02 / Seeded Glass</span>
+        <h2>Hammered Micro-Normals</h2>
+        <p>Multi-octave procedural noise perturbs each pane normal to catch oblique sunbeam highlights.</p>
+        <div class="card-meta"><span>Transmission: 84%</span><span>Grain: Hand-blown</span></div>
+      </article>
+
+      <article class="glass-card">
+        <span class="card-tag">03 / Caustic Backlight</span>
+        <h2>Directional Sunbeam</h2>
+        <p>Real-time pointer light projects warm chromatic scatter and specular rim bevels per pixel.</p>
+        <div class="card-meta"><span>Kelvin: 3400K</span><span>Depth: Volumetric</span></div>
+      </article>
+    </section>
+  </main>
+
+  <script type="module" src="script.js"></script>
+</body>
+</html>

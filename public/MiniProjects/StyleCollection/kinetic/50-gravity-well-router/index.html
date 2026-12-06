@@ -1,0 +1,56 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Gravity Well Router</title>
+  <link rel="stylesheet" href="../shared/kinetic-demo-ui.css" />
+  <link rel="stylesheet" href="style.css" />
+</head>
+<body>
+  <canvas id="gravityCanvas" aria-hidden="true"></canvas>
+
+  <main class="space-stage" id="spaceStage">
+    <nav class="constellation" aria-label="Spatial gravity routes">
+      <button type="button" class="well-node is-active" data-route="command" style="--nx: 20%; --ny: 26%; --hue: 198;">
+        <span class="node-core"></span>
+        <span class="node-label">Command</span>
+      </button>
+      <button type="button" class="well-node" data-route="telemetry" style="--nx: 78%; --ny: 24%; --hue: 270;">
+        <span class="node-core"></span>
+        <span class="node-label">Telemetry</span>
+      </button>
+      <button type="button" class="well-node" data-route="reactor" style="--nx: 50%; --ny: 52%; --hue: 32;">
+        <span class="node-core"></span>
+        <span class="node-label">Reactor</span>
+      </button>
+      <button type="button" class="well-node" data-route="optics" style="--nx: 22%; --ny: 74%; --hue: 162;">
+        <span class="node-core"></span>
+        <span class="node-label">Optics</span>
+      </button>
+      <button type="button" class="well-node" data-route="archive" style="--nx: 74%; --ny: 72%; --hue: 336;">
+        <span class="node-core"></span>
+        <span class="node-label">Archive</span>
+      </button>
+    </nav>
+
+    <article class="workspace-card" id="workspaceCard" aria-live="polite">
+      <div class="ws-header">
+        <span class="ws-route" id="wsRoute">/command</span>
+        <span class="ws-state" id="wsState">IN ORBIT</span>
+      </div>
+      <h1 id="wsTitle">Command Deck</h1>
+      <p id="wsDesc">
+        Click any spatial destination node to collapse the spacetime grid around it and pull
+        this active workspace into gravitational orbit.
+      </p>
+      <div class="ws-stats">
+        <div><strong id="wsStatA">99.94%</strong><span id="wsLabelA">Stability</span></div>
+        <div><strong id="wsStatB">14.2 ms</strong><span id="wsLabelB">Orbital Lag</span></div>
+      </div>
+    </article>
+  </main>
+
+  <script type="module" src="script.js"></script>
+</body>
+</html>

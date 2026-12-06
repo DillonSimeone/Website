@@ -1,0 +1,59 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>31 - Topographic Contours | WebGL Shader Demo</title>
+  <link rel="stylesheet" href="../shared/shader-hud.css" />
+  <link rel="stylesheet" href="style.css" />
+</head>
+<body>
+  <canvas id="gl-canvas" aria-hidden="true"></canvas>
+  <div class="css-fallback-bg" aria-hidden="true"></div>
+
+  <main class="topo-page">
+    <header class="topo-hero">
+      <span class="kicker">Geospatial Cartography // Shader 31</span>
+      <h1>Topographic Iso-Contours</h1>
+      <p>
+        Hover any expedition card below to uplift the underlying terrain into a glowing alpine peak.
+        Index contours and hypsometric elevation bands recalculate continuously on the GPU.
+      </p>
+    </header>
+
+    <section class="summit-grid" aria-label="Alpine summit telemetry">
+      <article class="summit-card" data-peak="0">
+        <div class="summit-top">
+          <span class="coords">45.8326 N / 6.8652 E</span>
+          <span class="elev">3,420 M</span>
+        </div>
+        <h2>North Ridge Traverse</h2>
+        <p>Steep granite buttress with tight 20m contour compression along the windward face.</p>
+        <div class="bar"><span>Slope Grade: 38 deg</span><span>Hover to Elevate</span></div>
+      </article>
+
+      <article class="summit-card" data-peak="1">
+        <div class="summit-top">
+          <span class="coords">46.5475 N / 7.9826 E</span>
+          <span class="elev">3,970 M</span>
+        </div>
+        <h2>Glacier Saddle Basin</h2>
+        <p>Broad moraine shelf rising into an illuminated cirque with glowing ridge lines.</p>
+        <div class="bar"><span>Slope Grade: 26 deg</span><span>Hover to Elevate</span></div>
+      </article>
+
+      <article class="summit-card" data-peak="2">
+        <div class="summit-top">
+          <span class="coords">44.0867 N / 121.7690 W</span>
+          <span class="elev">4,110 M</span>
+        </div>
+        <h2>Summit Caldera Rim</h2>
+        <p>Volcanic high-altitude plateau with concentric index isolines and thermal peak glow.</p>
+        <div class="bar"><span>Slope Grade: 44 deg</span><span>Hover to Elevate</span></div>
+      </article>
+    </section>
+  </main>
+
+  <script type="module" src="script.js"></script>
+</body>
+</html>

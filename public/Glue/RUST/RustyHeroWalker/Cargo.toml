@@ -1,0 +1,17 @@
+[package]
+name = "rustyhero"
+version = "0.1.0"
+edition = "2021"
+description = "A deep, systems-driven loop-crawler: walk the loop, place the world, survive the night."
+
+[dependencies]
+crossterm = "0.29"
+macroquad = "0.4"
+
+[profile.release]
+opt-level = 3
+lto = "thin"
+codegen-units = 1
+
+[profile.dev]
+opt-level = 1

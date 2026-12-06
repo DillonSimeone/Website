@@ -1,0 +1,156 @@
+*,
+*::before,
+*::after {
+  box-sizing: border-box;
+}
+
+html,
+body {
+  margin: 0;
+  min-height: 100%;
+  background: #140d0e;
+  color: #fff3ee;
+  font-family: "Inter", -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
+  overflow-x: hidden;
+  user-select: none;
+}
+
+#gl-canvas {
+  position: fixed;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  display: block;
+  z-index: 0;
+  pointer-events: none;
+}
+
+body.css-fallback #gl-canvas {
+  opacity: 0;
+}
+
+body.css-fallback {
+  background: radial-gradient(circle at 50% 25%, #3b1c1c, #140d0e 70%);
+}
+
+.bio-layout {
+  position: relative;
+  z-index: 1;
+  max-width: 1080px;
+  min-height: 100vh;
+  margin: 0 auto;
+  padding: 96px 24px 120px;
+  display: flex;
+  flex-direction: column;
+  justify-content: center;
+  gap: 34px;
+}
+
+.bio-header {
+  max-width: 650px;
+}
+
+.eyebrow {
+  margin: 0 0 10px;
+  font-size: 11.5px;
+  font-weight: 700;
+  letter-spacing: 0.14em;
+  text-transform: uppercase;
+  color: #ff9c8a;
+}
+
+.bio-header h1 {
+  margin: 0 0 12px;
+  font-size: clamp(2rem, 4.4vw, 3.3rem);
+  letter-spacing: -0.03em;
+  color: #fff6f2;
+}
+
+.lede {
+  margin: 0;
+  font-size: 15.5px;
+  line-height: 1.6;
+  color: #d8bcb4;
+}
+
+.bio-grid {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 24px;
+}
+
+@media (max-width: 840px) {
+  .bio-grid {
+    grid-template-columns: 1fr;
+  }
+}
+
+.bio-card {
+  position: relative;
+  min-height: 250px;
+  padding: 26px 24px;
+  border-radius: 30px;
+  border: 1px solid rgba(255, 215, 200, 0.22);
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
+  cursor: pointer;
+  color: #361714;
+  transition: transform 0.2s ease;
+}
+
+.bio-card:active {
+  transform: scale(0.985);
+}
+
+body.css-fallback .bio-card {
+  background: radial-gradient(circle at 30% 25%, #f2b7a6, #c96f63 72%, #8e3836 100%);
+  box-shadow: 0 20px 44px rgba(0, 0, 0, 0.45), inset 0 2px 8px rgba(255, 232, 224, 0.55);
+}
+
+.pill {
+  align-self: flex-start;
+  font-family: "JetBrains Mono", ui-monospace, monospace;
+  font-size: 11.5px;
+  font-weight: 700;
+  padding: 5px 11px;
+  border-radius: 999px;
+  background: rgba(68, 20, 18, 0.16);
+  border: 1px solid rgba(68, 20, 18, 0.2);
+  color: #461714;
+}
+
+.bio-card h2 {
+  margin: 0;
+  font-size: 22px;
+  letter-spacing: -0.02em;
+  color: #2b100e;
+}
+
+.bio-card p {
+  margin: 0;
+  font-size: 14px;
+  line-height: 1.55;
+  color: #4b201c;
+  flex: 1;
+}
+
+.meter-bar {
+  height: 8px;
+  border-radius: 999px;
+  background: rgba(74, 22, 18, 0.18);
+  overflow: hidden;
+}
+
+.meter-bar span {
+  display: block;
+  height: 100%;
+  border-radius: inherit;
+  background: linear-gradient(90deg, #8c2220, #d84b3e);
+}
+
+.press-hint {
+  font-size: 13px;
+  color: #caa89e;
+  text-align: center;
+}

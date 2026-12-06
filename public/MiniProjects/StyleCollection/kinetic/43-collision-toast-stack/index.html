@@ -1,0 +1,44 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Collision Toast Stack</title>
+  <link rel="stylesheet" href="../shared/kinetic-demo-ui.css" />
+  <link rel="stylesheet" href="style.css" />
+</head>
+<body>
+  <main class="stage">
+    <aside class="control-column">
+      <span class="kicker">RIGID-BODY NOTIFICATIONS</span>
+      <h1>Collision Toast Stack</h1>
+      <p>
+        Spawn notifications that fall under gravity, collide and rebound off the stack below,
+        and dismiss with a horizontal swipe-to-fling gesture.
+      </p>
+
+      <div class="spawn-grid">
+        <button type="button" class="spawn-btn is-cyan" data-kind="deploy">Spawn Deploy</button>
+        <button type="button" class="spawn-btn is-emerald" data-kind="success">Spawn Sync</button>
+        <button type="button" class="spawn-btn is-amber" data-kind="warning">Spawn Alert</button>
+        <button type="button" class="spawn-btn is-rose" data-kind="error">Spawn Fault</button>
+      </div>
+
+      <div class="stats-bar">
+        <span>Active <strong id="countReadout">0</strong></span>
+        <span>Collisions <strong id="hitReadout">0</strong></span>
+      </div>
+      <p class="gesture-hint">Drag any toast left or right and flick to fling it off the stack.</p>
+    </aside>
+
+    <section class="drop-lane" id="dropLane" aria-label="Physics notification stack">
+      <div class="lane-ceiling">SPAWN CHUTE</div>
+      <div class="lane-floor" id="laneFloor">
+        <span>FLOOR PLANE</span>
+      </div>
+    </section>
+  </main>
+
+  <script type="module" src="script.js"></script>
+</body>
+</html>

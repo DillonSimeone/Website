@@ -1,0 +1,154 @@
+*,
+*::before,
+*::after {
+  box-sizing: border-box;
+}
+
+:root {
+  --bg: #090b13;
+  --accent-a: #818cf8;
+  --accent-b: #2dd4bf;
+  --text: #f8fafc;
+  --muted: #94a3b8;
+}
+
+html,
+body {
+  margin: 0;
+  min-height: 100%;
+  background: radial-gradient(circle at 75% 15%, #1d1a3b 0%, var(--bg) 60%);
+  color: var(--text);
+  font-family: 'Inter', -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif;
+  overflow-x: hidden;
+}
+
+.stage {
+  min-height: 100vh;
+  max-width: 1040px;
+  margin: 0 auto;
+  padding: 84px 24px 120px;
+  display: flex;
+  flex-direction: column;
+  justify-content: center;
+  gap: 32px;
+}
+
+.header {
+  max-width: 600px;
+}
+
+.eyebrow {
+  margin: 0 0 8px;
+  font-family: 'JetBrains Mono', ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+  font-size: 11px;
+  letter-spacing: 0.16em;
+  text-transform: uppercase;
+  color: var(--accent-a);
+}
+
+.header h1 {
+  margin: 0 0 10px;
+  font-size: clamp(1.9rem, 4.4vw, 3rem);
+  letter-spacing: -0.03em;
+}
+
+.subtitle {
+  margin: 0;
+  font-size: 14px;
+  line-height: 1.6;
+  color: var(--muted);
+}
+
+.board-perspective {
+  perspective: 1300px;
+}
+
+.domino-grid {
+  display: grid;
+  grid-template-columns: repeat(6, minmax(0, 1fr));
+  gap: 14px;
+  transform-style: preserve-3d;
+}
+
+.card-slot {
+  position: relative;
+  height: 116px;
+  perspective: 900px;
+  cursor: pointer;
+}
+
+.card-body {
+  position: relative;
+  width: 100%;
+  height: 100%;
+  transform-style: preserve-3d;
+  will-change: transform;
+}
+
+.card-face {
+  position: absolute;
+  inset: 0;
+  border-radius: 16px;
+  padding: 14px;
+  backface-visibility: hidden;
+  -webkit-backface-visibility: hidden;
+  display: flex;
+  flex-direction: column;
+  justify-content: space-between;
+  border: 1px solid rgba(255, 255, 255, 0.14);
+  box-shadow: 0 14px 28px rgba(0, 0, 0, 0.36);
+}
+
+.card-front {
+  background: linear-gradient(155deg, #1b223d 0%, #101526 100%);
+}
+
+.card-back {
+  background: linear-gradient(155deg, #11343a 0%, #0a1f24 100%);
+  border-color: rgba(45, 212, 191, 0.45);
+}
+
+.card-slot[data-axis='Y'] .card-back {
+  transform: rotateY(180deg);
+}
+
+.card-slot[data-axis='X'] .card-back {
+  transform: rotateX(180deg);
+}
+
+.face-code {
+  font-family: 'JetBrains Mono', ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+  font-size: 11px;
+  letter-spacing: 0.1em;
+}
+
+.card-front .face-code {
+  color: var(--accent-a);
+}
+
+.card-back .face-code {
+  color: var(--accent-b);
+}
+
+.face-glyph {
+  font-size: 22px;
+  font-weight: 700;
+  letter-spacing: -0.02em;
+}
+
+.face-state {
+  font-size: 10px;
+  text-transform: uppercase;
+  letter-spacing: 0.12em;
+  color: rgba(226, 232, 240, 0.65);
+}
+
+@media (max-width: 780px) {
+  .domino-grid {
+    grid-template-columns: repeat(4, minmax(0, 1fr));
+    gap: 10px;
+  }
+  .card-slot {
+    height: 92px;
+  }
+}

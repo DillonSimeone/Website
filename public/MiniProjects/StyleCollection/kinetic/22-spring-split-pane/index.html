@@ -1,0 +1,114 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Spring Split-Pane</title>
+  <link rel="stylesheet" href="../shared/kinetic-demo-ui.css" />
+  <link rel="stylesheet" href="./style.css" />
+</head>
+<body>
+  <main class="workspace">
+    <header class="topbar">
+      <div class="topbar-title">
+        <h1>Spring Split-Pane</h1>
+        <span class="ratio-pill" id="ratioPill">50.0% / 50.0%</span>
+      </div>
+      <div class="snap-bar" role="group" aria-label="Magnetic snap stops">
+        <button type="button" class="snap-btn" data-snap="0.25">25%</button>
+        <button type="button" class="snap-btn is-active" data-snap="0.5">50%</button>
+        <button type="button" class="snap-btn" data-snap="0.75">75%</button>
+      </div>
+    </header>
+
+    <section class="split-shell" id="splitShell">
+      <div class="pane pane--left" id="leftPane">
+        <div class="pane-head">
+          <h2>System Modules</h2>
+          <span class="pane-meta" id="leftWidthMeta">0 px</span>
+        </div>
+        <div class="card-grid">
+          <article class="module-card">
+            <div class="card-swatch swatch-1"></div>
+            <div class="card-copy">
+              <h3>Harmonic Oscillator</h3>
+              <p>Continuous spring physics resolve divider releases with natural overshoot and zero step jumps.</p>
+            </div>
+          </article>
+          <article class="module-card">
+            <div class="card-swatch swatch-2"></div>
+            <div class="card-copy">
+              <h3>Container Queries</h3>
+              <p>Cards adapt their internal layout strictly from their own pane inline-size rather than the viewport.</p>
+            </div>
+          </article>
+          <article class="module-card">
+            <div class="card-swatch swatch-3"></div>
+            <div class="card-copy">
+              <h3>Magnetic Detents</h3>
+              <p>Releasing near 25%, 50%, or 75% pulls the handle into alignment using velocity-aware attraction.</p>
+            </div>
+          </article>
+          <article class="module-card">
+            <div class="card-swatch swatch-4"></div>
+            <div class="card-copy">
+              <h3>Pointer Inertia</h3>
+              <p>Flinging the divider transfers release momentum directly into the spring integrator.</p>
+            </div>
+          </article>
+        </div>
+      </div>
+
+      <div
+        class="divider"
+        id="divider"
+        role="separator"
+        aria-orientation="vertical"
+        aria-valuemin="15"
+        aria-valuemax="85"
+        aria-valuenow="50"
+        tabindex="0"
+        title="Drag to resize or double-click to center"
+      >
+        <div class="divider-rail"></div>
+        <div class="divider-handle">
+          <span></span>
+          <span></span>
+          <span></span>
+        </div>
+      </div>
+
+      <div class="pane pane--right" id="rightPane">
+        <div class="pane-head">
+          <h2>Live Reflow Canvas</h2>
+          <span class="pane-meta" id="rightWidthMeta">0 px</span>
+        </div>
+        <div class="reflow-grid">
+          <article class="preview-card is-featured">
+            <div class="preview-kicker">Adaptive Layout</div>
+            <h3>Fluid Split Ergonomics</h3>
+            <p>Drag the handle slowly or fling it across the workspace. Watch how both panes compress, expand, and switch grid columns without layout thrash.</p>
+            <div class="metric-row">
+              <div><strong>60 fps</strong><span>Spring Loop</span></div>
+              <div><strong>3 stops</strong><span>Magnetic Detents</span></div>
+              <div><strong>CSS CQ</strong><span>Auto Reflow</span></div>
+            </div>
+          </article>
+          <article class="preview-card">
+            <div class="preview-kicker">Telemetry</div>
+            <h3>Release Velocity</h3>
+            <p>Quick flicks jump straight across magnetic stops, while gentle releases settle into the nearest detent.</p>
+          </article>
+          <article class="preview-card">
+            <div class="preview-kicker">Keyboard</div>
+            <h3>Arrow Key Support</h3>
+            <p>Focus the divider rail and use Left or Right arrow keys to nudge the spring target precisely.</p>
+          </article>
+        </div>
+      </div>
+    </section>
+  </main>
+
+  <script type="module" src="./script.js"></script>
+</body>
+</html>

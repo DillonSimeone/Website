@@ -1,0 +1,98 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Elastic Tooltip Tether</title>
+  <link rel="stylesheet" href="../shared/kinetic-demo-ui.css" />
+  <link rel="stylesheet" href="style.css" />
+</head>
+<body>
+  <svg class="tether-layer" id="tetherSvg" aria-hidden="true">
+    <defs>
+      <linearGradient id="cordGrad" x1="0%" y1="0%" x2="100%" y2="0%">
+        <stop offset="0%" stop-color="#38bdf8" />
+        <stop offset="100%" stop-color="#f472b6" />
+      </linearGradient>
+    </defs>
+    <path id="tetherGlow" class="tether-glow" d="" />
+    <path id="tetherPath" class="tether-path" d="" />
+    <circle id="anchorDot" class="tether-dot" cx="0" cy="0" r="5" />
+    <circle id="tipDot" class="tether-dot tip" cx="0" cy="0" r="4" />
+  </svg>
+
+  <main class="stage">
+    <header class="header">
+      <span class="kicker">SPRING-COUPLED CALLOUT</span>
+      <h1>Elastic Tooltip Tether</h1>
+      <p>
+        Hover over any schematic node below and sweep your cursor across the canvas.
+        The floating inspector chases your pointer while a physical spring cord stays anchored to the source node.
+      </p>
+    </header>
+
+    <section class="node-grid" id="nodeGrid" aria-label="Interactive schematic nodes">
+      <button type="button" class="anchor-node" data-id="osc"
+              data-title="Oscillator Core" data-metric="440.0 Hz"
+              data-desc="Primary harmonic clock driving phase-locked micro-interactions across the bus.">
+        <span class="node-code">N-01</span>
+        <strong>Oscillator Core</strong>
+        <span class="node-sub">440.0 Hz</span>
+      </button>
+
+      <button type="button" class="anchor-node" data-id="thermal"
+              data-title="Thermal Sink" data-metric="34.2 C"
+              data-desc="Passive aluminum fin array stabilizing actuator coil resistance under load.">
+        <span class="node-code">N-02</span>
+        <strong>Thermal Sink</strong>
+        <span class="node-sub">34.2 C</span>
+      </button>
+
+      <button type="button" class="anchor-node" data-id="optical"
+              data-title="Optical Relay" data-metric="1.4 ms"
+              data-desc="Zero-contact infrared encoder sampling rotational detents at 1000 Hz.">
+        <span class="node-code">N-03</span>
+        <strong>Optical Relay</strong>
+        <span class="node-sub">1.4 ms</span>
+      </button>
+
+      <button type="button" class="anchor-node" data-id="flux"
+              data-title="Flux Regulator" data-metric="12.4 V"
+              data-desc="Low-ripple power rail feeding proportional solenoid coils with soft-start ramp.">
+        <span class="node-code">N-04</span>
+        <strong>Flux Regulator</strong>
+        <span class="node-sub">12.4 V</span>
+      </button>
+
+      <button type="button" class="anchor-node" data-id="buffer"
+              data-title="Capacitor Bank" data-metric="98% Charge"
+              data-desc="Transient energy reservoir absorbing regenerative back-EMF pulses.">
+        <span class="node-code">N-05</span>
+        <strong>Capacitor Bank</strong>
+        <span class="node-sub">98% Charge</span>
+      </button>
+
+      <button type="button" class="anchor-node" data-id="bridge"
+              data-title="Signal Bridge" data-metric="0.02% Jitter"
+              data-desc="Differential telemetry transceiver streaming live spring kinematics to host.">
+        <span class="node-code">N-06</span>
+        <strong>Signal Bridge</strong>
+        <span class="node-sub">0.02% Jitter</span>
+      </button>
+    </section>
+  </main>
+
+  <aside class="floating-tip" id="floatingTip" role="tooltip" aria-hidden="true">
+    <div class="tip-top">
+      <span class="tip-title" id="tipTitle">Oscillator Core</span>
+      <span class="tip-metric" id="tipMetric">440.0 Hz</span>
+    </div>
+    <p class="tip-desc" id="tipDesc"></p>
+    <div class="tip-foot">
+      <span>Tension <strong id="tensionReadout">0 px</strong></span>
+    </div>
+  </aside>
+
+  <script type="module" src="script.js"></script>
+</body>
+</html>

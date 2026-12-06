@@ -8,7 +8,6 @@
 
 export function initKineticDemoUI({
   title = 'Kinetic Demo',
-  sourceNote = '',
   controls = [],
   snippet = '',
   onControlChange = () => {},
@@ -43,7 +42,6 @@ export function initKineticDemoUI({
         <span class="kui-drawer-dot" aria-hidden="true"></span>
         <span>${escapeHtml(title)}</span>
       </div>
-      ${sourceNote ? `<div class="kui-drawer-note">${escapeHtml(sourceNote)}</div>` : ''}
     </div>
     <button type="button" class="kui-toggle-btn" aria-label="Toggle playground drawer" aria-expanded="${!collapsedByDefault}">
       <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
