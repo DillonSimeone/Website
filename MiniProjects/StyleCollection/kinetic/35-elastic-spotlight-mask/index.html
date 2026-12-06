@@ -1,0 +1,77 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Elastic Spotlight Mask</title>
+  <link rel="stylesheet" href="../shared/kinetic-demo-ui.css">
+  <link rel="stylesheet" href="./style.css">
+</head>
+<body>
+  <main class="spotlight-stage" id="spotlightStage">
+    <!-- Base muted layer -->
+    <section class="content-layer layer-dim" aria-hidden="true">
+      <div class="poster-grid">
+        <div class="poster-meta">
+          <span>OPTICAL FIELD 35</span>
+          <span>INERTIAL APERTURE</span>
+        </div>
+        <h1 class="poster-headline">
+          KINETIC<br>LIGHTING<br>SURFACE
+        </h1>
+        <div class="poster-cards">
+          <div class="info-tile">
+            <span class="tile-k">01 / TRACKING</span>
+            <h2>Spring Lag</h2>
+            <p>Second-order mass-spring integration decouples the lens from raw cursor jitter.</p>
+          </div>
+          <div class="info-tile">
+            <span class="tile-k">02 / STRETCH</span>
+            <h2>Elastic Lens</h2>
+            <p>High-speed sweeps elongate the spotlight ring along the instantaneous velocity vector.</p>
+          </div>
+          <div class="info-tile">
+            <span class="tile-k">03 / PRESS</span>
+            <h2>Aperture Surge</h2>
+            <p>Hold pointer down anywhere on the canvas to flood-expand the reveal radius.</p>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <!-- Vivid revealed layer -->
+    <section class="content-layer layer-vivid" id="vividLayer">
+      <div class="poster-grid">
+        <div class="poster-meta">
+          <span>OPTICAL FIELD 35</span>
+          <span>INERTIAL APERTURE</span>
+        </div>
+        <h1 class="poster-headline">
+          KINETIC<br>LIGHTING<br>SURFACE
+        </h1>
+        <div class="poster-cards">
+          <div class="info-tile">
+            <span class="tile-k">01 / TRACKING</span>
+            <h2>Spring Lag</h2>
+            <p>Second-order mass-spring integration decouples the lens from raw cursor jitter.</p>
+          </div>
+          <div class="info-tile">
+            <span class="tile-k">02 / STRETCH</span>
+            <h2>Elastic Lens</h2>
+            <p>High-speed sweeps elongate the spotlight ring along the instantaneous velocity vector.</p>
+          </div>
+          <div class="info-tile">
+            <span class="tile-k">03 / PRESS</span>
+            <h2>Aperture Surge</h2>
+            <p>Hold pointer down anywhere on the canvas to flood-expand the reveal radius.</p>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <div class="lens-reticle" id="lensReticle" aria-hidden="true"></div>
+  </main>
+
+  <script type="module" src="./script.js"></script>
+</body>
+</html>

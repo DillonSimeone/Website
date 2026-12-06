@@ -3,7 +3,7 @@
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-  <title>01 · Scroll Rail — Kinetic Kit</title>
+  <title>01 - Scroll Rail | Kinetic Kit</title>
   <link rel="stylesheet" href="../shared/kinetic-demo-ui.css" />
   <link rel="stylesheet" href="./style.css" />
 </head>
@@ -15,13 +15,14 @@
       <div id="progress-fill" class="progress-fill"></div>
     </div>
 
-    <section class="waypoint-card" aria-live="polite">
-      <div id="stop-index" class="stop-kicker">STOP 01 / 05</div>
+    <section class="waypoint-card" id="waypoint-card" aria-live="polite">
+      <div id="stop-index" class="stop-kicker">CHAMBER 01 / 05</div>
       <h1 id="stop-title" class="stop-title">Threshold Gate</h1>
       <p id="stop-desc" class="stop-desc">
-        Scroll with mouse wheel, swipe vertically, or use Arrow keys to glide smoothly between spatial waypoints.
+        Scroll with mouse wheel, swipe vertically, or use Arrow keys to advance continuously along the Z axis through five raymarched architectural chambers.
       </p>
       <div class="telemetry-row">
+        <span>DEPTH <strong id="z-readout">0.0m</strong></span>
         <span>PROGRESS <strong id="t-readout">0.000</strong></span>
         <span>VELOCITY <strong id="v-readout">0.000</strong></span>
       </div>

@@ -1,0 +1,164 @@
+*,
+*::before,
+*::after {
+  box-sizing: border-box;
+}
+
+html,
+body {
+  margin: 0;
+  min-height: 100%;
+  background: #0b0d13;
+  color: #edf1f8;
+  font-family: "Inter", -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
+  overflow-x: hidden;
+}
+
+#gl-canvas {
+  position: fixed;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  display: block;
+  z-index: 0;
+  pointer-events: none;
+}
+
+body.css-fallback #gl-canvas {
+  opacity: 0;
+}
+
+body.css-fallback {
+  background: radial-gradient(circle at 50% 20%, #1c2230, #0a0c12 70%);
+}
+
+.shell {
+  position: relative;
+  z-index: 1;
+  max-width: 880px;
+  min-height: 100vh;
+  margin: 0 auto;
+  padding: 96px 24px 120px;
+  display: flex;
+  flex-direction: column;
+  justify-content: center;
+  gap: 36px;
+}
+
+.intro {
+  text-align: center;
+  max-width: 620px;
+  margin: 0 auto;
+}
+
+.tag {
+  display: inline-block;
+  margin-bottom: 12px;
+  font-size: 11.5px;
+  font-weight: 700;
+  letter-spacing: 0.14em;
+  text-transform: uppercase;
+  color: #aebcd4;
+}
+
+.intro h1 {
+  margin: 0 0 12px;
+  font-size: clamp(2.1rem, 4.6vw, 3.4rem);
+  letter-spacing: -0.035em;
+  color: #ffffff;
+}
+
+.intro p {
+  margin: 0;
+  font-size: 15.5px;
+  line-height: 1.6;
+  color: #9ba8c0;
+}
+
+.control-deck {
+  display: flex;
+  flex-direction: column;
+  gap: 24px;
+}
+
+.chrome-row {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 24px;
+}
+
+@media (max-width: 680px) {
+  .chrome-row {
+    grid-template-columns: 1fr;
+  }
+}
+
+.chrome-btn {
+  position: relative;
+  appearance: none;
+  border: 1px solid rgba(255, 255, 255, 0.24);
+  background: transparent;
+  border-radius: 999px;
+  height: 84px;
+  padding: 0 32px;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  cursor: pointer;
+  color: #0b0e14;
+  font-family: inherit;
+  transition: transform 0.16s ease, border-color 0.2s ease;
+}
+
+.chrome-btn:hover {
+  transform: translateY(-2px);
+  border-color: rgba(255, 255, 255, 0.55);
+}
+
+.chrome-btn:active {
+  transform: scale(0.985);
+}
+
+body.css-fallback .chrome-btn {
+  background: linear-gradient(180deg, #f3f6fb 0%, #aeb7c6 48%, #6d7687 52%, #dce3ee 100%);
+  box-shadow: 0 14px 34px rgba(0, 0, 0, 0.48), inset 0 2px 2px rgba(255, 255, 255, 0.8);
+}
+
+.btn-label {
+  font-size: 18px;
+  font-weight: 700;
+  letter-spacing: -0.02em;
+  text-shadow: 0 1px 0 rgba(255, 255, 255, 0.55);
+}
+
+.btn-meta {
+  font-family: "JetBrains Mono", ui-monospace, monospace;
+  font-size: 12px;
+  font-weight: 700;
+  padding: 5px 11px;
+  border-radius: 999px;
+  background: rgba(10, 14, 24, 0.72);
+  color: #e6eefc;
+  border: 1px solid rgba(255, 255, 255, 0.25);
+}
+
+.telemetry {
+  margin: 0 auto;
+  display: inline-flex;
+  align-items: center;
+  gap: 10px;
+  padding: 10px 16px;
+  border-radius: 999px;
+  background: rgba(18, 22, 32, 0.76);
+  border: 1px solid rgba(255, 255, 255, 0.12);
+  font-size: 13px;
+  color: #c2cde0;
+}
+
+.telemetry-dot {
+  width: 8px;
+  height: 8px;
+  border-radius: 50%;
+  background: #8be9ff;
+  box-shadow: 0 0 10px #8be9ff;
+}

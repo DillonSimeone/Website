@@ -1,0 +1,49 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>32 - Aurora Curtain Hero | WebGL Shader Demo</title>
+  <link rel="stylesheet" href="../shared/shader-hud.css" />
+  <link rel="stylesheet" href="style.css" />
+</head>
+<body>
+  <canvas id="gl-canvas" aria-hidden="true"></canvas>
+  <div class="css-fallback-bg" aria-hidden="true"></div>
+
+  <main class="aurora-shell">
+    <section class="hero-block">
+      <div class="badge">KP-INDEX 6.4 // GEOMAGNETIC FIELD ACTIVE</div>
+      <h1>Volumetric Aurora Curtains</h1>
+      <p class="hero-copy">
+        Sixteen depth-integrated emission ribbons sway across the upper ionosphere. Sweep your cursor
+        horizontally to steer solar wind shear and bend the magnetic light curtains in real time.
+      </p>
+      <div class="cta-row">
+        <button type="button" class="btn-primary" id="storm-btn">Trigger Geomagnetic Storm</button>
+        <button type="button" class="btn-ghost" id="calm-btn">Calm Polar Drift</button>
+      </div>
+    </section>
+
+    <section class="metrics" aria-label="Atmospheric telemetry">
+      <div class="metric-card">
+        <span class="m-label">Oxygen Line</span>
+        <strong class="m-val">557.7 nm</strong>
+        <span class="m-sub">Emerald lower curtain edge</span>
+      </div>
+      <div class="metric-card">
+        <span class="m-label">Nitrogen Crown</span>
+        <strong class="m-val">427.8 nm</strong>
+        <span class="m-sub">Violet upper altitude glow</span>
+      </div>
+      <div class="metric-card">
+        <span class="m-label">Raymarch Slices</span>
+        <strong class="m-val">16 Layers</strong>
+        <span class="m-sub">Per-pixel volumetric depth</span>
+      </div>
+    </section>
+  </main>
+
+  <script type="module" src="script.js"></script>
+</body>
+</html>

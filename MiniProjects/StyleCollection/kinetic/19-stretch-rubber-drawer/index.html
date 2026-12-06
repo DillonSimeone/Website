@@ -1,0 +1,77 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Stretch Rubber Drawer</title>
+  <link rel="stylesheet" href="../shared/kinetic-demo-ui.css" />
+  <link rel="stylesheet" href="style.css" />
+</head>
+<body>
+  <div class="stage">
+    <div class="phone-frame" id="phone-frame">
+      <div class="backdrop-canvas" id="backdrop-canvas">
+        <p class="eyebrow">Kinetic Study 19</p>
+        <h1>Stretch Rubber Drawer</h1>
+        <p class="subtitle">
+          Drag the bottom sheet upward or downward. Pull past the top or bottom limits to feel elastic rubber-band resistance, or flick quickly to jump detents.
+        </p>
+
+        <div class="detent-bar" role="group" aria-label="Drawer detent presets">
+          <button type="button" class="detent-btn" data-detent="closed">Closed</button>
+          <button type="button" class="detent-btn is-active" data-detent="half">Half</button>
+          <button type="button" class="detent-btn" data-detent="full">Full</button>
+        </div>
+
+        <div class="live-stats">
+          <div class="stat">
+            <span class="stat-label">Detent</span>
+            <span class="stat-val" id="stat-detent">Half</span>
+          </div>
+          <div class="stat">
+            <span class="stat-label">Overscroll</span>
+            <span class="stat-val" id="stat-stretch">0 px</span>
+          </div>
+          <div class="stat">
+            <span class="stat-label">Velocity</span>
+            <span class="stat-val" id="stat-vel">0 px/s</span>
+          </div>
+        </div>
+      </div>
+
+      <div class="scrim" id="scrim"></div>
+
+      <section class="drawer-sheet" id="drawer-sheet" aria-label="Draggable rubber-band bottom drawer">
+        <div class="drawer-handle-area" id="drawer-handle">
+          <div class="grab-pill"></div>
+          <div class="drawer-header-row">
+            <span class="drawer-title">Acoustic Console</span>
+            <span class="drawer-sub" id="drawer-state-label">50% Open</span>
+          </div>
+        </div>
+
+        <div class="drawer-content">
+          <div class="sheet-card">
+            <h3>Rubber-Band Overscroll</h3>
+            <p>Displacement beyond the full or closed bounds is compressed through a nonlinear resistance curve, stretching the drawer shell slightly before snapping back.</p>
+          </div>
+          <div class="sheet-card">
+            <h3>Velocity Projection</h3>
+            <p>On pointer release, current vertical velocity projects the landing position forward so crisp upward or downward flicks always reach the intended detent.</p>
+          </div>
+          <div class="sheet-card">
+            <h3>Backdrop Depth Coupling</h3>
+            <p>As the drawer rises toward Full, the underlying viewport smoothly scales back and dims to emphasize spatial layering.</p>
+          </div>
+          <div class="sheet-card">
+            <h3>Interruptible Spring</h3>
+            <p>Catch the sheet mid-flight at any moment to immediately cancel the spring and resume direct 1:1 pointer tracking.</p>
+          </div>
+        </div>
+      </section>
+    </div>
+  </div>
+
+  <script type="module" src="script.js"></script>
+</body>
+</html>

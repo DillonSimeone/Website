@@ -1,0 +1,44 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>41 - Chromatic Aberration Lens | WebGL Shader</title>
+  <link rel="stylesheet" href="../shared/shader-hud.css" />
+  <link rel="stylesheet" href="./style.css" />
+</head>
+<body>
+  <canvas id="gl-canvas" aria-hidden="true"></canvas>
+
+  <main class="optical-stage">
+    <header class="optical-hero">
+      <span class="optical-tag">OPTICAL BENCH // SPECIMEN 41</span>
+      <h1>Chromatic Aberration Lens</h1>
+      <p>
+        Move the cursor to glide an optical crown-glass magnifier loupe over the calibration sheet.
+        Radial lens curvature bends rays while RGB wavelengths split at distinct refractive indices.
+      </p>
+    </header>
+
+    <section class="specimen-strip" aria-label="Optical Specifications">
+      <div class="spec-card">
+        <span class="spec-label">ABBE NUMBER</span>
+        <strong>Vd = 58.4</strong>
+        <p>Dispersion curve separates 656nm red and 486nm blue margins.</p>
+      </div>
+      <div class="spec-card">
+        <span class="spec-label">LENS PROFILE</span>
+        <strong>Aspheric +1.6x</strong>
+        <p>Smooth cubic radial distortion inside a circular glass aperture.</p>
+      </div>
+      <div class="spec-card">
+        <span class="spec-label">SURFACE COAT</span>
+        <strong>Fresnel Rim</strong>
+        <p>Grazing-angle specular reflection and subtle internal caustic ring.</p>
+      </div>
+    </section>
+  </main>
+
+  <script type="module" src="./script.js"></script>
+</body>
+</html>

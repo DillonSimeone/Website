@@ -1,0 +1,150 @@
+*,
+*::before,
+*::after {
+  box-sizing: border-box;
+}
+
+html,
+body {
+  margin: 0;
+  min-height: 100%;
+  background: #07080d;
+  color: #f4f3ee;
+  font-family: "Inter", -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
+  overflow-x: hidden;
+}
+
+#gl-canvas {
+  position: fixed;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  display: block;
+  z-index: 0;
+  pointer-events: none;
+}
+
+body.css-fallback #gl-canvas {
+  opacity: 0;
+}
+
+body.css-fallback {
+  background: radial-gradient(circle at 50% 25%, rgba(255, 196, 118, 0.25), #07080d 65%);
+}
+
+.atmo-stage {
+  position: relative;
+  z-index: 1;
+  max-width: 1100px;
+  min-height: 100vh;
+  margin: 0 auto;
+  padding: 96px 24px 120px;
+  display: flex;
+  flex-direction: column;
+  justify-content: center;
+  gap: 38px;
+}
+
+.atmo-header {
+  max-width: 660px;
+}
+
+.eyebrow {
+  margin: 0 0 10px;
+  font-size: 11.5px;
+  font-weight: 700;
+  letter-spacing: 0.14em;
+  text-transform: uppercase;
+  color: #ffd394;
+}
+
+.atmo-header h1 {
+  margin: 0 0 12px;
+  font-size: clamp(2.1rem, 4.5vw, 3.4rem);
+  letter-spacing: -0.03em;
+  color: #ffffff;
+}
+
+.lede {
+  margin: 0 0 20px;
+  font-size: 15.5px;
+  line-height: 1.62;
+  color: #c9c7d1;
+}
+
+.mood-bar {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+
+.mood-btn {
+  appearance: none;
+  border: 1px solid rgba(255, 255, 255, 0.18);
+  background: rgba(14, 15, 22, 0.65);
+  color: #dadce8;
+  padding: 8px 14px;
+  border-radius: 999px;
+  font-size: 12.5px;
+  font-weight: 600;
+  cursor: pointer;
+  transition: background 0.18s ease, border-color 0.18s ease;
+}
+
+.mood-btn.is-active {
+  background: rgba(255, 206, 134, 0.2);
+  border-color: rgba(255, 206, 134, 0.68);
+  color: #ffffff;
+}
+
+.occluder-grid {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 24px;
+}
+
+@media (max-width: 840px) {
+  .occluder-grid {
+    grid-template-columns: 1fr;
+  }
+}
+
+.atmo-card {
+  position: relative;
+  min-height: 230px;
+  padding: 26px 24px;
+  border-radius: 20px;
+  background: rgba(10, 12, 18, 0.84);
+  border: 1px solid rgba(255, 255, 255, 0.16);
+  box-shadow: 0 22px 54px rgba(0, 0, 0, 0.65);
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+  transition: transform 0.2s ease, border-color 0.2s ease;
+}
+
+.atmo-card:hover {
+  transform: translateY(-4px);
+  border-color: rgba(255, 224, 175, 0.48);
+}
+
+.tag {
+  font-family: "JetBrains Mono", ui-monospace, monospace;
+  font-size: 11px;
+  font-weight: 700;
+  letter-spacing: 0.1em;
+  color: #ffd394;
+}
+
+.atmo-card h2 {
+  margin: 0;
+  font-size: 20px;
+  color: #ffffff;
+}
+
+.atmo-card p {
+  margin: 0;
+  font-size: 14px;
+  line-height: 1.58;
+  color: #b7bdce;
+}

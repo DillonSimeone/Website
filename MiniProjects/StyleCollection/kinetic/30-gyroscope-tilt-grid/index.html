@@ -1,0 +1,36 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Gyroscope Tilt Grid</title>
+  <link rel="stylesheet" href="../shared/kinetic-demo-ui.css" />
+  <link rel="stylesheet" href="./style.css" />
+</head>
+<body>
+  <main class="gyro-stage" id="gyroStage">
+    <header class="gyro-header">
+      <div class="gyro-heading">
+        <h1>Gyroscope Tilt Grid</h1>
+        <p>Move your pointer to tilt all nine linked cards as a single rigid plane with a continuous specular light sweep.</p>
+      </div>
+      <div class="gyro-telemetry" aria-live="polite">
+        <span id="pitchReadout">PITCH +0.0 deg</span>
+        <span id="yawReadout">YAW +0.0 deg</span>
+      </div>
+    </header>
+
+    <section class="plate-viewport" id="plateViewport" aria-label="3 by 3 gyroscope card plane">
+      <div class="gyro-plate" id="gyroPlate">
+        <div class="plate-sheen" id="plateSheen" aria-hidden="true"></div>
+      </div>
+    </section>
+
+    <footer class="gyro-footer">
+      Click any cell to elevate it along Z while keeping it locked to the unified gyroscope plane
+    </footer>
+  </main>
+
+  <script type="module" src="./script.js"></script>
+</body>
+</html>

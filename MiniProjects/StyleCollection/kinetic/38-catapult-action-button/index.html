@@ -1,0 +1,38 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Catapult Action Button</title>
+  <link rel="stylesheet" href="../shared/kinetic-demo-ui.css">
+  <link rel="stylesheet" href="./style.css">
+</head>
+<body>
+  <main class="catapult-stage" id="catapultStage">
+    <div class="receiver-hud" id="receiverHud" aria-live="polite">
+      <span class="receiver-label">Dispatched Queue</span>
+      <span class="receiver-count" id="receiverCount">00</span>
+      <span class="receiver-status" id="receiverStatus">Pull puck back and release</span>
+    </div>
+
+    <svg class="slingshot-svg" id="slingshotSvg" aria-hidden="true">
+      <path id="trajectoryPath" class="trajectory-path" d=""></path>
+      <path id="cordLeft" class="cord-line" d=""></path>
+      <path id="cordRight" class="cord-line" d=""></path>
+      <circle id="postLeft" class="anchor-post" r="7"></circle>
+      <circle id="postRight" class="anchor-post" r="7"></circle>
+    </svg>
+
+    <div class="launcher-zone" id="launcherZone">
+      <button type="button" class="catapult-puck" id="catapultPuck" aria-label="Pull back and release to dispatch">
+        <span class="puck-title" id="puckTitle">Pull to Launch</span>
+        <span class="puck-tension" id="puckTension">0% Tension</span>
+      </button>
+    </div>
+
+    <div class="projectile-layer" id="projectileLayer" aria-hidden="true"></div>
+  </main>
+
+  <script type="module" src="./script.js"></script>
+</body>
+</html>

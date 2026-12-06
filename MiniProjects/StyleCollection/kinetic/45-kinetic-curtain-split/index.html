@@ -1,0 +1,81 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Kinetic Curtain Split</title>
+  <link rel="stylesheet" href="../shared/kinetic-demo-ui.css" />
+  <link rel="stylesheet" href="style.css" />
+</head>
+<body>
+  <main class="curtain-stage" id="curtainStage">
+    <!-- Base Layer: Shaded Render (Right) -->
+    <section class="pane pane-render" aria-label="Shaded surface layer">
+      <div class="pane-inner">
+        <div class="scene-copy">
+          <span class="scene-tag">LAYER B - SHADED SURFACE</span>
+          <h2>Volumetric<br />Materiality</h2>
+          <p>
+            Grab anywhere and flick horizontally. The divider carries real inertial momentum
+            and rebounds elastically off both viewport boundaries.
+          </p>
+        </div>
+        <div class="render-sculpture" aria-hidden="true">
+          <div class="sphere-main"></div>
+          <div class="sphere-sat"></div>
+          <div class="glass-plate">
+            <span>ALBEDO 0.86</span>
+            <span>ROUGHNESS 0.14</span>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <!-- Clipped Overlay Layer: Wireframe Blueprint (Left) -->
+    <section class="pane pane-blueprint" id="blueprintPane" aria-label="Blueprint wireframe layer">
+      <div class="pane-inner">
+        <div class="scene-copy">
+          <span class="scene-tag">LAYER A - WIREFRAME SCHEMATIC</span>
+          <h2>Structural<br />Geometry</h2>
+          <p>
+            Grab anywhere and flick horizontally. The divider carries real inertial momentum
+            and rebounds elastically off both viewport boundaries.
+          </p>
+        </div>
+        <div class="wire-sculpture" aria-hidden="true">
+          <div class="wire-circle"></div>
+          <div class="wire-sat"></div>
+          <div class="wire-plate">
+            <span>MESH 4,096 TRI</span>
+            <span>NORMALS VERIFIED</span>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <!-- Edge Impact Flash Bars -->
+    <div class="edge-flash left" id="flashLeft"></div>
+    <div class="edge-flash right" id="flashRight"></div>
+
+    <!-- Kinetic Divider -->
+    <div class="divider-line" id="dividerLine" role="separator" tabindex="0"
+         aria-orientation="vertical" aria-label="Comparison divider" aria-valuenow="50">
+      <div class="divider-handle" id="dividerHandle">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+          <path d="M9 18l-6-6 6-6"></path>
+          <path d="M15 6l6 6-6 6"></path>
+        </svg>
+      </div>
+    </div>
+
+    <!-- Top Telemetry -->
+    <div class="hud-bar" aria-live="polite">
+      <span>Split <strong id="splitReadout">50.0%</strong></span>
+      <span>Velocity <strong id="velReadout">0 px/s</strong></span>
+      <span>Rebounds <strong id="bounceReadout">0</strong></span>
+    </div>
+  </main>
+
+  <script type="module" src="script.js"></script>
+</body>
+</html>

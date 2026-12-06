@@ -1,17 +1,19 @@
+import { initCardPeeks } from './card-peeks.js';
+
 document.addEventListener('DOMContentLoaded', () => {
   // 1. 3-Tab HUD Switcher with ?tab= URL persistence
   const TAB_META = {
-    basic: {
-      badge: 'Beyond Glassmorphism',
-      desc: 'An interactive exploration of 50 diverse 2D/CSS web aesthetics. Dive into each folder to explore fully-realized layouts, animations, and typography pairs.'
+    css: {
+      badge: 'Beyond Glassmorphism // CSS',
+      desc: 'An interactive catalog of 50 distinct CSS web aesthetics (C-01 to C-50). Dive into each folder to explore layouts, typography pairs, and tactile interactions.'
     },
     shader: {
       badge: 'Beyond CSS Limits // WebGL & GLSL',
-      desc: 'Ten web-design shader architectures that break past CSS boundaries — from a single-shader full-page style atlas to optical Snell glass, SDF metaball UI, and raymarched portals.'
+      desc: 'Fifty web-design shader architectures (S-01 to S-50) that break past CSS boundaries: hover any card for a live procedural peek.'
     },
     kinetic: {
       badge: 'Spatial & Kinetic Web Primitives',
-      desc: 'Reusable, zero-build vanilla ES modules distilled from CyberDeck, DJwish, Library, and Labyrinth — ready to drop into new kinetic websites.'
+      desc: 'Fifty reusable, zero-build kinetic web-design concepts (K-01 to K-50) for physics-driven layouts, spatial motion, and tactile navigation.'
     }
   };
 
@@ -21,7 +23,8 @@ document.addEventListener('DOMContentLoaded', () => {
   const hubDesc = document.getElementById('hub-description');
 
   function activateTab(tabName, updateUrl = true) {
-    const validTab = TAB_META[tabName] ? tabName : 'basic';
+    const normalized = tabName === 'basic' ? 'css' : tabName;
+    const validTab = TAB_META[normalized] ? normalized : 'css';
     tabButtons.forEach((btn) => {
       const isActive = btn.dataset.tab === validTab;
       btn.classList.toggle('active', isActive);
@@ -36,7 +39,7 @@ document.addEventListener('DOMContentLoaded', () => {
     if (hubDesc) hubDesc.textContent = TAB_META[validTab].desc;
     if (updateUrl) {
       const url = new URL(window.location.href);
-      if (validTab === 'basic') {
+      if (validTab === 'css') {
         url.searchParams.delete('tab');
       } else {
         url.searchParams.set('tab', validTab);
@@ -49,11 +52,12 @@ document.addEventListener('DOMContentLoaded', () => {
     btn.addEventListener('click', () => activateTab(btn.dataset.tab, true));
   });
 
-  const initialTab = new URLSearchParams(window.location.search).get('tab') || 'basic';
+  const initialTab = new URLSearchParams(window.location.search).get('tab') || 'css';
   activateTab(initialTab, false);
+  initCardPeeks();
 
-  // 2. Dynamic theme sampling for 2Dimension-Basic cards
-  const cards = document.querySelectorAll('[data-panel="basic"] a.hub-card');
+  // 2. Dynamic theme sampling for CSS cards
+  const cards = document.querySelectorAll('[data-panel="css"] a.hub-card');
 
   cards.forEach(async (card) => {
     const href = card.getAttribute('href');

@@ -1,0 +1,60 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>22 - Frosted Ice Melt Overlay | WebGL Shader Demo</title>
+  <link rel="stylesheet" href="../shared/shader-hud.css" />
+  <link rel="stylesheet" href="./style.css" />
+</head>
+<body>
+  <main class="weather-board">
+    <section class="cabin-view">
+      <div class="board-header">
+        <div>
+          <p class="eyebrow">Arctic Window UI / Demo 22</p>
+          <h1>Frosted Glass Defrost</h1>
+        </div>
+        <div class="temp-badge">-14 C</div>
+      </div>
+
+      <p class="instruction">
+        Sweep or linger your pointer across the window pane to melt the crystalline hoarfrost into clear wet glass.
+        Notice the glistening liquid meniscus rim as the frost slowly refreezes behind you.
+      </p>
+
+      <div class="forecast-grid">
+        <div class="forecast-item">
+          <span class="time">06:00</span>
+          <strong>-16 C</strong>
+          <span>Rime Ice</span>
+        </div>
+        <div class="forecast-item">
+          <span class="time">12:00</span>
+          <strong>-11 C</strong>
+          <span>Clear Sun</span>
+        </div>
+        <div class="forecast-item">
+          <span class="time">18:00</span>
+          <strong>-14 C</strong>
+          <span>Drift Snow</span>
+        </div>
+        <div class="forecast-item">
+          <span class="time">00:00</span>
+          <strong>-19 C</strong>
+          <span>Aurora</span>
+        </div>
+      </div>
+
+      <div class="board-actions">
+        <button type="button" class="action-btn" id="refreeze-btn">Flash Refreeze</button>
+        <button type="button" class="action-btn" id="defrost-btn">Warm Defrost Sweep</button>
+      </div>
+    </section>
+  </main>
+
+  <canvas id="gl-canvas" aria-hidden="true"></canvas>
+
+  <script type="module" src="./script.js"></script>
+</body>
+</html>

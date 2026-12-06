@@ -3,7 +3,7 @@
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-  <title>04 · GPU Procedural Material Surfaces</title>
+  <title>04 - GPU Procedural Material Surfaces</title>
   <link rel="stylesheet" href="../shared/shader-hud.css" />
   <link rel="stylesheet" href="./style.css" />
 </head>
@@ -12,48 +12,160 @@
 
   <main class="shell">
     <header class="header">
-      <span class="kicker">PER-PIXEL MICRO-SURFACE BRDF · ZERO IMAGE TEXTURES</span>
+      <span class="kicker">UNIFIED UBER-BRDF SHADER - ZERO IMAGE TEXTURES</span>
       <h1>Procedural GPU Materials</h1>
-      <p>Move your cursor across the 4 material cards to sweep a real-time 3D point light over anisotropic metal, thin-film iridescence, velvet sheen, and woven carbon fiber.</p>
+      <p>Sweep your cursor over the live simulator or any of the 22 procedural GPU materials below. Click any material card to load its exact JSON parameter set, or hit Randomize to synthesize brand-new combos.</p>
     </header>
 
-    <section class="materials-grid">
-      <article class="mat-card mat-aluminum" data-mat="0">
-        <div class="mat-top">
-          <span class="mat-id">01 / ANISOTROPIC</span>
-          <span class="mat-chip">Ward BRDF</span>
+    <!-- Interactive Procedural Material Simulator -->
+    <section class="simulator" id="material-simulator" aria-label="Procedural Material Simulator">
+      <div class="sim-top-bar">
+        <div class="sim-title-group">
+          <span class="sim-kicker">UNIFIED UBER-BRDF SIMULATOR</span>
+          <h2 id="sim-preset-name">Brushed Aluminum</h2>
         </div>
-        <h2>Brushed Aluminum</h2>
-        <p>Directional micro-grooves stretch specular highlights perpendicular to the brush grain.</p>
-      </article>
+        <div class="sim-io-actions">
+          <button type="button" class="sim-btn sim-btn-primary" id="btn-randomize">Randomize</button>
+          <button type="button" class="sim-btn" id="btn-save-json">Save JSON</button>
+          <button type="button" class="sim-btn" id="btn-copy-json">Copy JSON</button>
+          <button type="button" class="sim-btn" id="btn-load-json">Load JSON</button>
+          <button type="button" class="sim-btn" id="btn-paste-toggle">Paste JSON</button>
+          <input type="file" id="input-load-json" accept=".json,application/json" hidden />
+        </div>
+      </div>
 
-      <article class="mat-card mat-oil" data-mat="1">
-        <div class="mat-top">
-          <span class="mat-id">02 / THIN-FILM</span>
-          <span class="mat-chip">Interference</span>
-        </div>
-        <h2>Oil-Slick Iridescence</h2>
-        <p>View-angle phase shift across procedural fBm film thickness creates shifting spectral bands.</p>
-      </article>
+      <div class="sim-status" id="sim-status" aria-live="polite"></div>
 
-      <article class="mat-card mat-velvet" data-mat="2">
-        <div class="mat-top">
-          <span class="mat-id">03 / MICRO-FIBER</span>
-          <span class="mat-chip">Charlie Sheen</span>
+      <div class="paste-drawer" id="paste-drawer" hidden>
+        <label for="paste-json-area" class="paste-label">Paste Material JSON</label>
+        <textarea id="paste-json-area" rows="5" spellcheck="false" placeholder='{"name":"Custom Material","pattern":1,"albedoA":"#7a8599",...}'></textarea>
+        <div class="paste-actions">
+          <button type="button" class="sim-btn sim-btn-primary" id="btn-paste-apply">Apply JSON</button>
+          <button type="button" class="sim-btn" id="btn-paste-cancel">Cancel</button>
         </div>
-        <h2>Royal Velvet Sheen</h2>
-        <p>Inverted grazing Fresnel lobe mimics upright textile fibers catching rim light along edges.</p>
-      </article>
+      </div>
 
-      <article class="mat-card mat-carbon" data-mat="3">
-        <div class="mat-top">
-          <span class="mat-id">04 / TWILL WEAVE</span>
-          <span class="mat-chip">2×2 Normal Map</span>
+      <div class="sim-body">
+        <div class="sim-preview-col">
+          <div class="sim-preview" id="sim-preview" tabindex="0" role="application" aria-label="Interactive GPU material preview. Move cursor to light or drag to tilt light angle.">
+            <div class="sim-preview-overlay">
+              <span class="sim-hint" id="sim-light-hint">Move cursor to light - Drag to tilt angle</span>
+              <button type="button" class="sim-reset-tilt" id="btn-reset-tilt" hidden>Reset Tilt</button>
+            </div>
+          </div>
+          <div class="sim-meta-row">
+            <span class="sim-meta-tag" id="sim-pattern-badge">Pattern: Brushed Anisotropic</span>
+            <span class="sim-meta-tag">100% Procedural GLSL</span>
+          </div>
         </div>
-        <h2>Woven Carbon Fiber</h2>
-        <p>Orthogonal warp and weft tow bundles flip anisotropic highlight axes per woven cell.</p>
-      </article>
+
+        <div class="sim-controls" id="sim-controls">
+          <div class="ctrl-row ctrl-full">
+            <label for="ctrl-pattern">Pattern Type</label>
+            <select id="ctrl-pattern" class="ctrl-select">
+              <option value="0">0 - Smooth</option>
+              <option value="1">1 - Brushed Anisotropic</option>
+              <option value="2">2 - Twill Weave</option>
+              <option value="3">3 - Voronoi Hammered</option>
+              <option value="4">4 - Damascus Flow</option>
+              <option value="5">5 - Wood Grain</option>
+              <option value="6">6 - Micro-Prism</option>
+              <option value="7">7 - Pebbled Leather</option>
+              <option value="8">8 - Kintsugi Veins</option>
+              <option value="9">9 - Liquid Ripple</option>
+              <option value="10">10 - Faceted Crystal</option>
+              <option value="11">11 - Wind-Swept Silk</option>
+              <option value="12">12 - Bio-Flesh Subsurface</option>
+              <option value="13">13 - Glacial Ice Cracks</option>
+              <option value="14">14 - Molten Magma Crust</option>
+              <option value="15">15 - Iridescent Scales</option>
+            </select>
+          </div>
+
+          <div class="ctrl-colors">
+            <label class="color-field">
+              <span>Albedo A</span>
+              <div class="color-input-wrap">
+                <input type="color" id="ctrl-albedoA" value="#6b7585" />
+                <code id="val-albedoA">#6b7585</code>
+              </div>
+            </label>
+            <label class="color-field">
+              <span>Albedo B</span>
+              <div class="color-input-wrap">
+                <input type="color" id="ctrl-albedoB" value="#95a1b3" />
+                <code id="val-albedoB">#95a1b3</code>
+              </div>
+            </label>
+            <label class="color-field">
+              <span>Accent / Rim</span>
+              <div class="color-input-wrap">
+                <input type="color" id="ctrl-accent" value="#dce8ff" />
+                <code id="val-accent">#dce8ff</code>
+              </div>
+            </label>
+          </div>
+
+          <div class="ctrl-sliders">
+            <label class="slider-field">
+              <div class="slider-head"><span>Metallic</span><code id="val-metallic">0.92</code></div>
+              <input type="range" id="ctrl-metallic" min="0" max="1" step="0.01" value="0.92" />
+            </label>
+            <label class="slider-field">
+              <div class="slider-head"><span>Roughness</span><code id="val-roughness">0.36</code></div>
+              <input type="range" id="ctrl-roughness" min="0.05" max="1" step="0.01" value="0.36" />
+            </label>
+            <label class="slider-field">
+              <div class="slider-head"><span>Clearcoat</span><code id="val-clearcoat">0.20</code></div>
+              <input type="range" id="ctrl-clearcoat" min="0" max="1" step="0.01" value="0.20" />
+            </label>
+            <label class="slider-field">
+              <div class="slider-head"><span>Pattern Scale</span><code id="val-scale">1.00</code></div>
+              <input type="range" id="ctrl-scale" min="0.3" max="3" step="0.05" value="1.00" />
+            </label>
+            <label class="slider-field">
+              <div class="slider-head"><span>Pattern Depth / Bump</span><code id="val-depth">0.55</code></div>
+              <input type="range" id="ctrl-depth" min="0" max="1.5" step="0.02" value="0.55" />
+            </label>
+            <label class="slider-field">
+              <div class="slider-head"><span>Anisotropy</span><code id="val-anisotropy">0.88</code></div>
+              <input type="range" id="ctrl-anisotropy" min="0" max="1" step="0.01" value="0.88" />
+            </label>
+            <label class="slider-field">
+              <div class="slider-head"><span>Iridescence / Thin-Film</span><code id="val-iridescence">0.08</code></div>
+              <input type="range" id="ctrl-iridescence" min="0" max="1.5" step="0.02" value="0.08" />
+            </label>
+            <label class="slider-field">
+              <div class="slider-head"><span>Fresnel Sheen</span><code id="val-sheen">0.12</code></div>
+              <input type="range" id="ctrl-sheen" min="0" max="1.5" step="0.02" value="0.12" />
+            </label>
+            <label class="slider-field">
+              <div class="slider-head"><span>Flake / Sparkle Density</span><code id="val-sparkles">0.05</code></div>
+              <input type="range" id="ctrl-sparkles" min="0" max="1" step="0.01" value="0.05" />
+            </label>
+            <label class="slider-field">
+              <div class="slider-head"><span>Subsurface Scattering</span><code id="val-subsurface">0.00</code></div>
+              <input type="range" id="ctrl-subsurface" min="0" max="1.2" step="0.02" value="0.00" />
+            </label>
+            <label class="slider-field">
+              <div class="slider-head"><span>Flow / Wind Speed</span><code id="val-flow">0.50</code></div>
+              <input type="range" id="ctrl-flow" min="0" max="2.5" step="0.05" value="0.50" />
+            </label>
+            <label class="slider-field">
+              <div class="slider-head"><span>Emissive / Vein Glow</span><code id="val-emissive">0.00</code></div>
+              <input type="range" id="ctrl-emissive" min="0" max="1.5" step="0.02" value="0.00" />
+            </label>
+          </div>
+        </div>
+      </div>
     </section>
+
+    <div class="section-head">
+      <h2>22 Procedural Material Presets</h2>
+      <span>Click any card to load into the simulator</span>
+    </div>
+
+    <section class="materials-grid" id="materials-grid"></section>
   </main>
 
   <script type="module" src="./script.js"></script>

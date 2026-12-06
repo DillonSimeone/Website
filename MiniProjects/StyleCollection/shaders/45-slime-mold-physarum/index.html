@@ -1,0 +1,64 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>45 - Slime Mold Physarum | WebGL Shader</title>
+  <link rel="stylesheet" href="../shared/shader-hud.css" />
+  <link rel="stylesheet" href="./style.css" />
+</head>
+<body>
+  <canvas id="gl-canvas" aria-hidden="true"></canvas>
+
+  <main class="bio-stage">
+    <header class="bio-header">
+      <span class="bio-kicker">PHYSARUM POLYCEPHALUM // 45</span>
+      <h1>Slime Mold Transport</h1>
+      <p>
+        Click any nutrient node card to toggle it active or dormant, or glide your pointer to attract
+        foraging tendrils. Bioluminescent cytoplasmic veins dynamically branch and pulse between active hubs.
+      </p>
+    </header>
+
+    <section class="node-grid" aria-label="Nutrient Network Nodes">
+      <article class="bio-card is-active" data-bio-node="0">
+        <div class="node-head">
+          <span class="node-id">HUB-ALPHA</span>
+          <span class="node-state">ACTIVE</span>
+        </div>
+        <h2>Primary Nutrient Core</h2>
+        <p>High-flow cytoplasmic junction sustaining long-range shuttle streaming.</p>
+      </article>
+
+      <article class="bio-card is-active" data-bio-node="1">
+        <div class="node-head">
+          <span class="node-id">HUB-BETA</span>
+          <span class="node-state">ACTIVE</span>
+        </div>
+        <h2>Sensory Chemotaxis</h2>
+        <p>Oscillating protoplasmic tips reinforce shortest-path transport links.</p>
+      </article>
+
+      <article class="bio-card is-active" data-bio-node="2">
+        <div class="node-head">
+          <span class="node-id">HUB-GAMMA</span>
+          <span class="node-state">ACTIVE</span>
+        </div>
+        <h2>Adaptive Relay</h2>
+        <p>Redundant branching filaments reroute automatically when a neighbor sleeps.</p>
+      </article>
+
+      <article class="bio-card is-active" data-bio-node="3">
+        <div class="node-head">
+          <span class="node-id">HUB-DELTA</span>
+          <span class="node-state">ACTIVE</span>
+        </div>
+        <h2>Spore Reserve</h2>
+        <p>Peripheral metabolic sink drawing rhythmic peristaltic nutrient pulses.</p>
+      </article>
+    </section>
+  </main>
+
+  <script type="module" src="./script.js"></script>
+</body>
+</html>

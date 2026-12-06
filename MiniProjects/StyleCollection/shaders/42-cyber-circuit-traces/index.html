@@ -1,0 +1,64 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>42 - Cyber Circuit Traces | WebGL Shader</title>
+  <link rel="stylesheet" href="../shared/shader-hud.css" />
+  <link rel="stylesheet" href="./style.css" />
+</head>
+<body>
+  <canvas id="gl-canvas" aria-hidden="true"></canvas>
+
+  <main class="pcb-stage">
+    <header class="pcb-header">
+      <span class="pcb-kicker">PCB INTERCONNECT FABRIC // 42</span>
+      <h1>Cyber Circuit Traces</h1>
+      <p>
+        Hover over any compute module below to dynamically route high-speed data packets
+        across procedural copper PCB traces, solder vias, and bus channels toward that node.
+      </p>
+    </header>
+
+    <section class="module-grid" aria-label="Hardware Modules">
+      <article class="pcb-card is-active" data-node-idx="0">
+        <div class="card-top">
+          <span class="bus-tag">BUS-01 // PCIe-5</span>
+          <span class="led-dot"></span>
+        </div>
+        <h2>Neural Matrix Core</h2>
+        <p>128-lane systolic array receiving low-latency weight tensors over differential pairs.</p>
+      </article>
+
+      <article class="pcb-card" data-node-idx="1">
+        <div class="card-top">
+          <span class="bus-tag">BUS-02 // HBM3E</span>
+          <span class="led-dot"></span>
+        </div>
+        <h2>Memory Controller</h2>
+        <p>Stacked high-bandwidth memory channel with impedance-matched copper routing.</p>
+      </article>
+
+      <article class="pcb-card" data-node-idx="2">
+        <div class="card-top">
+          <span class="bus-tag">BUS-03 // SerDes</span>
+          <span class="led-dot"></span>
+        </div>
+        <h2>Optical Transceiver</h2>
+        <p>400G PAM4 serializer fabric bridging board traces to external fiber trunks.</p>
+      </article>
+
+      <article class="pcb-card" data-node-idx="3">
+        <div class="card-top">
+          <span class="bus-tag">BUS-04 // PMIC</span>
+          <span class="led-dot"></span>
+        </div>
+        <h2>Power Delivery Stage</h2>
+        <p>Multi-phase VRM telemetry bus balancing thermal load across copper planes.</p>
+      </article>
+    </section>
+  </main>
+
+  <script type="module" src="./script.js"></script>
+</body>
+</html>

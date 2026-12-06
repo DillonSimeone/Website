@@ -5,58 +5,58 @@ import { initKineticDemoUI } from '../shared/kinetic-demo-ui.js';
 const POSES = {
   overview: {
     label: 'Overview',
-    caption: 'Balanced establishing angle framing the full CyberDeck rig.',
-    camX: 5.5,
-    camY: 3.4,
-    camZ: 6.4,
+    caption: 'Balanced establishing angle framing the levitating gyroscope sculpture and rear display.',
+    camX: 5.8,
+    camY: 3.6,
+    camZ: 6.6,
     lookX: 0,
-    lookY: 0.4,
-    lookZ: 0,
+    lookY: 1.55,
+    lookZ: -0.2,
     fov: 44,
   },
   console: {
-    label: 'Deck Console',
-    caption: 'Tight low-angle focus on the holographic keyboard & display array.',
-    camX: 0.4,
-    camY: 1.5,
-    camZ: 3.3,
+    label: 'Stage Front',
+    caption: 'Low-angle frontal framing across the pedestal emitter toward the suspended core.',
+    camX: 0.45,
+    camY: 1.45,
+    camZ: 4.4,
     lookX: 0,
-    lookY: 0.75,
-    lookZ: -0.3,
-    fov: 38,
+    lookY: 1.75,
+    lookZ: -0.4,
+    fov: 40,
   },
   reactor: {
-    label: 'Core Reactor',
-    caption: 'Close-up macro framing of the rotating energy core.',
-    camX: -2.4,
-    camY: 1.9,
-    camZ: 2.5,
+    label: 'Core Macro',
+    caption: 'Close-up macro framing of the counter-rotating gyroscope assembly.',
+    camX: -2.2,
+    camY: 2.35,
+    camZ: 2.6,
     lookX: 0,
-    lookY: 1.15,
-    lookZ: 0,
+    lookY: 1.95,
+    lookZ: 0.15,
     fov: 34,
   },
   profile: {
     label: 'Side Profile',
-    caption: 'Architectural side elevation highlighting chassis silhouette.',
-    camX: 7.2,
-    camY: 1.4,
-    camZ: 0.2,
+    caption: 'Architectural side elevation highlighting the vertical clearance between pedestal, core, and backdrop.',
+    camX: 7.4,
+    camY: 1.95,
+    camZ: 0.15,
     lookX: 0,
-    lookY: 0.7,
-    lookZ: 0,
-    fov: 40,
+    lookY: 1.6,
+    lookZ: -0.35,
+    fov: 38,
   },
   overhead: {
     label: 'Overhead',
-    caption: 'Top-down schematic vantage over the grid floor.',
-    camX: 0.2,
-    camY: 8.2,
-    camZ: 1.8,
+    caption: 'Top-down schematic vantage over the circular stage plinth and grid.',
+    camX: 0.15,
+    camY: 8.6,
+    camZ: 2.1,
     lookX: 0,
-    lookY: 0,
-    lookZ: 0,
-    fov: 48,
+    lookY: 0.8,
+    lookZ: -0.2,
+    fov: 46,
   },
 };
 
@@ -68,7 +68,7 @@ const buttonsWrap = document.getElementById('pose-buttons');
 // Three.js Scene
 const scene = new THREE.Scene();
 scene.background = new THREE.Color(0x070b14);
-scene.fog = new THREE.FogExp2(0x070b14, 0.065);
+scene.fog = new THREE.FogExp2(0x070b14, 0.055);
 
 const camera = new THREE.PerspectiveCamera(44, window.innerWidth / window.innerHeight, 0.1, 100);
 const renderer = new THREE.WebGLRenderer({ antialias: true });
@@ -77,63 +77,128 @@ renderer.setSize(window.innerWidth, window.innerHeight);
 mount.appendChild(renderer.domElement);
 
 // Lighting
-scene.add(new THREE.AmbientLight(0x64748b, 0.7));
-const keyLight = new THREE.PointLight(0x38bdf8, 28, 18);
-keyLight.position.set(4, 5, 4);
+scene.add(new THREE.AmbientLight(0x64748b, 0.85));
+const keyLight = new THREE.PointLight(0x38bdf8, 32, 22);
+keyLight.position.set(4.5, 5.5, 4.5);
 scene.add(keyLight);
 
-const rimLight = new THREE.PointLight(0xa855f7, 22, 18);
-rimLight.position.set(-4, 3, -4);
+const rimLight = new THREE.PointLight(0xa855f7, 26, 22);
+rimLight.position.set(-4.5, 3.8, -4.0);
 scene.add(rimLight);
 
+const underGlow = new THREE.PointLight(0x0ea5e9, 12, 8);
+underGlow.position.set(0, 0.7, 0.15);
+scene.add(underGlow);
+
 // Grid floor
-const grid = new THREE.GridHelper(24, 24, 0x38bdf8, 0x1e293b);
+const grid = new THREE.GridHelper(28, 28, 0x38bdf8, 0x1e293b);
 scene.add(grid);
 
-// CyberDeck centerpiece assembly
-const deckGroup = new THREE.Group();
-scene.add(deckGroup);
+// Stage assembly
+const stageGroup = new THREE.Group();
+scene.add(stageGroup);
 
-const chassisMat = new THREE.MeshStandardMaterial({
+// Stepped cylindrical pedestal (y: 0 -> 0.36)
+const plinthMat = new THREE.MeshStandardMaterial({
   color: 0x111827,
-  metalness: 0.75,
+  metalness: 0.78,
   roughness: 0.28,
 });
-const chassis = new THREE.Mesh(new THREE.BoxGeometry(3.2, 0.35, 2.0), chassisMat);
-chassis.position.y = 0.22;
-deckGroup.add(chassis);
+const basePlinth = new THREE.Mesh(new THREE.CylinderGeometry(1.85, 2.05, 0.22, 32), plinthMat);
+basePlinth.position.set(0, 0.11, 0.15);
+stageGroup.add(basePlinth);
+
+const topPlinth = new THREE.Mesh(new THREE.CylinderGeometry(1.32, 1.48, 0.14, 32), plinthMat);
+topPlinth.position.set(0, 0.29, 0.15);
+stageGroup.add(topPlinth);
+
+// Emissive levitation ring on pedestal top (y = 0.37)
+const emitterMat = new THREE.MeshStandardMaterial({
+  color: 0x38bdf8,
+  emissive: 0x0284c7,
+  emissiveIntensity: 1.4,
+  roughness: 0.2,
+});
+const emitterRing = new THREE.Mesh(new THREE.TorusGeometry(0.95, 0.032, 16, 64), emitterMat);
+emitterRing.rotation.x = Math.PI / 2;
+emitterRing.position.set(0, 0.375, 0.15);
+stageGroup.add(emitterRing);
+
+// Rear architectural display wall placed well back at z = -2.35 (clear of centerpiece)
+const frameMat = new THREE.MeshStandardMaterial({
+  color: 0x1e293b,
+  metalness: 0.82,
+  roughness: 0.26,
+});
+const screenFrame = new THREE.Mesh(new THREE.BoxGeometry(3.45, 1.78, 0.12), frameMat);
+screenFrame.position.set(0, 1.75, -2.42);
+stageGroup.add(screenFrame);
 
 const screenMat = new THREE.MeshStandardMaterial({
   color: 0x0ea5e9,
-  emissive: 0x0284c7,
-  emissiveIntensity: 0.85,
-  roughness: 0.2,
-  metalness: 0.3,
+  emissive: 0x0369a1,
+  emissiveIntensity: 0.75,
+  roughness: 0.18,
+  metalness: 0.35,
 });
-const screen = new THREE.Mesh(new THREE.BoxGeometry(2.6, 1.25, 0.08), screenMat);
-screen.position.set(0, 1.15, -0.78);
-screen.rotation.x = -0.18;
-deckGroup.add(screen);
+const screen = new THREE.Mesh(new THREE.BoxGeometry(3.15, 1.5, 0.05), screenMat);
+screen.position.set(0, 1.75, -2.34);
+stageGroup.add(screen);
 
-// Rotating core torus knot
-const coreMat = new THREE.MeshStandardMaterial({
+// Levitating gyroscope centerpiece floating cleanly at y = 1.95, z = 0.15
+// Max radius = 0.74 -> lowest point y = 1.21 (0.84 units above pedestal, 1.75 units ahead of rear display)
+const centerpiece = new THREE.Group();
+centerpiece.position.set(0, 1.95, 0.15);
+stageGroup.add(centerpiece);
+
+const ringMatA = new THREE.MeshStandardMaterial({
+  color: 0x38bdf8,
+  emissive: 0x0284c7,
+  emissiveIntensity: 0.65,
+  metalness: 0.85,
+  roughness: 0.2,
+});
+const outerRing = new THREE.Mesh(new THREE.TorusGeometry(0.72, 0.026, 18, 72), ringMatA);
+centerpiece.add(outerRing);
+
+const ringMatB = new THREE.MeshStandardMaterial({
   color: 0xc084fc,
   emissive: 0x7e22ce,
+  emissiveIntensity: 0.75,
+  metalness: 0.85,
+  roughness: 0.2,
+});
+const innerRing = new THREE.Mesh(new THREE.TorusGeometry(0.54, 0.022, 16, 60), ringMatB);
+centerpiece.add(innerRing);
+
+const coreSolidMat = new THREE.MeshStandardMaterial({
+  color: 0xa855f7,
+  emissive: 0x6b21a8,
+  emissiveIntensity: 0.85,
+  metalness: 0.4,
+  roughness: 0.22,
+  flatShading: true,
+});
+const coreSolid = new THREE.Mesh(new THREE.IcosahedronGeometry(0.28, 0), coreSolidMat);
+centerpiece.add(coreSolid);
+
+const coreWireMat = new THREE.MeshStandardMaterial({
+  color: 0x7dd3fc,
+  emissive: 0x38bdf8,
   emissiveIntensity: 0.9,
   wireframe: true,
 });
-const core = new THREE.Mesh(new THREE.TorusKnotGeometry(0.55, 0.16, 84, 14), coreMat);
-core.position.set(0, 1.2, 0.15);
-deckGroup.add(core);
+const coreWire = new THREE.Mesh(new THREE.IcosahedronGeometry(0.38, 1), coreWireMat);
+centerpiece.add(coreWire);
 
-// Accent pillars
-const pillarGeo = new THREE.BoxGeometry(0.18, 2.2, 0.18);
+// Framing architectural pillars well outside the central stage
+const pillarGeo = new THREE.BoxGeometry(0.18, 2.7, 0.18);
 const pillarMat = new THREE.MeshStandardMaterial({ color: 0x1e293b, metalness: 0.8, roughness: 0.3 });
 [
-  [-2.6, 1.1, -1.8],
-  [2.6, 1.1, -1.8],
-  [-2.6, 1.1, 1.8],
-  [2.6, 1.1, 1.8],
+  [-3.2, 1.35, -2.2],
+  [3.2, 1.35, -2.2],
+  [-3.2, 1.35, 2.2],
+  [3.2, 1.35, 2.2],
 ].forEach(([x, y, z]) => {
   const p = new THREE.Mesh(pillarGeo, pillarMat);
   p.position.set(x, y, z);
@@ -170,8 +235,17 @@ const director = createPoseDirector({
     camera.updateProjectionMatrix();
     camera.lookAt(values.lookX, values.lookY, values.lookZ);
 
-    core.rotation.y = elapsed * 0.65;
-    core.rotation.x = elapsed * 0.35;
+    // Gentle levitation bob (stays well above pedestal)
+    centerpiece.position.y = 1.95 + Math.sin(elapsed * 1.4) * 0.08;
+    outerRing.rotation.y = elapsed * 0.62;
+    outerRing.rotation.x = elapsed * 0.28;
+    innerRing.rotation.x = -elapsed * 0.85;
+    innerRing.rotation.z = elapsed * 0.45;
+    coreSolid.rotation.y = elapsed * 0.9;
+    coreSolid.rotation.x = elapsed * 0.5;
+    coreWire.rotation.y = -elapsed * 0.45;
+    coreWire.rotation.z = elapsed * 0.35;
+
     renderer.render(scene, camera);
   },
 });
@@ -188,8 +262,7 @@ for (const [key, pose] of Object.entries(POSES)) {
 }
 
 initKineticDemoUI({
-  title: '02 · Pose Director',
-  sourceNote: 'Inspired by CyberDeck',
+  title: '02 - Pose Director',
   controls: [
     {
       id: 'pose',
@@ -212,8 +285,8 @@ initKineticDemoUI({
 
 const director = createPoseDirector({
   poses: {
-    overview: { camX: 5.5, camY: 3.4, camZ: 6.4, fov: 44 },
-    console:  { camX: 0.4, camY: 1.5, camZ: 3.3, fov: 38 },
+    overview: { camX: 5.8, camY: 3.6, camZ: 6.6, fov: 44 },
+    console:  { camX: 0.45, camY: 1.45, camZ: 4.4, fov: 40 },
   },
   initialPose: 'overview',
   stiffness: 110,

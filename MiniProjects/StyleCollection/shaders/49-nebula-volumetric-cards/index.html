@@ -1,0 +1,52 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>49 - Nebula Volumetric Cards | WebGL Shader</title>
+  <link rel="stylesheet" href="../shared/shader-hud.css" />
+  <link rel="stylesheet" href="./style.css" />
+</head>
+<body>
+  <canvas id="gl-canvas" aria-hidden="true"></canvas>
+
+  <main class="cosmos-stage">
+    <header class="cosmos-header">
+      <span class="cosmos-kicker">DEEP-SKY VOLUMETRICS // 49</span>
+      <h1>Nebula Volumetric Cards</h1>
+      <p>
+        Move your pointer to shift the deep-space parallax camera inside each dark feature card.
+        Every card renders its own multi-layered FBM emission nebula and three-stratum twinkling starfield.
+      </p>
+    </header>
+
+    <section class="nebula-grid" aria-label="Volumetric Space Feature Cards">
+      <article class="nebula-card" data-nebula-card>
+        <div class="card-badge">NGC-1976 // ORION</div>
+        <div class="card-body">
+          <h2>Ionized Violet Cloud</h2>
+          <p>Multi-octave domain-warped FBM gas strata illuminated by young O-type core stars.</p>
+        </div>
+      </article>
+
+      <article class="nebula-card" data-nebula-card>
+        <div class="card-badge">NGC-3372 // CARINA</div>
+        <div class="card-body">
+          <h2>Golden Dust Pillars</h2>
+          <p>Warm amber volumetric filaments drifting across a deep three-layer parallax starfield.</p>
+        </div>
+      </article>
+
+      <article class="nebula-card" data-nebula-card>
+        <div class="card-badge">NGC-6960 // VEIL</div>
+        <div class="card-body">
+          <h2>Emerald Shock Front</h2>
+          <p>Expanding supernova remnant wisps layered with subtle glass viewport edge highlights.</p>
+        </div>
+      </article>
+    </section>
+  </main>
+
+  <script type="module" src="./script.js"></script>
+</body>
+</html>

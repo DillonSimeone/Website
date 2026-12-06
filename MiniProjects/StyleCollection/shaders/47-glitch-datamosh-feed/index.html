@@ -1,0 +1,50 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>47 - Glitch Datamosh Feed | WebGL Shader</title>
+  <link rel="stylesheet" href="../shared/shader-hud.css" />
+  <link rel="stylesheet" href="./style.css" />
+</head>
+<body>
+  <canvas id="gl-canvas" aria-hidden="true"></canvas>
+
+  <main class="mosh-stage">
+    <header class="mosh-header">
+      <span class="mosh-kicker">MPEG MOTION-VECTOR STREAM // 47</span>
+      <h1>Glitch Datamosh Feed</h1>
+      <p>
+        Click and drag across the feed to inject directional macroblock displacement and motion-vector
+        smearing, or fire a full I-frame corruption burst below.
+      </p>
+      <div class="mosh-bar">
+        <button type="button" id="glitch-pulse-btn" class="mosh-btn">Trigger Glitch Pulse</button>
+        <span class="mosh-status" id="mosh-status">STREAM: SYNCED // 4:2:0</span>
+      </div>
+    </header>
+
+    <section class="feed-grid" aria-label="Telemetry Stream Cards">
+      <article class="feed-card">
+        <span class="feed-ch">CH-01 // I-FRAME</span>
+        <h2>Macroblock Quantizer</h2>
+        <p>16x16 block partitions shear along live pointer velocity vectors.</p>
+      </article>
+
+      <article class="feed-card">
+        <span class="feed-ch">CH-02 // P-FRAME</span>
+        <h2>Chroma Subsampling</h2>
+        <p>Luminance and chrominance channels desynchronize during packet loss.</p>
+      </article>
+
+      <article class="feed-card">
+        <span class="feed-ch">CH-03 // BITROT</span>
+        <h2>Scanline Tear</h2>
+        <p>Horizontal sync slips slice broadcast test bars into smeared bands.</p>
+      </article>
+    </section>
+  </main>
+
+  <script type="module" src="./script.js"></script>
+</body>
+</html>

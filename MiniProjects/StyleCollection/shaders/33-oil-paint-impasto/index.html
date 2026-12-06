@@ -1,0 +1,43 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>33 - Oil Paint Impasto | WebGL Shader Demo</title>
+  <link rel="stylesheet" href="../shared/shader-hud.css" />
+  <link rel="stylesheet" href="style.css" />
+</head>
+<body>
+  <canvas id="gl-canvas" aria-hidden="true"></canvas>
+  <div class="css-fallback-bg" aria-hidden="true"></div>
+
+  <main class="gallery-wrap">
+    <section class="placard">
+      <span class="catalogue">Exhibition No. 33 // Procedural Oil on Canvas</span>
+      <h1>Impasto Brushstroke Relief</h1>
+      <p>
+        Move the gallery spotlight with your pointer to rake specular varnish highlights across
+        thick directional paint ridges and bristle grooves computed in real time.
+      </p>
+      <div class="pigments" role="group" aria-label="Oil pigment palettes">
+        <button type="button" class="pigment-btn is-active" data-palette="0">Ultramarine &amp; Ochre</button>
+        <button type="button" class="pigment-btn" data-palette="1">Vermilion &amp; Sage</button>
+        <button type="button" class="pigment-btn" data-palette="2">Prussian &amp; Gold</button>
+      </div>
+    </section>
+
+    <section class="notes" aria-label="Technical studio notes">
+      <article class="note-card">
+        <h2>Flow-Field Bristle Ridges</h2>
+        <p>Domain-warped anisotropic noise stretches pigment along swirling palette-knife vectors.</p>
+      </article>
+      <article class="note-card">
+        <h2>Specular Paint Crests</h2>
+        <p>Finite-difference height gradients generate surface normals for glossy linseed-oil highlights.</p>
+      </article>
+    </section>
+  </main>
+
+  <script type="module" src="script.js"></script>
+</body>
+</html>

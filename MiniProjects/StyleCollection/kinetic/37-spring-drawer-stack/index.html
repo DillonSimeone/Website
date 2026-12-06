@@ -1,0 +1,26 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Spring Drawer Stack</title>
+  <link rel="stylesheet" href="../shared/kinetic-demo-ui.css">
+  <link rel="stylesheet" href="./style.css">
+</head>
+<body>
+  <main class="cabinet-stage">
+    <header class="cabinet-head">
+      <p class="eyebrow">Tactile Archival Stack</p>
+      <h1>Spring Drawer Stack</h1>
+      <p class="subcopy">Click any drawer tab or pull its handle right to slide it out with damped spring overshoot. Opening a drawer automatically tucks its siblings.</p>
+    </header>
+
+    <section class="cabinet-body" id="cabinetBody" aria-label="Horizontal file drawers">
+      <div class="cabinet-spine" aria-hidden="true"></div>
+      <div class="drawer-stack" id="drawerStack"></div>
+    </section>
+  </main>
+
+  <script type="module" src="./script.js"></script>
+</body>
+</html>

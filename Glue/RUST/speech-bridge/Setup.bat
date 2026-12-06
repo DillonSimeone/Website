@@ -17,8 +17,12 @@ if %ERRORLEVEL% NEQ 0 (
     exit /b %ERRORLEVEL%
 )
 echo.
-echo [DONE] Speech Bridge is ready! Launching speech-bridge.exe...
-if exist "%~dp0speech-bridge.exe" (
-    start "" "%~dp0speech-bridge.exe"
+if not exist "%~dp0speech-bridge.exe" (
+    echo [ERROR] speech-bridge.exe was not found in %~dp0
+    echo         Download SpeechBridge.zip or build from source with "cargo build --release".
+    pause
+    exit /b 1
 )
+echo [DONE] Speech Bridge is ready! Launching speech-bridge.exe...
+start "" "%~dp0speech-bridge.exe"
 pause

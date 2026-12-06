@@ -1,0 +1,30 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>10 - Inertial Card Deck | Kinetic Kit</title>
+  <link rel="stylesheet" href="../shared/kinetic-demo-ui.css" />
+  <link rel="stylesheet" href="./style.css" />
+</head>
+<body>
+  <main class="deck-page">
+    <header class="deck-header">
+      <h1>Inertial Card Deck</h1>
+      <p>Grab and flick the top card in any direction with angular momentum, or release gently to watch it spring back into the 3D stack.</p>
+      <div class="deck-status" id="deck-status">6 / 6 cards remaining</div>
+    </header>
+
+    <section id="deck-mount" class="deck-mount" aria-label="Inertial 3D card stack"></section>
+
+    <div class="deck-actions">
+      <button type="button" class="deck-btn" id="btn-left">Flick Left</button>
+      <button type="button" class="deck-btn" id="btn-undo">Undo Card</button>
+      <button type="button" class="deck-btn" id="btn-reset">Reshuffle</button>
+      <button type="button" class="deck-btn" id="btn-right">Flick Right</button>
+    </div>
+  </main>
+
+  <script type="module" src="./script.js"></script>
+</body>
+</html>

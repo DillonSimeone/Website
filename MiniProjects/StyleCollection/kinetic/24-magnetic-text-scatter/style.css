@@ -1,0 +1,124 @@
+*,
+*::before,
+*::after {
+  box-sizing: border-box;
+}
+
+:root {
+  --bg: #09090c;
+  --ink: #f6f4ef;
+  --muted: #8b8d98;
+  --coral: #ff5b37;
+  --cyan: #38bdf8;
+}
+
+html,
+body {
+  margin: 0;
+  padding: 0;
+  width: 100%;
+  height: 100%;
+  overflow: hidden;
+  background: var(--bg);
+  color: var(--ink);
+  font-family: 'Inter', -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif;
+}
+
+.field-stage {
+  position: relative;
+  width: 100%;
+  height: 100%;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  padding: 72px 24px 36px;
+  user-select: none;
+  background-image:
+    linear-gradient(rgba(255, 255, 255, 0.03) 1px, transparent 1px),
+    linear-gradient(90deg, rgba(255, 255, 255, 0.03) 1px, transparent 1px);
+  background-size: 48px 48px;
+}
+
+.cursor-ring {
+  position: fixed;
+  top: 0;
+  left: 0;
+  width: 240px;
+  height: 240px;
+  border-radius: 50%;
+  border: 1px solid rgba(56, 189, 248, 0.25);
+  background: radial-gradient(circle, rgba(56, 189, 248, 0.08), transparent 68%);
+  pointer-events: none;
+  opacity: 0;
+  transform: translate3d(-999px, -999px, 0);
+  transition: opacity 0.2s ease;
+  z-index: 1;
+}
+
+.cursor-ring.is-visible {
+  opacity: 1;
+}
+
+.poster {
+  position: relative;
+  z-index: 2;
+  text-align: center;
+  max-width: 1040px;
+}
+
+.poster-kicker {
+  margin: 0 0 18px;
+  font-family: 'JetBrains Mono', ui-monospace, monospace;
+  font-size: 11px;
+  letter-spacing: 0.24em;
+  color: var(--cyan);
+}
+
+.scatter-headline {
+  margin: 0;
+  font-size: clamp(46px, 10.5vw, 134px);
+  font-weight: 900;
+  line-height: 0.96;
+  letter-spacing: -0.04em;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 8px;
+}
+
+.headline-line {
+  display: inline-flex;
+  justify-content: center;
+  white-space: pre;
+}
+
+.glyph {
+  display: inline-block;
+  will-change: transform, color;
+  transform-origin: center center;
+  transition: color 0.12s linear;
+}
+
+.glyph-space {
+  display: inline-block;
+  width: 0.3em;
+}
+
+.poster-sub {
+  margin: 28px auto 0;
+  max-width: 520px;
+  font-size: 14px;
+  line-height: 1.6;
+  color: var(--muted);
+}
+
+.field-footer {
+  position: fixed;
+  bottom: 22px;
+  left: 24px;
+  font-family: 'JetBrains Mono', ui-monospace, monospace;
+  font-size: 11px;
+  color: var(--muted);
+  z-index: 2;
+}

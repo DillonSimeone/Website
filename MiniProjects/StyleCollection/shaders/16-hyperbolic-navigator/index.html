@@ -1,0 +1,41 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>16 - Non-Euclidean Hyperbolic Content Navigator</title>
+  <link rel="stylesheet" href="../shared/shader-hud.css" />
+  <link rel="stylesheet" href="style.css" />
+</head>
+<body>
+  <canvas id="hyp-canvas" aria-label="Hyperbolic content navigator"></canvas>
+
+  <header class="hyp-header">
+    <span class="hyp-kicker">Poincare Disk + Non-Euclidean Magnification</span>
+    <h1>Hyperbolic Content Navigator</h1>
+    <p>Glide across 36 visual archive tiles to bend space smoothly under your cursor with zero DOM reflow. Click any tile to inspect its metadata.</p>
+  </header>
+
+  <aside class="hyp-inspector" id="tile-inspector" aria-live="polite">
+    <div class="hi-top">
+      <span class="hi-code" id="hi-code">C-03</span>
+      <span class="hi-cat" id="hi-cat">OPTICS</span>
+    </div>
+    <h2 id="hi-title">Poincare Geodesic</h2>
+    <p id="hi-desc">Hover or click any tile inside the hyperbolic lens to inspect its archive record and non-Euclidean grid coordinates.</p>
+    <div class="hi-meta">
+      <div><span>Grid Cell</span><strong id="hi-cell">Col 3 / Row 3</strong></div>
+      <div><span>Metric</span><strong id="hi-metric">ds^2 = 4|dz|^2</strong></div>
+    </div>
+    <div class="hi-actions">
+      <button type="button" class="hi-btn" id="btn-reset-focus">Center Origin</button>
+      <button type="button" class="hi-btn" id="btn-random-tile">Jump Random</button>
+    </div>
+  </aside>
+
+  <!-- Flat Euclidean CSS grid revealed only in CSS Fallback mode -->
+  <section class="fallback-grid" id="fallback-grid" aria-label="Flat CSS fallback tile grid"></section>
+
+  <script type="module" src="script.js"></script>
+</body>
+</html>

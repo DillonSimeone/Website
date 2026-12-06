@@ -1,0 +1,31 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Gravity Pill Tray</title>
+  <link rel="stylesheet" href="../shared/kinetic-demo-ui.css" />
+  <link rel="stylesheet" href="style.css" />
+</head>
+<body>
+  <main class="stage">
+    <header class="header">
+      <div class="header-copy">
+        <p class="eyebrow">Kinetic Study 14</p>
+        <h1>Gravity Pill Tray</h1>
+        <p class="subtitle">
+          Grab and toss any tag across the physics tray, or click a pill without dragging to toggle it as an active filter.
+        </p>
+      </div>
+      <div class="filter-summary" aria-live="polite">
+        <span class="summary-label">Selected Filters</span>
+        <span class="summary-val" id="selected-list">None</span>
+      </div>
+    </header>
+
+    <section class="tray" id="pill-tray" aria-label="Interactive gravity filter tray"></section>
+  </main>
+
+  <script type="module" src="script.js"></script>
+</body>
+</html>

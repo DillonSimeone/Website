@@ -1,5 +1,5 @@
 /**
- * pose-director.js — Kinetic Kit
+ * pose-director.js - Kinetic Kit
  * Spring-damped transitions between named camera/transform poses
  * with subtle organic idle breathing.
  */

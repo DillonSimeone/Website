@@ -1,0 +1,143 @@
+* {
+  box-sizing: border-box;
+  margin: 0;
+  padding: 0;
+}
+
+html,
+body {
+  width: 100%;
+  min-height: 100%;
+  background: #2b1a0e;
+  color: #fff6ea;
+  font-family: "Inter", -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
+  overflow-x: hidden;
+  cursor: grab;
+  user-select: none;
+}
+
+body.is-dragging {
+  cursor: grabbing;
+}
+
+#gl-canvas {
+  position: fixed;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  display: block;
+  z-index: 0;
+}
+
+body.css-fallback #gl-canvas {
+  display: none;
+}
+
+body.css-fallback {
+  background:
+    repeating-linear-gradient(
+      125deg,
+      #8b572a 0px,
+      #c98c4b 24px,
+      #6a3c19 48px
+    );
+}
+
+.dune-stage {
+  position: relative;
+  z-index: 1;
+  min-height: 100vh;
+  max-width: 1080px;
+  margin: 0 auto;
+  padding: 88px 24px 120px;
+  display: flex;
+  flex-direction: column;
+  justify-content: space-between;
+  gap: 48px;
+  pointer-events: none;
+}
+
+.dune-hero {
+  max-width: 580px;
+  background: rgba(34, 20, 10, 0.56);
+  border: 1px solid rgba(255, 214, 158, 0.24);
+  border-radius: 18px;
+  padding: 28px 30px;
+  backdrop-filter: blur(10px);
+  -webkit-backdrop-filter: blur(10px);
+}
+
+.dune-kicker {
+  display: block;
+  font-family: "JetBrains Mono", ui-monospace, monospace;
+  font-size: 11px;
+  letter-spacing: 0.2em;
+  color: #f8c882;
+  margin-bottom: 10px;
+}
+
+.dune-hero h1 {
+  font-size: clamp(2.1rem, 4.4vw, 3.3rem);
+  font-weight: 700;
+  letter-spacing: -0.03em;
+  margin-bottom: 12px;
+}
+
+.dune-hero p {
+  font-size: 14.5px;
+  line-height: 1.6;
+  color: rgba(255, 241, 222, 0.85);
+  margin-bottom: 18px;
+}
+
+.wind-telemetry {
+  display: flex;
+  gap: 10px;
+  flex-wrap: wrap;
+}
+
+.wind-pill {
+  font-family: "JetBrains Mono", ui-monospace, monospace;
+  font-size: 11px;
+  letter-spacing: 0.1em;
+  padding: 6px 12px;
+  border-radius: 999px;
+  background: rgba(255, 214, 158, 0.12);
+  border: 1px solid rgba(255, 214, 158, 0.3);
+  color: #ffe2b3;
+}
+
+.dune-cards {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(220px, 1fr));
+  gap: 18px;
+}
+
+.dune-card {
+  background: rgba(30, 17, 9, 0.6);
+  border: 1px solid rgba(255, 214, 158, 0.22);
+  border-radius: 14px;
+  padding: 20px;
+  backdrop-filter: blur(10px);
+  -webkit-backdrop-filter: blur(10px);
+}
+
+.card-num {
+  display: block;
+  font-family: "JetBrains Mono", ui-monospace, monospace;
+  font-size: 11px;
+  color: #f5b969;
+  margin-bottom: 8px;
+}
+
+.dune-card h2 {
+  font-size: 17px;
+  font-weight: 600;
+  margin-bottom: 6px;
+}
+
+.dune-card p {
+  font-size: 13px;
+  line-height: 1.55;
+  color: rgba(255, 238, 215, 0.8);
+}

@@ -1,0 +1,40 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Kinetic Wheel Picker</title>
+  <link rel="stylesheet" href="../shared/kinetic-demo-ui.css">
+  <link rel="stylesheet" href="./style.css">
+</head>
+<body>
+  <main class="picker-stage">
+    <section class="readout-panel">
+      <p class="eyebrow">3D Cylindrical Detent Drum</p>
+      <h1 id="selectedTitle">125 Hz - Body</h1>
+      <p class="readout-sub" id="selectedDetail">Flick the drum vertically, scroll with mouse wheel, or press Up and Down keys. Coasting momentum snaps cleanly into the nearest detent.</p>
+      <div class="readout-stats">
+        <div class="stat-box">
+          <span>Index</span>
+          <strong id="statIndex">05 / 16</strong>
+        </div>
+        <div class="stat-box">
+          <span>Angular Vel</span>
+          <strong id="statVel">0.0 deg/s</strong>
+        </div>
+      </div>
+    </section>
+
+    <section class="drum-housing" id="drumHousing" aria-label="3D frequency wheel picker" tabindex="0">
+      <div class="drum-reticle" aria-hidden="true"></div>
+      <div class="drum-fade-top" aria-hidden="true"></div>
+      <div class="drum-fade-bottom" aria-hidden="true"></div>
+      <div class="drum-scene" id="drumScene">
+        <div class="drum-cylinder" id="drumCylinder"></div>
+      </div>
+    </section>
+  </main>
+
+  <script type="module" src="./script.js"></script>
+</body>
+</html>

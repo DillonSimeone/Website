@@ -1,0 +1,46 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Orbital Satellite Tabs</title>
+  <link rel="stylesheet" href="../shared/kinetic-demo-ui.css" />
+  <link rel="stylesheet" href="./style.css" />
+</head>
+<body>
+  <main class="cosmos">
+    <header class="cosmos-header">
+      <h1>Orbital Satellite Tabs</h1>
+      <p>Select any orbiting node to rotate it along the shortest angular arc into the top docking bay.</p>
+    </header>
+
+    <section class="orbit-stage" id="orbitStage" aria-label="Orbital navigation hub">
+      <div class="orbit-ring orbit-ring--outer" id="orbitRingOuter"></div>
+      <div class="orbit-ring orbit-ring--inner"></div>
+
+      <div class="docking-bay" id="dockingBay" aria-hidden="true">
+        <span class="docking-bracket docking-bracket--l"></span>
+        <span class="docking-label">DOCKING BAY</span>
+        <span class="docking-bracket docking-bracket--r"></span>
+      </div>
+
+      <svg class="tether-layer" id="tetherLayer" aria-hidden="true"></svg>
+
+      <article class="central-hub" id="centralHub" aria-live="polite">
+        <div class="hub-index" id="hubIndex">NODE 01 / 06</div>
+        <h2 class="hub-title" id="hubTitle">Propulsion</h2>
+        <p class="hub-desc" id="hubDesc"></p>
+        <div class="hub-stats" id="hubStats"></div>
+      </article>
+
+      <div class="satellites" id="satellites" role="tablist" aria-label="Topic satellites"></div>
+    </section>
+
+    <footer class="cosmos-footer">
+      <span>Click any satellite, scroll the wheel, or press Left / Right arrow keys</span>
+    </footer>
+  </main>
+
+  <script type="module" src="./script.js"></script>
+</body>
+</html>

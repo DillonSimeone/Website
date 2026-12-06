@@ -1,0 +1,96 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>11 - Real-Time 2D Radiance & Global Illumination UI</title>
+  <link rel="stylesheet" href="../shared/shader-hud.css" />
+  <link rel="stylesheet" href="style.css" />
+</head>
+<body>
+  <canvas id="gi-canvas" aria-hidden="true"></canvas>
+
+  <main class="gi-stage">
+    <header class="gi-header">
+      <div class="gi-title-block">
+        <span class="gi-kicker">2D SDF Raymarching + Multi-Bounce GI</span>
+        <h1>Radiance GI Workspace</h1>
+        <p>Move your cursor between cards to cast real-time 2D soft shadows and colored bounce light across opaque DOM obstacles. Toggle emitters below to reshape the lighting field.</p>
+      </div>
+      <div class="gi-emitter-bar" role="group" aria-label="Light emitters">
+        <button type="button" class="emitter-btn is-on" data-emitter="0" style="--em:#00e5ff">
+          <span class="em-dot"></span>Cyan Beacon
+        </button>
+        <button type="button" class="emitter-btn is-on" data-emitter="1" style="--em:#ff7a3d">
+          <span class="em-dot"></span>Amber Core
+        </button>
+        <button type="button" class="emitter-btn is-on" data-emitter="2" style="--em:#a855f7">
+          <span class="em-dot"></span>Violet Pulse
+        </button>
+        <button type="button" class="emitter-btn is-on" data-emitter="3" style="--em:#22c55e">
+          <span class="em-dot"></span>Emerald Bus
+        </button>
+        <button type="button" class="emitter-btn cursor-cycle" id="cursor-color-btn" style="--em:#ffe8a3">
+          <span class="em-dot"></span>Cursor: Warm
+        </button>
+      </div>
+    </header>
+
+    <section class="gi-grid" aria-label="Opaque DOM occluder cards">
+      <article class="occluder-card card-a" data-occluder>
+        <div class="card-top">
+          <span class="card-tag">OCCLUDER 01</span>
+          <span class="beacon-node" data-node="0" style="--em:#00e5ff" title="Cyan Beacon Emitter"></span>
+        </div>
+        <h2>Photon Cache</h2>
+        <p>DOM bounding rect synced directly to a GPU signed-distance box. Rays march toward every active emitter to compute soft penumbrae.</p>
+        <div class="metric-row">
+          <div><span class="m-label">Samples</span><strong class="m-val">32 steps</strong></div>
+          <div><span class="m-label">Albedo</span><strong class="m-val">0.84</strong></div>
+        </div>
+      </article>
+
+      <article class="occluder-card card-b" data-occluder>
+        <div class="card-top">
+          <span class="card-tag">OCCLUDER 02</span>
+          <span class="beacon-node" data-node="1" style="--em:#ff7a3d" title="Amber Core Emitter"></span>
+        </div>
+        <h2>Penumbra Solver</h2>
+        <p>Drag the pointer near card corners to observe widening shadow cones and grazing rim illumination bleeding along neighboring edges.</p>
+        <div class="metric-row">
+          <div><span class="m-label">Model</span><strong class="m-val">Inigo SDF</strong></div>
+          <div><span class="m-label">Falloff</span><strong class="m-val">Inv-Sq</strong></div>
+        </div>
+      </article>
+
+      <article class="occluder-card card-c" data-occluder>
+        <div class="card-top">
+          <span class="card-tag">OCCLUDER 03</span>
+          <span class="beacon-node" data-node="2" style="--em:#a855f7" title="Violet Pulse Emitter"></span>
+        </div>
+        <h2>Bounce Matrix</h2>
+        <p>Secondary indirect illumination approximates diffuse wall bounce off adjacent card perimeters, tinting shadowed pockets softly.</p>
+        <div class="metric-row">
+          <div><span class="m-label">Emitters</span><strong class="m-val">5 Active</strong></div>
+          <div><span class="m-label">Sync</span><strong class="m-val">60 Hz</strong></div>
+        </div>
+      </article>
+
+      <article class="occluder-card card-d" data-occluder>
+        <div class="card-top">
+          <span class="card-tag">OCCLUDER 04</span>
+          <span class="beacon-node" data-node="3" style="--em:#22c55e" title="Emerald Bus Emitter"></span>
+        </div>
+        <h2>Thermal Surface</h2>
+        <p>Switch to CSS Fallback in the inspector to compare real-time raymarched occlusion against static CSS radial gradients.</p>
+        <div class="metric-row">
+          <div><span class="m-label">Geometry</span><strong class="m-val">Live DOM</strong></div>
+          <div><span class="m-label">Pass</span><strong class="m-val">Single</strong></div>
+        </div>
+      </article>
+    </section>
+  </main>
+
+  <script type="module" src="script.js"></script>
+</body>
+</html>

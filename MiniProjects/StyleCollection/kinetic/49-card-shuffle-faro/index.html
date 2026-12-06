@@ -1,0 +1,38 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Card Shuffle Faro</title>
+  <link rel="stylesheet" href="../shared/kinetic-demo-ui.css" />
+  <link rel="stylesheet" href="style.css" />
+</head>
+<body>
+  <main class="stage">
+    <header class="header">
+      <span class="kicker">PERFECT RIFFLE PERMUTATION</span>
+      <h1>Card Shuffle Faro</h1>
+      <p>
+        Click the deck or press Shuffle to execute a 4-stage Faro riffle: gather, split,
+        interleave one-by-one, and re-deal into a tactile fan. Three out-faros restore an 8-card deck.
+      </p>
+      <div class="deck-status" aria-live="polite">
+        <span>Order <strong id="orderReadout">01 02 03 04 05 06 07 08</strong></span>
+        <span>Shuffles <strong id="shuffleCount">0</strong></span>
+        <span>Phase <strong id="phaseReadout">Fanned</strong></span>
+      </div>
+    </header>
+
+    <section class="deck-arena" id="deckArena" aria-label="Interactive card deck">
+      <div class="deck-stage" id="deckStage"></div>
+    </section>
+
+    <div class="action-bar">
+      <button type="button" class="primary-btn" id="shuffleBtn">Run Faro Shuffle</button>
+      <button type="button" class="ghost-btn" id="resetBtn">Reset Order</button>
+    </div>
+  </main>
+
+  <script type="module" src="script.js"></script>
+</body>
+</html>

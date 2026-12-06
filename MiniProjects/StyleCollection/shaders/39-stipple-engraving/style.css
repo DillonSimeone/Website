@@ -1,0 +1,148 @@
+*,
+*::before,
+*::after {
+  box-sizing: border-box;
+}
+
+html,
+body {
+  margin: 0;
+  min-height: 100%;
+  background: #ede4d2;
+  color: #1c1814;
+  font-family: "Georgia", "Times New Roman", serif;
+  overflow-x: hidden;
+}
+
+#gl-canvas,
+.css-fallback-bg {
+  position: fixed;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  display: block;
+  z-index: 0;
+}
+
+.css-fallback-bg {
+  opacity: 0;
+  pointer-events: none;
+  transition: opacity 0.35s ease;
+  background:
+    repeating-linear-gradient(45deg, rgba(24, 20, 16, 0.14) 0 1px, transparent 1px 6px),
+    repeating-linear-gradient(-45deg, rgba(24, 20, 16, 0.1) 0 1px, transparent 1px 7px),
+    radial-gradient(circle at 40% 35%, #f7f0e2, #d4c5aa 75%);
+}
+
+body.css-fallback #gl-canvas {
+  opacity: 0;
+}
+
+body.css-fallback .css-fallback-bg {
+  opacity: 1;
+}
+
+.print-page {
+  position: relative;
+  z-index: 2;
+  max-width: 1040px;
+  margin: 0 auto;
+  padding: 104px 24px 124px;
+  display: flex;
+  flex-direction: column;
+  gap: 38px;
+}
+
+.masthead {
+  max-width: 630px;
+  padding: 32px 34px;
+  border-radius: 4px;
+  background: rgba(246, 239, 224, 0.86);
+  border: 1.5px solid rgba(28, 24, 20, 0.65);
+  box-shadow: 0 18px 44px rgba(24, 18, 12, 0.18);
+  backdrop-filter: blur(8px);
+}
+
+.plate-no {
+  font-family: "JetBrains Mono", monospace;
+  font-size: 11px;
+  letter-spacing: 0.16em;
+  color: #5b4a38;
+  margin-bottom: 12px;
+}
+
+h1 {
+  margin: 0 0 14px;
+  font-size: clamp(2rem, 4.3vw, 3.15rem);
+  font-weight: 400;
+  line-height: 1.1;
+  color: #16120e;
+}
+
+.masthead p {
+  margin: 0 0 24px;
+  font-family: "Inter", -apple-system, sans-serif;
+  font-size: 0.96rem;
+  line-height: 1.62;
+  color: #3a3128;
+}
+
+.ink-row {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 10px;
+}
+
+.ink-btn {
+  font-family: "Inter", -apple-system, sans-serif;
+  font-size: 12.5px;
+  font-weight: 600;
+  padding: 9px 14px;
+  border-radius: 3px;
+  border: 1px solid rgba(28, 24, 20, 0.45);
+  background: rgba(255, 250, 240, 0.8);
+  color: #1c1814;
+  cursor: pointer;
+  transition: background 0.16s ease, color 0.16s ease, transform 0.14s ease;
+}
+
+.ink-btn:hover {
+  transform: translateY(-1px);
+  background: rgba(28, 24, 20, 0.08);
+}
+
+.ink-btn.is-active {
+  background: #1c1814;
+  color: #f6efe0;
+  border-color: #1c1814;
+}
+
+.folio-notes {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(260px, 1fr));
+  gap: 18px;
+  max-width: 700px;
+}
+
+.folio-card {
+  padding: 20px 22px;
+  border-radius: 4px;
+  background: rgba(246, 239, 224, 0.82);
+  border: 1px solid rgba(28, 24, 20, 0.42);
+  backdrop-filter: blur(8px);
+}
+
+.folio-card h2 {
+  margin: 0 0 8px;
+  font-size: 1.12rem;
+  font-weight: 400;
+  color: #16120e;
+}
+
+.folio-card p {
+  margin: 0;
+  font-family: "Inter", -apple-system, sans-serif;
+  font-size: 0.88rem;
+  line-height: 1.55;
+  color: #3d342b;
+}

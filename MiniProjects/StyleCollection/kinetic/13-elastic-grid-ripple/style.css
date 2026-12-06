@@ -1,0 +1,132 @@
+*,
+*::before,
+*::after {
+  box-sizing: border-box;
+}
+
+:root {
+  --bg: #080c14;
+  --tile-bg: #11192a;
+  --tile-border: rgba(148, 163, 184, 0.2);
+  --accent: #22d3ee;
+  --text: #f1f5f9;
+  --muted: #94a3b8;
+}
+
+html,
+body {
+  margin: 0;
+  min-height: 100%;
+  background: radial-gradient(circle at 50% 25%, #122138 0%, var(--bg) 64%);
+  color: var(--text);
+  font-family: 'Inter', -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif;
+  overflow-x: hidden;
+}
+
+.stage {
+  min-height: 100vh;
+  max-width: 1020px;
+  margin: 0 auto;
+  padding: 84px 24px 120px;
+  display: flex;
+  flex-direction: column;
+  justify-content: center;
+  gap: 36px;
+}
+
+.header {
+  max-width: 600px;
+}
+
+.eyebrow {
+  margin: 0 0 8px;
+  font-family: 'JetBrains Mono', ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+  font-size: 11px;
+  letter-spacing: 0.16em;
+  text-transform: uppercase;
+  color: var(--accent);
+}
+
+.header h1 {
+  margin: 0 0 12px;
+  font-size: clamp(1.9rem, 4.5vw, 3rem);
+  letter-spacing: -0.03em;
+}
+
+.subtitle {
+  margin: 0;
+  font-size: 14px;
+  line-height: 1.6;
+  color: var(--muted);
+}
+
+.lattice-perspective {
+  perspective: 1100px;
+}
+
+.lattice-grid {
+  display: grid;
+  grid-template-columns: repeat(5, minmax(0, 1fr));
+  gap: 14px;
+  transform-style: preserve-3d;
+}
+
+.lattice-card {
+  position: relative;
+  appearance: none;
+  border: 1px solid var(--tile-border);
+  border-radius: 16px;
+  background: linear-gradient(155deg, rgba(24, 36, 58, 0.92), rgba(12, 18, 30, 0.95));
+  color: var(--text);
+  padding: 18px 16px;
+  min-height: 108px;
+  text-align: left;
+  cursor: pointer;
+  display: flex;
+  flex-direction: column;
+  justify-content: space-between;
+  box-shadow: 0 14px 28px rgba(0, 0, 0, 0.38);
+  will-change: transform, border-color, box-shadow;
+  user-select: none;
+}
+
+.lattice-coord {
+  font-family: 'JetBrains Mono', ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+  font-size: 11px;
+  color: var(--accent);
+  opacity: 0.85;
+}
+
+.lattice-label {
+  font-size: 14px;
+  font-weight: 600;
+  letter-spacing: -0.01em;
+}
+
+.lattice-bar {
+  height: 3px;
+  border-radius: 999px;
+  background: rgba(148, 163, 184, 0.18);
+  overflow: hidden;
+}
+
+.lattice-bar-fill {
+  display: block;
+  height: 100%;
+  width: 35%;
+  background: linear-gradient(90deg, #22d3ee, #818cf8);
+  transform-origin: left center;
+}
+
+@media (max-width: 760px) {
+  .lattice-grid {
+    gap: 10px;
+  }
+  .lattice-card {
+    min-height: 82px;
+    padding: 12px 10px;
+  }
+  .lattice-label {
+    font-size: 12px;
+  }
+}

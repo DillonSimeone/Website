@@ -1,0 +1,102 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Revolving Prism Hero</title>
+  <link rel="stylesheet" href="../shared/kinetic-demo-ui.css" />
+  <link rel="stylesheet" href="style.css" />
+</head>
+<body>
+  <main class="stage">
+    <div class="prism-viewport" id="prismViewport">
+      <div class="prism-cube" id="prismCube">
+        <section class="prism-face face-0">
+          <div class="face-content">
+            <span class="face-index">01 / 04 - KINETIC ARCHITECTURE</span>
+            <h2>Spring-Driven<br />Spatial Frames</h2>
+            <p>
+              Four complete editorial hero layouts mounted onto a unified 3D CSS prism.
+              Every 90-degree turn resolves with physical rotational inertia and overshoot.
+            </p>
+            <div class="face-metrics">
+              <div><strong>90 deg</strong><span>Index Step</span></div>
+              <div><strong>4 Faces</strong><span>3D Cube</span></div>
+            </div>
+          </div>
+          <div class="face-visual visual-grid" aria-hidden="true">
+            <div class="orb"></div>
+          </div>
+        </section>
+
+        <section class="prism-face face-1">
+          <div class="face-content">
+            <span class="face-index">02 / 04 - TACTILE ACOUSTICS</span>
+            <h2>Harmonic Pulse<br />Resonance</h2>
+            <p>
+              Drag directly across the prism surface to scrub the rotation angle in real time,
+              then release to lock onto the nearest orthogonal face with spring snap.
+            </p>
+            <div class="face-metrics">
+              <div><strong>180 Hz</strong><span>Sub-Step</span></div>
+              <div><strong>Elastic</strong><span>Detent</span></div>
+            </div>
+          </div>
+          <div class="face-visual visual-rings" aria-hidden="true">
+            <span></span><span></span><span></span>
+          </div>
+        </section>
+
+        <section class="prism-face face-2">
+          <div class="face-content">
+            <span class="face-index">03 / 04 - OPTICAL REFRACTION</span>
+            <h2>Chromatic<br />Light Planes</h2>
+            <p>
+              Switch between horizontal yaw and vertical pitch axes in the playground drawer
+              while preserving continuous angular momentum across transitions.
+            </p>
+            <div class="face-metrics">
+              <div><strong>2 Axes</strong><span>Yaw / Pitch</span></div>
+              <div><strong>Z-Depth</strong><span>Auto Recede</span></div>
+            </div>
+          </div>
+          <div class="face-visual visual-bars" aria-hidden="true">
+            <i></i><i></i><i></i><i></i><i></i>
+          </div>
+        </section>
+
+        <section class="prism-face face-3">
+          <div class="face-content">
+            <span class="face-index">04 / 04 - ORBITAL TELEMETRY</span>
+            <h2>Zero-Cut<br />Scene Routing</h2>
+            <p>
+              Replace hard page jumps with continuous geometric state transitions.
+              Keyboard arrow keys, wheel scroll, and pointer flicks all drive the same spring.
+            </p>
+            <div class="face-metrics">
+              <div><strong>360 deg</strong><span>Looping</span></div>
+              <div><strong>60 FPS</strong><span>GPU Transform</span></div>
+            </div>
+          </div>
+          <div class="face-visual visual-radar" aria-hidden="true">
+            <div class="radar-sweep"></div>
+          </div>
+        </section>
+      </div>
+    </div>
+
+    <nav class="prism-nav" aria-label="Prism face navigation">
+      <button type="button" class="nav-arrow" id="prevBtn" aria-label="Previous face">Prev</button>
+      <div class="face-dots" id="faceDots">
+        <button type="button" class="dot is-active" data-face="0" aria-label="Face 1"></button>
+        <button type="button" class="dot" data-face="1" aria-label="Face 2"></button>
+        <button type="button" class="dot" data-face="2" aria-label="Face 3"></button>
+        <button type="button" class="dot" data-face="3" aria-label="Face 4"></button>
+      </div>
+      <button type="button" class="nav-arrow" id="nextBtn" aria-label="Next face">Next</button>
+    </nav>
+  </main>
+
+  <script type="module" src="script.js"></script>
+</body>
+</html>

@@ -1,0 +1,56 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>19 - Wind-Swept Silk Hero Banners | WebGL Shader Demo</title>
+  <link rel="stylesheet" href="../shared/shader-hud.css" />
+  <link rel="stylesheet" href="./style.css" />
+</head>
+<body>
+  <canvas id="gl-canvas" aria-hidden="true"></canvas>
+
+  <main class="page">
+    <nav class="topbar" aria-label="Editorial navigation">
+      <span class="brand">ATELIER VENTO</span>
+      <div class="fabric-tabs" role="group" aria-label="Fabric colorway">
+        <button type="button" class="tab-btn is-active" data-fabric="crimson">Crimson Silk</button>
+        <button type="button" class="tab-btn" data-fabric="cobalt">Cobalt Satin</button>
+        <button type="button" class="tab-btn" data-fabric="champagne">Champagne Organza</button>
+      </div>
+    </nav>
+
+    <section class="hero-banner" id="banner-frame">
+      <div class="banner-inner">
+        <p class="kicker">Autumn Textile Campaign / Demo 19</p>
+        <h1>Woven Light in Motion</h1>
+        <p class="subtitle">
+          Sweep your pointer across the hero banner to send a localized wind gust through the silk warp and weft.
+          Anisotropic sheen highlights each billowing crest in real time.
+        </p>
+        <div class="banner-actions">
+          <button type="button" class="gust-btn" id="gust-btn">Trigger Crosswind Gust</button>
+          <span class="wind-readout" id="wind-readout">Gust Velocity: 14.2 kt</span>
+        </div>
+      </div>
+    </section>
+
+    <section class="editorial-strip" aria-label="Collection notes">
+      <article class="note-card">
+        <h3>Anisotropic Sheen</h3>
+        <p>Micro-thread tangents align specular reflection along the woven silk grain rather than isotropic Phong lobes.</p>
+      </article>
+      <article class="note-card">
+        <h3>Pinned Left Hem</h3>
+        <p>Wave amplitude is clamped at the banner mast and grows quadratically across the free trailing edge.</p>
+      </article>
+      <article class="note-card">
+        <h3>Pointer Turbulence</h3>
+        <p>Cursor velocity injects directional shear into the cloth heightfield, bending folds as you drag across.</p>
+      </article>
+    </section>
+  </main>
+
+  <script type="module" src="./script.js"></script>
+</body>
+</html>

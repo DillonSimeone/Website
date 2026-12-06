@@ -1,0 +1,250 @@
+* {
+  box-sizing: border-box;
+  margin: 0;
+  padding: 0;
+}
+
+html, body {
+  width: 100%;
+  min-height: 100%;
+  background: radial-gradient(circle at 20% 20%, rgba(56, 189, 248, 0.13), transparent 45%),
+              radial-gradient(circle at 80% 80%, rgba(168, 85, 247, 0.14), transparent 45%),
+              #070b14;
+  color: #eef2ff;
+  font-family: 'Inter', -apple-system, BlinkMacSystemFont, 'Segoe UI', sans-serif;
+  overflow-x: hidden;
+}
+
+.origami-page {
+  min-height: 100vh;
+  max-width: 1120px;
+  margin: 0 auto;
+  padding: 80px 24px 100px;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 40px;
+}
+
+.page-head {
+  text-align: center;
+  max-width: 620px;
+}
+
+.page-head h1 {
+  font-size: clamp(1.7rem, 3.2vw, 2.4rem);
+  font-weight: 700;
+  letter-spacing: -0.02em;
+  margin-bottom: 8px;
+}
+
+.page-head p {
+  font-size: 14px;
+  line-height: 1.6;
+  color: #94a3b8;
+}
+
+.origami-showcase {
+  width: 100%;
+  display: grid;
+  grid-template-columns: minmax(300px, 420px) minmax(320px, 1fr);
+  gap: 36px;
+  align-items: start;
+}
+
+.origami-column {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+}
+
+.col-meta {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  font-family: 'JetBrains Mono', ui-monospace, monospace;
+  font-size: 10px;
+  letter-spacing: 0.14em;
+  color: #64748b;
+}
+
+.col-meta strong {
+  color: #38bdf8;
+}
+
+/* Vertical Bellows Drawer */
+.origami-drawer {
+  display: flex;
+  flex-direction: column;
+  border-radius: 16px;
+  overflow: visible;
+}
+
+.drawer-cap {
+  appearance: none;
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  padding: 14px 18px;
+  border-radius: 14px 14px 0 0;
+  border: 1px solid rgba(56, 189, 248, 0.35);
+  background: rgba(15, 23, 42, 0.94);
+  color: #f8fafc;
+  font-size: 14px;
+  font-weight: 700;
+  cursor: pointer;
+}
+
+.cap-hint {
+  font-family: 'JetBrains Mono', ui-monospace, monospace;
+  font-size: 10px;
+  color: #7dd3fc;
+  font-weight: 500;
+}
+
+.origami-viewport {
+  perspective: 1100px;
+  perspective-origin: center center;
+}
+
+.origami-body {
+  position: relative;
+  width: 100%;
+  transform-style: preserve-3d;
+}
+
+.origami-panel {
+  position: absolute;
+  top: 0;
+  left: 0;
+  width: 100%;
+  padding: 16px 20px;
+  background: linear-gradient(180deg, #131d35 0%, #0e1629 100%);
+  border-left: 1px solid rgba(148, 163, 184, 0.22);
+  border-right: 1px solid rgba(148, 163, 184, 0.22);
+  border-bottom: 1px solid rgba(56, 189, 248, 0.22);
+  backface-visibility: hidden;
+  overflow: hidden;
+  display: flex;
+  flex-direction: column;
+  justify-content: center;
+  gap: 4px;
+}
+
+.panel-num {
+  font-family: 'JetBrains Mono', ui-monospace, monospace;
+  font-size: 10px;
+  letter-spacing: 0.14em;
+  color: #38bdf8;
+}
+
+.origami-panel h3,
+.trifold-panel h3 {
+  font-size: 15px;
+  font-weight: 700;
+}
+
+.origami-panel p,
+.trifold-panel p {
+  font-size: 12.5px;
+  line-height: 1.45;
+  color: #94a3b8;
+}
+
+.k-origami-shade {
+  position: absolute;
+  inset: 0;
+  pointer-events: none;
+}
+
+.drag-handle {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 5px;
+  padding: 11px 16px;
+  border-radius: 0 0 14px 14px;
+  border: 1px solid rgba(56, 189, 248, 0.35);
+  background: rgba(15, 23, 42, 0.92);
+  color: #cbd5e1;
+  font-family: 'JetBrains Mono', ui-monospace, monospace;
+  font-size: 10px;
+  letter-spacing: 0.08em;
+  cursor: grab;
+  user-select: none;
+  touch-action: none;
+  transition: border-color 0.16s ease, background 0.16s ease;
+}
+
+.drag-handle:hover,
+.drag-handle.is-dragging {
+  border-color: #38bdf8;
+  background: rgba(56, 189, 248, 0.18);
+  color: #ffffff;
+}
+
+.drag-handle.is-dragging {
+  cursor: grabbing;
+}
+
+.handle-grip {
+  width: 38px;
+  height: 4px;
+  border-radius: 999px;
+  background: rgba(125, 211, 252, 0.65);
+}
+
+/* Tri-Fold Wing Panel */
+.trifold-shell {
+  display: flex;
+  flex-direction: column;
+  gap: 16px;
+}
+
+.trifold-viewport {
+  perspective: 1200px;
+  padding: 20px 0;
+}
+
+.trifold-row {
+  display: grid;
+  grid-template-columns: repeat(3, 1fr);
+  transform-style: preserve-3d;
+}
+
+.trifold-panel {
+  position: relative;
+  min-height: 250px;
+  padding: 22px 18px;
+  background: linear-gradient(155deg, #15203b 0%, #0d1426 100%);
+  border: 1px solid rgba(148, 163, 184, 0.24);
+  display: flex;
+  flex-direction: column;
+  justify-content: center;
+  gap: 8px;
+  backface-visibility: hidden;
+  overflow: hidden;
+}
+
+.trifold-panel:first-child {
+  border-radius: 14px 0 0 14px;
+}
+
+.trifold-panel:last-child {
+  border-radius: 0 14px 14px 0;
+}
+
+.trifold-panel.is-center {
+  background: linear-gradient(155deg, #192748 0%, #101930 100%);
+  border-color: rgba(56, 189, 248, 0.35);
+}
+
+.trifold-shell .drag-handle {
+  border-radius: 12px;
+}
+
+@media (max-width: 860px) {
+  .origami-showcase {
+    grid-template-columns: 1fr;
+  }
+}

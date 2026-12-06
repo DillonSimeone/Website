@@ -1,0 +1,56 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>46 - Blueprint X-Ray Reveal | WebGL Shader</title>
+  <link rel="stylesheet" href="../shared/shader-hud.css" />
+  <link rel="stylesheet" href="./style.css" />
+</head>
+<body>
+  <canvas id="gl-canvas" aria-hidden="true"></canvas>
+
+  <main class="cad-stage">
+    <header class="cad-header">
+      <span class="cad-kicker">CAD X-RAY SCANNER // 46</span>
+      <h1>Blueprint X-Ray Reveal</h1>
+      <p>
+        Sweep your cursor over the anodized chassis cards below, or press and hold to expand the
+        X-ray scanner aperture. Finished exterior surfaces peel back to expose glowing cyan CAD
+        schematic grids, structural ribs, and datum crosshairs underneath.
+      </p>
+    </header>
+
+    <section class="cad-grid" aria-label="Hardware Assemblies">
+      <article class="cad-card" data-cad-card>
+        <div class="cad-meta">
+          <span>ASM-01</span>
+          <span>TOL +/-0.02mm</span>
+        </div>
+        <h2>Actuator Housing</h2>
+        <p>CNC-milled aluminum enclosure shielding dual harmonic gear trains.</p>
+      </article>
+
+      <article class="cad-card" data-cad-card>
+        <div class="cad-meta">
+          <span>ASM-02</span>
+          <span>REV 4.2</span>
+        </div>
+        <h2>Optical Gimbal</h2>
+        <p>Three-axis stabilized sensor turret with counter-balanced carbon yokes.</p>
+      </article>
+
+      <article class="cad-card" data-cad-card>
+        <div class="cad-meta">
+          <span>ASM-03</span>
+          <span>ISO-2768</span>
+        </div>
+        <h2>Thermal Manifold</h2>
+        <p>Micro-channel vapor chamber milled directly into the structural spine.</p>
+      </article>
+    </section>
+  </main>
+
+  <script type="module" src="./script.js"></script>
+</body>
+</html>

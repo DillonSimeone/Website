@@ -1,0 +1,41 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>48 - Prism Rainbow Caustics | WebGL Shader</title>
+  <link rel="stylesheet" href="../shared/shader-hud.css" />
+  <link rel="stylesheet" href="./style.css" />
+</head>
+<body>
+  <canvas id="gl-canvas" aria-hidden="true"></canvas>
+
+  <main class="prism-stage">
+    <header class="prism-header">
+      <span class="prism-kicker">SPECTRAL REFRACTION // 48</span>
+      <h1>Prism Rainbow Caustics</h1>
+      <p>
+        Move the pointer across the left field to steer the collimated white light beam into the
+        central glass prism. Internal refraction fans out a continuous spectral rainbow caustic.
+      </p>
+    </header>
+
+    <section class="prism-footer" aria-label="Spectral Measurements">
+      <div class="prism-pill">
+        <span class="pill-k">INCIDENCE</span>
+        <strong id="angle-readout">18.0 DEG</strong>
+      </div>
+      <div class="prism-pill">
+        <span class="pill-k">GLASS INDEX</span>
+        <strong>SF11 FLINT (n = 1.78)</strong>
+      </div>
+      <div class="prism-pill">
+        <span class="pill-k">SPECTRUM</span>
+        <strong>380nm - 700nm</strong>
+      </div>
+    </section>
+  </main>
+
+  <script type="module" src="./script.js"></script>
+</body>
+</html>

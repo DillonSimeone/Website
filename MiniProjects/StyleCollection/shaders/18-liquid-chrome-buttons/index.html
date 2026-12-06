@@ -1,0 +1,55 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>18 - Liquid Chrome Buttons | WebGL Shader Demo</title>
+  <link rel="stylesheet" href="../shared/shader-hud.css" />
+  <link rel="stylesheet" href="./style.css" />
+</head>
+<body>
+  <canvas id="gl-canvas" aria-hidden="true"></canvas>
+
+  <main class="shell">
+    <header class="intro">
+      <span class="tag">Mercury Surface Tension / Demo 18</span>
+      <h1>Liquid Chrome Controls</h1>
+      <p>
+        Hover or click any metallic pill below to excite capillary ripples across a specular liquid-mercury
+        surface with procedural studio environment mapping.
+      </p>
+    </header>
+
+    <section class="control-deck" aria-label="Interactive liquid chrome buttons">
+      <div class="chrome-row">
+        <button type="button" class="chrome-btn" data-btn="0">
+          <span class="btn-label">Deploy Release</span>
+          <span class="btn-meta">v4.2</span>
+        </button>
+        <button type="button" class="chrome-btn" data-btn="1">
+          <span class="btn-label">Synthesize Alloy</span>
+          <span class="btn-meta">99.9%</span>
+        </button>
+      </div>
+
+      <div class="chrome-row">
+        <button type="button" class="chrome-btn" data-btn="2">
+          <span class="btn-label">Calibrate Optics</span>
+          <span class="btn-meta">60 Hz</span>
+        </button>
+        <button type="button" class="chrome-btn" data-btn="3">
+          <span class="btn-label">Export Shader</span>
+          <span class="btn-meta">GLSL</span>
+        </button>
+      </div>
+    </section>
+
+    <footer class="telemetry" aria-live="polite">
+      <span class="telemetry-dot"></span>
+      <span id="status-line">Ready: hover or click a chrome button to trigger a capillary shockwave.</span>
+    </footer>
+  </main>
+
+  <script type="module" src="./script.js"></script>
+</body>
+</html>

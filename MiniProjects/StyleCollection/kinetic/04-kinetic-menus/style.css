@@ -1,0 +1,570 @@
+* {
+  box-sizing: border-box;
+  margin: 0;
+  padding: 0;
+}
+
+html, body {
+  width: 100%;
+  min-height: 100%;
+  background: radial-gradient(circle at 20% 15%, rgba(56, 189, 248, 0.14), transparent 45%),
+              radial-gradient(circle at 82% 80%, rgba(168, 85, 247, 0.14), transparent 45%),
+              #070b14;
+  color: #eef2ff;
+  font-family: 'Inter', -apple-system, BlinkMacSystemFont, 'Segoe UI', sans-serif;
+  overflow-x: hidden;
+}
+
+.top-bar {
+  position: fixed;
+  top: 16px;
+  left: 50%;
+  transform: translateX(-50%);
+  z-index: 50;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 8px;
+  max-width: calc(100vw - 260px);
+}
+
+.paradigm-tabs {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: center;
+  gap: 6px;
+  padding: 6px;
+  border-radius: 999px;
+  background: rgba(11, 16, 30, 0.84);
+  border: 1px solid rgba(255, 255, 255, 0.14);
+  backdrop-filter: blur(14px);
+}
+
+.tab-btn {
+  appearance: none;
+  border: none;
+  background: transparent;
+  color: #94a3b8;
+  font-family: inherit;
+  font-size: 12px;
+  font-weight: 600;
+  padding: 7px 14px;
+  border-radius: 999px;
+  cursor: pointer;
+  transition: background 0.18s ease, color 0.18s ease;
+}
+
+.tab-btn:hover {
+  color: #f8fafc;
+  background: rgba(255, 255, 255, 0.06);
+}
+
+.tab-btn.is-active {
+  background: #38bdf8;
+  color: #04101f;
+}
+
+.action-readout {
+  font-family: 'JetBrains Mono', ui-monospace, monospace;
+  font-size: 11px;
+  color: #7dd3fc;
+  letter-spacing: 0.04em;
+  padding: 4px 12px;
+  border-radius: 999px;
+  background: rgba(11, 16, 30, 0.72);
+  border: 1px solid rgba(56, 189, 248, 0.22);
+}
+
+.stage {
+  min-height: 100vh;
+  display: grid;
+  place-items: center;
+  padding: 110px 24px 90px;
+}
+
+.panel {
+  display: none;
+  width: 100%;
+  max-width: 940px;
+  flex-direction: column;
+  align-items: center;
+  gap: 32px;
+}
+
+.panel.is-active {
+  display: flex;
+}
+
+.panel-intro {
+  text-align: center;
+  max-width: 600px;
+}
+
+.panel-intro h1 {
+  font-size: clamp(1.6rem, 3vw, 2.25rem);
+  font-weight: 700;
+  letter-spacing: -0.02em;
+  margin-bottom: 8px;
+}
+
+.panel-intro p {
+  font-size: 14px;
+  line-height: 1.6;
+  color: #94a3b8;
+}
+
+.primary-btn {
+  margin-top: 16px;
+  appearance: none;
+  padding: 9px 18px;
+  border-radius: 999px;
+  border: 1px solid rgba(56, 189, 248, 0.5);
+  background: rgba(56, 189, 248, 0.16);
+  color: #f8fafc;
+  font-size: 13px;
+  font-weight: 600;
+  cursor: pointer;
+  transition: background 0.16s ease, transform 0.14s ease;
+}
+
+.primary-btn:hover {
+  background: rgba(56, 189, 248, 0.28);
+  transform: translateY(-1px);
+}
+
+/* 1. Peel-Off Viewport Cards */
+.peel-grid {
+  width: 100%;
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(220px, 1fr));
+  gap: 18px;
+}
+
+.peel-card {
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  padding: 22px;
+  min-height: 184px;
+  border-radius: 16px;
+  background: rgba(15, 22, 40, 0.88);
+  border: 1px solid rgba(148, 163, 184, 0.22);
+  box-shadow: 0 16px 36px rgba(0, 0, 0, 0.35);
+  cursor: pointer;
+  overflow: hidden;
+  transition: border-color 0.2s ease, transform 0.2s ease, box-shadow 0.2s ease;
+}
+
+.peel-card:not(.is-peeled):hover {
+  border-color: #38bdf8;
+  transform: translateY(-4px);
+  box-shadow: 0 22px 44px rgba(0, 0, 0, 0.45);
+}
+
+.peel-card.is-peeled {
+  cursor: default;
+  border-color: rgba(56, 189, 248, 0.55);
+  box-shadow: 0 36px 90px rgba(0, 0, 0, 0.72), 0 0 0 1px rgba(56, 189, 248, 0.3);
+  background: rgba(13, 19, 36, 0.96);
+}
+
+.peel-card-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+}
+
+.peel-num {
+  font-family: 'JetBrains Mono', ui-monospace, monospace;
+  font-size: 11px;
+  color: #38bdf8;
+  letter-spacing: 0.14em;
+}
+
+.peel-close-btn {
+  opacity: 0;
+  pointer-events: none;
+  appearance: none;
+  border: 1px solid rgba(255, 255, 255, 0.18);
+  background: rgba(255, 255, 255, 0.08);
+  color: #f8fafc;
+  font-size: 12px;
+  font-weight: 600;
+  padding: 5px 12px;
+  border-radius: 999px;
+  cursor: pointer;
+  transition: opacity 0.2s ease, background 0.15s ease;
+}
+
+.peel-card.is-expanded .peel-close-btn {
+  opacity: 1;
+  pointer-events: auto;
+}
+
+.peel-close-btn:hover {
+  background: rgba(56, 189, 248, 0.25);
+  border-color: #38bdf8;
+}
+
+.peel-card h2 {
+  font-size: 19px;
+  font-weight: 700;
+}
+
+.peel-summary {
+  font-size: 13px;
+  line-height: 1.5;
+  color: #94a3b8;
+}
+
+.peel-expanded-body {
+  margin-top: 12px;
+  padding-top: 16px;
+  border-top: 1px solid rgba(255, 255, 255, 0.1);
+  display: none;
+  flex-direction: column;
+  gap: 18px;
+  font-size: 14px;
+  line-height: 1.65;
+  color: #cbd5e1;
+}
+
+.peel-card.is-expanded .peel-expanded-body {
+  display: flex;
+}
+
+.peel-metrics {
+  display: grid;
+  grid-template-columns: repeat(3, 1fr);
+  gap: 12px;
+}
+
+.peel-metrics div {
+  padding: 12px;
+  border-radius: 10px;
+  background: rgba(255, 255, 255, 0.04);
+  border: 1px solid rgba(255, 255, 255, 0.08);
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+}
+
+.peel-metrics span {
+  font-family: 'JetBrains Mono', ui-monospace, monospace;
+  font-size: 10px;
+  color: #64748b;
+  letter-spacing: 0.12em;
+}
+
+.peel-metrics strong {
+  font-size: 15px;
+  color: #f8fafc;
+}
+
+.k-peel-placeholder {
+  border-radius: 16px;
+  border: 1px dashed rgba(56, 189, 248, 0.35);
+  background: rgba(56, 189, 248, 0.04);
+}
+
+.k-peel-backdrop {
+  position: fixed;
+  inset: 0;
+  z-index: 900;
+  background: rgba(4, 7, 15, 0.72);
+  backdrop-filter: blur(8px);
+  opacity: 0;
+  pointer-events: none;
+  transition: opacity 0.28s ease;
+}
+
+.k-peel-backdrop.is-visible {
+  opacity: 1;
+  pointer-events: auto;
+}
+
+/* 2. Rotary Radial Disc */
+.radial-stage {
+  position: relative;
+  width: 360px;
+  height: 360px;
+  display: grid;
+  place-items: center;
+}
+
+.k-radial-disc {
+  position: relative;
+  width: 320px;
+  height: 320px;
+  display: grid;
+  place-items: center;
+}
+
+.k-radial-ring {
+  position: absolute;
+  inset: 22px;
+  border-radius: 50%;
+  border: 1px solid rgba(56, 189, 248, 0.25);
+  background: radial-gradient(circle, rgba(56, 189, 248, 0.08) 0%, rgba(15, 23, 42, 0.45) 70%);
+  transform: scale(0.45);
+  opacity: 0;
+  transition: transform 0.34s cubic-bezier(0.22, 1.2, 0.36, 1), opacity 0.25s ease;
+}
+
+.k-radial-disc.is-open .k-radial-ring {
+  transform: scale(1);
+  opacity: 1;
+}
+
+.k-radial-needle {
+  position: absolute;
+  left: 50%;
+  top: 50%;
+  width: 3px;
+  height: 112px;
+  background: linear-gradient(180deg, #38bdf8, transparent);
+  transform-origin: bottom center;
+  opacity: 0;
+  pointer-events: none;
+  transition: opacity 0.2s ease;
+}
+
+.k-radial-disc.is-open .k-radial-needle {
+  opacity: 0.9;
+}
+
+.k-radial-hub {
+  position: relative;
+  z-index: 5;
+  width: 96px;
+  height: 96px;
+  border-radius: 50%;
+  border: 1px solid rgba(56, 189, 248, 0.55);
+  background: rgba(11, 18, 34, 0.95);
+  color: #f8fafc;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 3px;
+  cursor: pointer;
+  box-shadow: 0 0 32px rgba(56, 189, 248, 0.25);
+  transition: transform 0.2s ease, border-color 0.2s ease;
+}
+
+.k-radial-hub:hover {
+  transform: scale(1.06);
+  border-color: #7dd3fc;
+}
+
+.k-radial-hub-label {
+  font-size: 12px;
+  font-weight: 700;
+}
+
+.k-radial-hub-sub {
+  font-family: 'JetBrains Mono', ui-monospace, monospace;
+  font-size: 10px;
+  color: #7dd3fc;
+}
+
+.k-radial-node {
+  position: absolute;
+  left: 50%;
+  top: 50%;
+  z-index: 4;
+  min-width: 82px;
+  padding: 9px 12px;
+  border-radius: 999px;
+  border: 1px solid rgba(255, 255, 255, 0.16);
+  background: rgba(15, 23, 42, 0.92);
+  color: #cbd5e1;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+  cursor: pointer;
+  opacity: 0;
+  pointer-events: none;
+  transform: translate(-50%, -50%) scale(0.4);
+  transition: transform 0.34s cubic-bezier(0.22, 1.25, 0.36, 1), opacity 0.22s ease, border-color 0.16s ease, background 0.16s ease;
+}
+
+.k-radial-disc.is-open .k-radial-node {
+  opacity: 1;
+  pointer-events: auto;
+  transform: translate(calc(-50% + var(--rx)), calc(-50% + var(--ry))) scale(1);
+}
+
+.k-radial-node.is-active {
+  border-color: #38bdf8;
+  background: rgba(56, 189, 248, 0.24);
+  color: #ffffff;
+  box-shadow: 0 0 24px rgba(56, 189, 248, 0.35);
+}
+
+.k-radial-code {
+  font-family: 'JetBrains Mono', ui-monospace, monospace;
+  font-size: 10px;
+  color: #38bdf8;
+}
+
+.k-radial-name {
+  font-size: 12px;
+  font-weight: 600;
+}
+
+/* 3. Magnetic Elastic Dock */
+.dock-stage {
+  width: 100%;
+  min-height: 220px;
+  display: grid;
+  place-items: center;
+}
+
+.k-mag-dock {
+  display: flex;
+  align-items: flex-end;
+  gap: 14px;
+  padding: 16px 24px;
+  border-radius: 24px;
+  background: rgba(15, 23, 42, 0.78);
+  border: 1px solid rgba(255, 255, 255, 0.14);
+  backdrop-filter: blur(18px);
+  box-shadow: 0 24px 64px rgba(0, 0, 0, 0.55);
+}
+
+.k-mag-item {
+  position: relative;
+  width: 58px;
+  height: 58px;
+  border-radius: 16px;
+  border: 1px solid rgba(255, 255, 255, 0.16);
+  background: linear-gradient(145deg, rgba(30, 41, 59, 0.95), rgba(15, 23, 42, 0.95));
+  color: #f8fafc;
+  display: grid;
+  place-items: center;
+  cursor: pointer;
+  will-change: transform;
+  transition: border-color 0.18s ease, box-shadow 0.18s ease;
+}
+
+.k-mag-item:hover,
+.k-mag-item.is-selected {
+  border-color: #38bdf8;
+  box-shadow: 0 10px 28px rgba(56, 189, 248, 0.28);
+}
+
+.k-mag-glyph {
+  font-family: 'JetBrains Mono', ui-monospace, monospace;
+  font-size: 14px;
+  font-weight: 700;
+  color: #7dd3fc;
+}
+
+.k-mag-tip {
+  position: absolute;
+  bottom: calc(100% + 10px);
+  left: 50%;
+  transform: translateX(-50%);
+  padding: 4px 8px;
+  border-radius: 6px;
+  background: rgba(2, 6, 16, 0.92);
+  border: 1px solid rgba(255, 255, 255, 0.14);
+  font-size: 10px;
+  white-space: nowrap;
+  opacity: 0;
+  pointer-events: none;
+  transition: opacity 0.16s ease;
+}
+
+.k-mag-item:hover .k-mag-tip {
+  opacity: 1;
+}
+
+/* 4. 3D Fan-Out Deck */
+.fan-stage {
+  width: 100%;
+  height: 360px;
+  perspective: 1100px;
+  display: grid;
+  place-items: center;
+}
+
+.k-fan-deck {
+  position: relative;
+  width: 100%;
+  height: 100%;
+  transform-style: preserve-3d;
+}
+
+.k-fan-card {
+  position: absolute;
+  left: 50%;
+  top: 54%;
+  width: 205px;
+  height: 260px;
+  padding: 20px;
+  border-radius: 18px;
+  border: 1px solid rgba(255, 255, 255, 0.16);
+  background: linear-gradient(160deg, rgba(20, 29, 52, 0.95), rgba(9, 13, 26, 0.96));
+  color: #f8fafc;
+  text-align: left;
+  display: flex;
+  flex-direction: column;
+  justify-content: space-between;
+  cursor: pointer;
+  box-shadow: 0 22px 48px rgba(0, 0, 0, 0.55);
+  transition: transform 0.44s cubic-bezier(0.22, 1.15, 0.36, 1), border-color 0.2s ease, box-shadow 0.2s ease;
+}
+
+.k-fan-card:hover,
+.k-fan-card.is-selected {
+  border-color: var(--card-accent, #38bdf8);
+  box-shadow: 0 28px 60px rgba(0, 0, 0, 0.65), 0 0 24px rgba(56, 189, 248, 0.2);
+}
+
+.k-fan-top {
+  display: flex;
+  justify-content: space-between;
+  font-family: 'JetBrains Mono', ui-monospace, monospace;
+  font-size: 10px;
+  letter-spacing: 0.12em;
+  color: var(--card-accent, #38bdf8);
+}
+
+.k-fan-title {
+  font-size: 18px;
+  font-weight: 700;
+  margin-top: auto;
+  margin-bottom: 6px;
+}
+
+.k-fan-desc {
+  font-size: 12px;
+  line-height: 1.5;
+  color: #94a3b8;
+}
+
+@media (max-width: 720px) {
+  .top-bar {
+    position: relative;
+    top: 0;
+    left: 0;
+    transform: none;
+    max-width: 100%;
+    padding: 64px 12px 0;
+  }
+  .stage {
+    padding: 24px 16px 90px;
+  }
+  .k-mag-dock {
+    gap: 8px;
+    padding: 12px;
+  }
+  .k-mag-item {
+    width: 46px;
+    height: 46px;
+  }
+}
