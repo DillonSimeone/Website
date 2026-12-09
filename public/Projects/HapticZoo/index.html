@@ -1,0 +1,87 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Haptic Petting Zoo — Interactive 3D STL Gallery</title>
+  <script type="importmap">
+    {
+      "imports": {
+        "three": "https://unpkg.com/three@0.170.0/build/three.module.js",
+        "three/addons/": "https://unpkg.com/three@0.170.0/examples/jsm/"
+      }
+    }
+  </script>
+  <style>
+    * { box-sizing: border-box; }
+    html, body { margin: 0; padding: 0; width: 100%; height: 100%; overflow: hidden; background: #090d16; font-family: system-ui, -apple-system, sans-serif; color: #e2e8f0; }
+    #zooCanvas { width: 100%; height: 100%; display: block; }
+    .hud-top { position: fixed; top: 14px; left: 14px; z-index: 10; background: rgba(10, 15, 28, 0.78); backdrop-filter: blur(8px); border: 1px solid rgba(103, 232, 249, 0.35); border-radius: 10px; padding: 10px 14px; display: flex; align-items: center; gap: 14px; }
+    .hud-top h1 { margin: 0; font-size: 14px; letter-spacing: 0.6px; color: #67e8f9; text-transform: uppercase; }
+    .hud-top span { font-size: 12px; color: #94a3b8; }
+    .hud-top a { font-size: 12px; color: #c4b5fd; text-decoration: none; border: 1px solid rgba(196, 181, 253, 0.35); padding: 4px 9px; border-radius: 6px; }
+    .hud-bottom { position: fixed; bottom: 14px; left: 14px; z-index: 10; background: rgba(10, 15, 28, 0.78); backdrop-filter: blur(8px); border: 1px solid rgba(148, 163, 184, 0.25); border-radius: 8px; padding: 8px 12px; font-size: 12px; color: #cbd5e1; }
+    .card { position: fixed; top: 14px; right: 14px; width: 300px; z-index: 15; background: rgba(10, 15, 28, 0.92); backdrop-filter: blur(10px); border: 1px solid #67e8f9; border-radius: 10px; padding: 14px; display: none; flex-direction: column; gap: 10px; }
+    .card.open { display: flex; }
+    .card-head { display: flex; justify-content: space-between; align-items: center; }
+    .card h2 { margin: 0; font-size: 15px; color: #f8fafc; text-transform: capitalize; }
+    .card button { background: rgba(30, 41, 59, 0.9); color: #e2e8f0; border: 1px solid #475569; border-radius: 6px; padding: 3px 8px; cursor: pointer; }
+    .card .meta { font-size: 12px; color: #94a3b8; line-height: 1.5; }
+    .card .dl { display: block; text-align: center; text-decoration: none; background: linear-gradient(135deg, #0891b2, #7c3aed); color: #fff; font-weight: 600; font-size: 13px; padding: 9px 12px; border-radius: 7px; }
+  </style>
+</head>
+<body>
+  <div class="hud-top">
+    <h1>Haptic Petting Zoo</h1>
+    <span id="modelCount">Loading 3D STL gallery...</span>
+    <a href="../../index.html">← Portfolio</a>
+  </div>
+
+  <div id="infoCard" class="card">
+    <div class="card-head">
+      <h2 id="cTitle">Sculpture</h2>
+      <button onclick="document.getElementById('infoCard').classList.remove('open')">✕</button>
+    </div>
+    <div id="cMeta" class="meta"></div>
+    <a id="cDl" class="dl" href="#" download>⬇ Download 3D-Printable .STL</a>
+  </div>
+
+  <div class="hud-bottom">
+    <strong>Walk:</strong> <code>W A S D</code> / Arrows (<code>Shift</code> Sprint) · <strong>Look:</strong> <code>Click + Drag</code> · <strong>Inspect:</strong> Click any sculpture
+  </div>
+
+  <canvas id="zooCanvas"></canvas>
+
+  <script type="module">
+    import { createHapticZoo } from './zoo-engine.js';
+
+    const zoo = createHapticZoo({
+      canvas: document.getElementById('zooCanvas'),
+      showBillboard: true,
+      onSelectAsset: (asset) => {
+        document.getElementById('cTitle').textContent = `${asset.biome} — ${asset.animal}`;
+        document.getElementById('cMeta').innerHTML =
+          `<strong>File:</strong> ${asset.name}<br/>` +
+          `<strong>Size:</strong> ${asset.sizeMB} MB` +
+          (asset.triangles ? ` · <strong>Triangles:</strong> ${asset.triangles.toLocaleString()}` : '') +
+          (asset.watertight ? ' · <strong>Watertight Manifold</strong>' : '');
+        document.getElementById('cDl').href = asset.stlUrl;
+        document.getElementById('infoCard').classList.add('open');
+      }
+    });
+
+    async function boot() {
+      try {
+        const res = await fetch('./manifest.json', { cache: 'no-store' });
+        const data = await res.json();
+        const models = data.models || [];
+        document.getElementById('modelCount').textContent = `${models.length} STL Sculptures · ${data.biomes?.length || 0} Biomes`;
+        zoo.loadAssets(models);
+      } catch (err) {
+        document.getElementById('modelCount').textContent = 'Run updateHapticZoo.bat to publish STL models.';
+      }
+    }
+    boot();
+  </script>
+</body>
+</html>

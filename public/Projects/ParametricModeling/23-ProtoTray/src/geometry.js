@@ -387,9 +387,9 @@ function buildSingleBinManifold(bin) {
 
     acc = makeBox(M, ow, od, totalH, true).translate([0, 0, totalH / 2]);
 
-    // 1. Main pocket cavity (circular for coin cell, box otherwise)
+    // 1. Main pocket cavity (circular for coin cell / round switches, box otherwise)
     let cav;
-    if (preset.isCoinCell) {
+    if (preset.isCoinCell || preset.isRoundPocket) {
         cav = makeCylinder(M, innerW / 2, bin.wallHeight + 2.0, 36, true)
             .translate([0, 0, base + (bin.wallHeight + 2.0) / 2]);
     } else {

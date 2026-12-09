@@ -1,6 +1,6 @@
 {
   "toggles": {
-    "wifi_sentinel": false,
+    "wifi_sentinel": true,
     "usb_tether": false,
     "energy_daemon": false,
     "audio_haptics": false
