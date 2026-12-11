@@ -93,6 +93,26 @@ fn tilt_blur(uv: vec2<f32>, amount: f32) -> vec3<f32> {
     return c;
 }
 
+fn bloom_tap(uv: vec2<f32>) -> vec3<f32> {
+    let s = textureSample(t_scene, s_scene, clamp(uv, vec2<f32>(0.001), vec2<f32>(0.999))).rgb;
+    let l = max(dot(s, vec3<f32>(0.299, 0.587, 0.114)) - 0.85, 0.0);
+    return s * min(l, 1.5);
+}
+
+fn sample_bloom(uv: vec2<f32>) -> vec3<f32> {
+    let off = u.texel * 5.5;
+    let diag = off * 0.707;
+    var b = bloom_tap(uv + vec2<f32>(off.x, 0.0))
+          + bloom_tap(uv - vec2<f32>(off.x, 0.0))
+          + bloom_tap(uv + vec2<f32>(0.0, off.y))
+          + bloom_tap(uv - vec2<f32>(0.0, off.y))
+          + bloom_tap(uv + diag)
+          + bloom_tap(uv - diag)
+          + bloom_tap(uv + vec2<f32>(diag.x, -diag.y))
+          + bloom_tap(uv + vec2<f32>(-diag.x, diag.y));
+    return b * 0.045;
+}
+
 fn aces_filmic(x: vec3<f32>) -> vec3<f32> {
     let a = 2.51;
     let b = 0.03;
@@ -142,6 +162,7 @@ fn fs_main(in: VsOut) -> @location(0) vec4<f32> {
     }
 
     col = col * (1.0 - clamp(void_pinch, 0.0, 0.55)) + vec3<f32>(1.0, 0.78, 0.34) * accretion_glow;
+    col += sample_bloom(uv);
 
     if (u.mode == 0u) {
         let band = smoothstep(0.22, 0.48, abs(in.uv.y - 0.5));

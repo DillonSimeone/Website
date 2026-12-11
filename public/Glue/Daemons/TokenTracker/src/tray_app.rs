@@ -9,8 +9,8 @@ use crate::data_sources::{
 use crate::icon_gen::{create_default_icon, create_tray_icon, format_token_count};
 use crate::{log_error, log_info};
 use crate::models::{
-    compute_stats, local_day_start, local_today_start, merge_entries, CachePayload,
-    SourceScanState, TokenEntry,
+    compute_cache_misses, compute_stats, local_day_start, local_today_start, merge_entries,
+    CachePayload, SourceScanState, TokenEntry,
 };
 use crate::popup_ui::{close_popup, show_popup, PopupData, ProviderPopupInfo};
 use chrono::{DateTime, Utc};
@@ -402,6 +402,24 @@ impl TokenTrackerApp {
             count,
             elapsed
         );
+        let (today_misses, week_misses) = {
+            let st = self.state.lock().unwrap();
+            let t = compute_cache_misses(&st.entries, Some(local_today_start()), None, None);
+            let w = compute_cache_misses(&st.entries, Some(local_day_start(6)), None, None);
+            (t, w)
+        };
+        if today_misses.total_misses > 0 || week_misses.total_misses > 0 {
+            log_info!(
+                "cache_miss",
+                "Mega cache misses (>=20k): today={} ({} burned, {} <60s) | 7d={} ({} burned, {} <60s)",
+                today_misses.total_misses,
+                format_token_count(today_misses.uncached_tokens_burned),
+                today_misses.replica_hop_misses,
+                week_misses.total_misses,
+                format_token_count(week_misses.uncached_tokens_burned),
+                week_misses.replica_hop_misses
+            );
+        }
     }
 
     pub fn start(self: Arc<Self>, headless: bool, once: bool) {
@@ -489,6 +507,11 @@ impl TokenTrackerApp {
         let stats_30d = compute_stats(&st.entries, Some(thirty_days), None, None, false);
         let stats_lifetime = compute_stats(&st.entries, None, None, None, true);
 
+        let misses_today = compute_cache_misses(&st.entries, Some(today_start), None, None);
+        let misses_7d = compute_cache_misses(&st.entries, Some(seven_days), None, None);
+        let misses_30d = compute_cache_misses(&st.entries, Some(thirty_days), None, None);
+        let misses_lifetime = compute_cache_misses(&st.entries, None, None, None);
+
         let mut provider_breakdown = HashMap::new();
         for provider in ["antigravity", "cursor"] {
             if !st.providers.iter().any(|p| p == provider) {
@@ -550,6 +573,10 @@ impl TokenTrackerApp {
             stats_7d,
             stats_30d,
             stats_lifetime,
+            misses_today,
+            misses_7d,
+            misses_30d,
+            misses_lifetime,
             provider_breakdown,
             refresh_interval_minutes: st.refresh_interval_minutes,
             last_scan_time: st.last_scan_time,
@@ -565,8 +592,19 @@ impl TokenTrackerApp {
         }
         let today_start = local_today_start();
         let today_stats = compute_stats(&st.entries, Some(today_start), None, None, false);
+        let misses_today = compute_cache_misses(&st.entries, Some(today_start), None, None);
         let icon = create_tray_icon(today_stats.total_tokens);
-        let tip = format!("Today: {} tokens", format_token_count(today_stats.total_tokens));
+        let tip = if misses_today.total_misses > 0 {
+            format!(
+                "Today: {} | {} miss{} ({} burned)",
+                format_token_count(today_stats.total_tokens),
+                misses_today.total_misses,
+                if misses_today.total_misses == 1 { "" } else { "es" },
+                format_token_count(misses_today.uncached_tokens_burned),
+            )
+        } else {
+            format!("Today: {} tokens", format_token_count(today_stats.total_tokens))
+        };
         (icon, tip)
     }
 }

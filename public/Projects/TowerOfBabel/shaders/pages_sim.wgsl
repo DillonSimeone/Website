@@ -97,13 +97,9 @@ fn step_pages(@builtin(global_invocation_id) gid: vec3<u32>) {
     }
 
     let dt = clamp(params.dt, 0.001, 0.05);
-    p.vel_life.w -= dt;
-    if (p.vel_life.w <= 0.0) {
-        p.pos_scale.w = 0.0;
-        p.vel_life.w = 0.0;
-        pages[idx] = p;
-        return;
-    }
+    // Keep vel_life.w as an age/scatter timer (>= 1.0) so pages stay on the ground forever
+    // until harvested by a Bookbinder Press, consumed by a monster, or falling off the island.
+    p.vel_life.w = max(p.vel_life.w - dt, 1.0);
 
     let seed = f32(idx) * 1.731 + p.rot_meta.w * 7.13;
     let wdir = vec2<f32>(params.wind_dir_x, params.wind_dir_z);

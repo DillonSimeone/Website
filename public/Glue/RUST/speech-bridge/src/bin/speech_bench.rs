@@ -30,6 +30,7 @@ struct Args {
     test_gap: bool,
     render_cycle: Option<(PathBuf, String)>,
     render_vibe_demo: Option<PathBuf>,
+    sanity: bool,
 }
 
 fn parse_args() -> Args {
@@ -47,6 +48,7 @@ fn parse_args() -> Args {
         test_gap: false,
         render_cycle: None,
         render_vibe_demo: None,
+        sanity: false,
     };
 
     let mut it = std::env::args().skip(1);
@@ -54,6 +56,7 @@ fn parse_args() -> Args {
         match arg.as_str() {
             "--test-loopback" => args.test_loopback = true,
             "--test-gap" => args.test_gap = true,
+            "--sanity" => args.sanity = true,
             "--render-vibe-demo" => {
                 if let Some(out) = it.next() {
                     args.render_vibe_demo = Some(PathBuf::from(out));
@@ -132,6 +135,7 @@ fn print_help() {
     println!("  --noise <WAV>       Noise WAV overlay to mix with --speech");
     println!("  --show-hyp          Print full hypothesis text for every trial");
     println!("  --test-loopback     Run live 2-way VB-Cable virtual mic & System Loopback audio test");
+    println!("  --sanity            Run end-to-end I/O sanity suite (Audio I/O, TTS, WordTracker, EchoGate, VAD, Parakeet)");
 }
 
 fn run_loopback_diagnostic() {
@@ -546,6 +550,10 @@ fn engine_enabled(args: &Args, name: &str) -> bool {
 
 fn main() {
     let args = parse_args();
+    if args.sanity {
+        run_sanity_suite();
+        return;
+    }
     if args.test_loopback {
         run_loopback_diagnostic();
         return;
@@ -1084,5 +1092,190 @@ fn truncate(s: &str, max: usize) -> String {
         s.to_string()
     } else {
         s.chars().take(max.saturating_sub(1)).collect::<String>() + "…"
+    }
+}
+
+fn run_sanity_suite() {
+    use std::time::Duration;
+
+    println!("=== SPEECH_BRIDGE :: SANITY TEST SUITE ===");
+    let mut passed = 0usize;
+    let mut failed = 0usize;
+
+    // 1. Audio I/O enumeration + echo-routing check
+    let in_devs = speech_bridge::meter::list_input_devices();
+    let out_devs = speech_bridge::tts::list_output_devices();
+    let def_out = speech_bridge::tts::default_output_device_name();
+    let def_is_cable = def_out
+        .as_deref()
+        .map(speech_bridge::tts::is_virtual_cable_name)
+        .unwrap_or(false);
+    println!(
+        "[1/5] Audio I/O: {} input(s), {} output(s), default_out={:?}",
+        in_devs.len(),
+        out_devs.len(),
+        def_out
+    );
+    if !in_devs.is_empty() && !out_devs.is_empty() && !def_is_cable {
+        println!("  [PASS] Audio I/O present and Windows default output is not VB-Cable.");
+        passed += 1;
+    } else {
+        println!(
+            "  [FAIL] Audio I/O issue (inputs={}, outputs={}, default_is_cable={}).",
+            in_devs.len(),
+            out_devs.len(),
+            def_is_cable
+        );
+        failed += 1;
+    }
+
+    // 2. Piper TTS synthesis
+    let text = "Testing one two three speech bridge sanity check.";
+    let piper_exe = speech_bridge::tts::find_piper_exe();
+    let voices_dir = speech_bridge::tts::find_piper_voices_dir();
+    let mut wav_bytes = Vec::new();
+    let mut tts_ok = false;
+    if let (Some(exe), Some(vdir)) = (piper_exe, voices_dir) {
+        let model = std::fs::read_dir(&vdir)
+            .ok()
+            .and_then(|rd| {
+                rd.flatten()
+                    .map(|e| e.path())
+                    .find(|p| p.extension().and_then(|e| e.to_str()) == Some("onnx"))
+            });
+        if let Some(m) = model {
+            let tmp_wav = std::env::temp_dir().join("speech_bridge_sanity_tts.wav");
+            let status = std::process::Command::new(&exe)
+                .arg("--model")
+                .arg(&m)
+                .arg("--output_file")
+                .arg(&tmp_wav)
+                .stdin(std::process::Stdio::piped())
+                .stdout(std::process::Stdio::null())
+                .stderr(std::process::Stdio::null())
+                .spawn()
+                .and_then(|mut child| {
+                    use std::io::Write;
+                    if let Some(mut sin) = child.stdin.take() {
+                        let _ = sin.write_all(text.as_bytes());
+                    }
+                    child.wait()
+                });
+            if status.map(|s| s.success()).unwrap_or(false) {
+                if let Ok(bytes) = std::fs::read(&tmp_wav) {
+                    wav_bytes = bytes;
+                    tts_ok = wav_bytes.len() > 8000 && &wav_bytes[0..4] == b"RIFF";
+                }
+            }
+            let _ = std::fs::remove_file(&tmp_wav);
+        }
+    }
+    println!("[2/5] Piper TTS Synthesis: wav_bytes={}", wav_bytes.len());
+    if tts_ok {
+        println!("  [PASS] Piper synthesized valid RIFF/WAVE audio.");
+        passed += 1;
+    } else {
+        println!("  [FAIL] Piper TTS synthesis failed or produced empty audio.");
+        failed += 1;
+    }
+
+    // 3. TtsWordTracker word-highlighting schedule
+    let tracker = speech_bridge::tts::TtsWordTracker::new();
+    let mut tracker_ok = false;
+    if tts_ok {
+        tracker.begin(text, &wav_bytes);
+        let first_idx = tracker.current_word_index();
+        std::thread::sleep(Duration::from_millis(1400));
+        let later_idx = tracker.current_word_index();
+        println!(
+            "[3/5] TtsWordTracker: first_idx={:?}, after_1400ms={:?}",
+            first_idx, later_idx
+        );
+        tracker_ok = first_idx == Some(0) && later_idx.map(|i| i >= 1).unwrap_or(false);
+    } else {
+        println!("[3/5] TtsWordTracker: skipped (no TTS WAV).");
+    }
+    if tracker_ok {
+        println!("  [PASS] Word tracker starts at word 0 and advances during playback.");
+        passed += 1;
+    } else {
+        println!("  [FAIL] Word tracker did not advance as expected.");
+        failed += 1;
+    }
+
+    // 4. TtsEchoGate gating & 320 ms reverb tail
+    let gate = speech_bridge::tts::TtsEchoGate::new();
+    gate.set_speaking(true);
+    let gated_during = gate.is_gated();
+    gate.set_speaking(false);
+    let gated_tail = gate.is_gated();
+    std::thread::sleep(Duration::from_millis(360));
+    let gated_after = gate.is_gated();
+    println!(
+        "[4/5] TtsEchoGate: during={}, tail_immediate={}, after_360ms={}",
+        gated_during, gated_tail, gated_after
+    );
+    if gated_during && gated_tail && !gated_after {
+        println!("  [PASS] Echo gate locks during TTS + 320 ms tail, then releases.");
+        passed += 1;
+    } else {
+        println!("  [FAIL] Echo gate timing mismatch.");
+        failed += 1;
+    }
+
+    // 5. Speech Detector (Silero VAD v5) + Parakeet TDT 0.6B GPU STT
+    let mut stt_ok = false;
+    let mut hyp_out = String::new();
+    if tts_ok {
+        if let Ok(pcm_16k) = decode_wav_to_16k_mono(&wav_bytes) {
+            if let Ok(rt) = SherpaRuntime::load() {
+                let vad_res = SileroVad::load(rt.clone(), 0.35);
+                let asr_res = ParakeetAsr::load(rt, true);
+                if let (Ok(mut vad), Ok(mut asr)) = (vad_res, asr_res) {
+                    let speech = SpeechFixture {
+                        name: "sanity".to_string(),
+                        transcript: text.to_string(),
+                        samples_16k: pcm_16k,
+                        expected_speakers: 1,
+                    };
+                    if let Ok(res) = run_streaming_trial(
+                        "Parakeet-Sanity",
+                        "OFF",
+                        DenoiseMode::Off,
+                        &speech,
+                        None,
+                        None,
+                        false,
+                        &mut vad,
+                        None,
+                        &mut asr,
+                        None,
+                        None,
+                    ) {
+                        hyp_out = res.hypothesis;
+                        let lower = hyp_out.to_ascii_lowercase();
+                        stt_ok = lower.contains("testing")
+                            && (lower.contains("123")
+                                || (lower.contains("one")
+                                    && lower.contains("two")
+                                    && lower.contains("three")))
+                            && lower.contains("sanity");
+                    }
+                }
+            }
+        }
+    }
+    println!("[5/5] Speech Detector (Silero VAD + Parakeet GPU): hyp=\"{hyp_out}\"");
+    if stt_ok {
+        println!("  [PASS] Speech detector + Parakeet GPU transcribed TTS output.");
+        passed += 1;
+    } else {
+        println!("  [FAIL] Speech detector / Parakeet GPU failed sanity transcription.");
+        failed += 1;
+    }
+
+    println!("\n=== SANITY SUMMARY: {passed} PASSED, {failed} FAILED ===");
+    if failed > 0 {
+        std::process::exit(1);
     }
 }

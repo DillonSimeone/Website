@@ -22,6 +22,7 @@ use render::grass::GrassRenderer;
 use render::postfx::PostFx;
 use render::sky_clouds::SkyAndClouds;
 use render::terrain_mesh::{build_world_terrain_mesh, TerrainVertex};
+use render::towers_2d::Towers2DRenderer;
 use render::trees::TreeRenderer;
 use sim::book_specs::{make_gpu_book, BookTypeId};
 use sim::rng::Mulberry32;
@@ -691,6 +692,7 @@ struct GpuState {
     world_grid: GpuWorldGrid,
     swarm: GpuBookSwarm,
     combat: GpuCombat,
+    towers_2d: Towers2DRenderer,
     terrain_pipeline: wgpu::RenderPipeline,
     terrain_vbuf: wgpu::Buffer,
     terrain_vert_count: u32,
@@ -766,8 +768,9 @@ impl GpuState {
         // Pure GPU-compute subsystems
         let world_grid = GpuWorldGrid::new(&device, &queue, postfx.offscreen_format, world);
         let telemetry_buf = GpuCombat::create_telemetry_buf(&device);
-        let swarm = GpuBookSwarm::new(&device, postfx.offscreen_format, &world_grid, &telemetry_buf);
+        let swarm = GpuBookSwarm::new(&device, &queue, postfx.offscreen_format, &world_grid, &telemetry_buf);
         let combat = GpuCombat::new(&device, postfx.offscreen_format, &world_grid, &swarm, telemetry_buf);
+        let towers_2d = Towers2DRenderer::new(&device, &queue, postfx.offscreen_format, &combat.towers_buf);
 
         let uniform_buf = device.create_buffer_init(&wgpu::util::BufferInitDescriptor {
             label: Some("scene_ubuf"),
@@ -975,6 +978,7 @@ impl GpuState {
             world_grid,
             swarm,
             combat,
+            towers_2d,
             terrain_pipeline,
             terrain_vbuf,
             terrain_vert_count: 0,
@@ -1535,20 +1539,23 @@ impl App {
         }
         if tel.kills_delta > 0 {
             self.waves.total_killed += tel.kills_delta;
-            // Bookbinder Presses accumulate loose battlefield pages strictly to bind new Stories!
-            let press_indices: Vec<usize> = self
-                .towers
-                .towers
-                .iter()
-                .enumerate()
-                .filter(|(_, t)| !t.sold && t.type_id == TowerTypeId::Press)
-                .map(|(i, _)| i)
-                .collect();
-            if !press_indices.is_empty() {
-                let gain = (tel.kills_delta * 6).max(2);
-                for idx in press_indices {
-                    let t = &mut self.towers.towers[idx];
-                    t.bind_progress += gain;
+        }
+        if tel.pages_harvested_delta > 0 {
+            self.pages = (self.pages + tel.pages_harvested_delta).min(self.world.great_book.max_pages);
+            // Bookbinder Presses bind harvested loose battlefield pages into new Stories!
+            let mut press_count = 0u32;
+            for t in &self.towers.towers {
+                if !t.sold && t.type_id == TowerTypeId::Press {
+                    press_count += 1;
+                }
+            }
+            if press_count > 0 {
+                let per_press = (tel.pages_harvested_delta / press_count).max(1);
+                for t in &mut self.towers.towers {
+                    if t.sold || t.type_id != TowerTypeId::Press {
+                        continue;
+                    }
+                    t.bind_progress += per_press;
                     if t.bind_progress >= PAGES_PER_BOUND_STORY {
                         t.bind_progress -= PAGES_PER_BOUND_STORY;
                         self.tomes_bound += 1;
@@ -1587,7 +1594,10 @@ impl App {
             }
         }
         if tel.ring_outs_delta > 0 {
-            self.vfx.add_shake(0.10);
+            self.vfx.add_shake((tel.ring_outs_delta as f32 * 0.08).min(0.45));
+        }
+        if tel.kills_delta >= 6 {
+            self.vfx.add_shake((tel.kills_delta as f32 * 0.012).min(0.22));
         }
     }
 
@@ -3102,6 +3112,52 @@ impl ApplicationHandler for App {
                     }
                 }
                 self.vfx.update(real_dt);
+                self.vfx.update_couriers(active_sim_dt, &mut self.world.great_book);
+                if active_sim_dt > 0.0
+                    && self.alive_books > 0
+                    && !self.towers.towers.is_empty()
+                    && self.frame_idx % 90 == 0
+                {
+                    // Trigger Bookshelf blackhole gravity distortion ripples during combat
+                    for tw in &self.towers.towers {
+                        if !tw.sold && tw.type_id == TowerTypeId::Bookshelf {
+                            self.vfx.screen_ripples.push(render::diorama::ScreenRipple {
+                                x: tw.wx,
+                                y: tw.wy + 1.0,
+                                z: tw.wz,
+                                life: 0.75,
+                                max_life: 0.75,
+                                strength: 0.85,
+                            });
+                            if self.vfx.screen_ripples.len() > 4 {
+                                self.vfx.screen_ripples.remove(0);
+                            }
+                            self.vfx.spawn_ring(tw.wx, tw.wy + 0.6, tw.wz, tw.stats.range, hex_rgba(0x9a6bff, 0.85), 0.55);
+                            break;
+                        }
+                    }
+                }
+                if active_sim_dt > 0.0
+                    && self.alive_books > 0
+                    && self.vfx.couriers.len() < self.world.great_book.max_couriers
+                    && !self.towers.towers.is_empty()
+                    && self.frame_idx % 45 == 0
+                {
+                    let t_len = self.towers.towers.len();
+                    let ti = self.rng.range_usize(t_len);
+                    let tw = &self.towers.towers[ti];
+                    if !tw.sold {
+                        if let Some((slot_idx, sb)) = self.world.great_book.borrow_shelf_book(&mut self.rng) {
+                            self.vfx.spawn_courier(
+                                slot_idx,
+                                [sb.world_x, sb.world_y, sb.world_z],
+                                [tw.wx, tw.wy + 1.4, tw.wz],
+                                0.55 * self.world.great_book.courier_speed_mult,
+                                sb.default_color,
+                            );
+                        }
+                    }
+                }
 
                 self.fps_timer += real_dt;
                 self.frames += 1;
@@ -3216,10 +3272,24 @@ impl ApplicationHandler for App {
                     gpu.trees.update_uniforms(&gpu.queue, vp, self.world.wind_dir, self.world.wind_speed, self.sim_time);
                     gpu.world_grid.update_render_uniforms(&gpu.queue, vp, self.sim_time, self.world.wind_dir, self.world.wind_speed);
                     gpu.swarm.update_render_uniforms(&gpu.queue, vp, eye_pos, self.sim_time);
-                    gpu.combat.update_render_uniforms(&gpu.queue, vp, self.sim_time);
-                    gpu.postfx.update_ripples(&gpu.queue, &[]);
-
                     let tower_count = self.tower_upload_scratch.len() as u32;
+                    gpu.combat.update_render_uniforms(&gpu.queue, vp, self.sim_time, tower_count);
+                    let mut ripple_arr: Vec<[f32; 4]> = Vec::with_capacity(4);
+                    for sr in &self.vfx.screen_ripples {
+                        if ripple_arr.len() >= 4 {
+                            break;
+                        }
+                        if let Some([sx, sy]) = project_to_screen(vp, sr.x, sr.y, sr.z, win_w, win_h) {
+                            let prog = 1.0 - (sr.life / sr.max_life).clamp(0.0, 1.0);
+                            ripple_arr.push([
+                                (sx / win_w.max(1.0)).clamp(0.0, 1.0),
+                                (sy / win_h.max(1.0)).clamp(0.0, 1.0),
+                                0.04 + prog * 0.24,
+                                sr.strength * (1.0 - prog),
+                            ]);
+                        }
+                    }
+                    gpu.postfx.update_ripples(&gpu.queue, &ripple_arr);
                     if run_compute {
                         gpu.world_grid.update_sim_params(
                             &gpu.queue,
@@ -3317,6 +3387,15 @@ impl ApplicationHandler for App {
                         gpu.queue.write_buffer(&gpu.dyn_ring_buf, 0, bytemuck::cast_slice(&self.dyn_instances.rings[..ring_count as usize]));
                     }
 
+                    gpu.towers_2d.update(
+                        &gpu.queue,
+                        &self.world,
+                        &self.towers.towers,
+                        self.selected_tower_idx,
+                        vp,
+                        eye_pos,
+                        self.sim_time,
+                    );
                     let paint_jobs = self.egui_ctx.tessellate(full_output.shapes, full_output.pixels_per_point);
                     let screen_desc = ScreenDescriptor {
                         size_in_pixels: [gpu.config.width, gpu.config.height],
@@ -3427,6 +3506,7 @@ impl ApplicationHandler for App {
 
                             // Pure GPU-driven swarm, projectiles, shallow water, waterfalls & pages
                             gpu.swarm.draw(&mut rp);
+                            gpu.towers_2d.draw(&mut rp);
                             gpu.combat.draw(&mut rp);
                             gpu.world_grid.draw(&mut rp);
                         }

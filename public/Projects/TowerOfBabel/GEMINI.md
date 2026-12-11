@@ -54,3 +54,26 @@ Every rule, constant, and formula MUST live in **one canonical owner**. Other mo
 5. **Pre-Commit Self-Check**:
    - Audit every `.clone()` call; justify or eliminate it.
    - Verify `0` occurrences of `Rc::new`, `RefCell`, `Box::leak`, and `static mut`.
+
+---
+
+## 5. HD-2D 3D-to-2D Baking, Corpse Management & Tower Specs
+
+### 5.1 3D-First Baking Rule
+- **Bake in 3D, never do 2D layer surgery**: All tower kinetics (Bookmark orbit + orb point-light, Bookshelf slide-out, Reading Lamp mirror-occluded flame, Inkwell quill flick, Glue Vat resting brushes, Story Relay centered astrolabe rings) and Monster Book flapping/Page-UVs are rendered in 3D inside `src/bin/bake_sprites.rs` at **build time** (24 frames x 8 azimuth angles) into `Texture2DArray` atlases.
+- **Silhouette-Matched Shadows**: Towers, The Great Book, and Monster Books cast shape-matched shadows derived from their sprite silhouettes (no generic ovals).
+- **Dev Room Workbench**: `devRoom.bat` (`src/bin/dev_room.rs`) provides an isolated live stage with `F5` / auto hot-reload of `shaders/*.wgsl` and `assets/*.png`.
+
+### 5.2 Corpse & Loose Page Economy
+- **Persistent Pages**: Loose pages stay on the ground indefinitely until they fall off the island, are eaten by a monster, or are harvested by a Bookbinder Press.
+- **Press-Only Sequential Sewing**: Only **Bookbinder Presses** harvest pages, and only when books are on the field. One red thread + silver needle per Press sews sequentially through each page's spine (`0.30s` per page, max `16` pages per trip) into a growing stack before reeling the stack back into the Press.
+- **Monster Consumption**: Incoming monster books consume unharvested pages on the path, swelling in size, HP, speed, and mass, and bursting into `2x` pages when killed. No Story Fragments are dropped by monsters (crafted strictly in Presses).
+
+### 5.3 Canonical Tower & Great Book Behaviors
+- **The Great Book**: Modular infinite vertical scaling (base + `tier` repeatable middle library shelves + floating Great Book crown), casting a world shadow scaling with `tier`. Couriers slide horizontally out of a middle shelf tier, arc to low-ammo towers, and slide back in. Taking damage causes the tower to rumble and burst harvestable loose pages (no crimson flash).
+- **Bookmark Tower**: Orbiting golden bookmarks slowly circle the central orb, spin faster and illuminate from the orb's 3D point light when targets enter range, and launch matching flat golden bookmark ribbons that stick into the struck side of enemy books.
+- **Bookshelf Tower**: Packed 360-degree shelves; gravity-push attacks slide the actual shelf books outward while triggering outward-curving blackhole gravitational lensing (`ScreenRipple`).
+- **Inkwell Siphon**: Quill pen dips and flicks cyan ink arcs at targets, tinting hit books cyan.
+- **Reading Lamp**: Curved parabolic mirror with a connected bronze bracket arm and centered burner cup; flame is occluded behind the mirror at back angles and grows larger/brighter as single-target beam heat ramps up.
+- **Glue Vat**: 3 resting paintbrushes float in the vat when idle; up to 3 persistent Paintbrush Drones deploy (**1 brush per unique book**), painting targets with continuous slow before returning to re-dip.
+- **Story Relay**: Floating astrolabe pedestal with counter-rotating brass & violet rings centered cleanly around the orb above the platform.

@@ -465,7 +465,7 @@ export const PARTS_CATALOG = [
             S: { width: 8.0, zOffset: 1.0 }
         },
         buildGhost: (M) => generateAxialFanGeometry(M, f.size, f.thick, f.pitch)
-    })),
+    }))),
     {
         id: 'blower_5015',
         name: '5015 Blower Fan (SF5015SL)',
@@ -481,7 +481,7 @@ export const PARTS_CATALOG = [
             S: { width: 8.0, zOffset: 1.0 }
         },
         buildGhost: (M) => generateBlower5015Geometry(M, 50.0, 15.0)
-    })
+    }
 ];
 
 export function getPartPreset(partId) {

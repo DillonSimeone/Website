@@ -1,10 +1,11 @@
-// 1-instance-per-book indirect renderer reading compacted alive_indices -> books storage buffers.
-// Matches src/gpu/types.rs GpuBook layout byte-for-byte (no vec3 in storage/uniform structs).
+// HD-2D 8-Angle x 24-Frame Baked Texture2DArray Billboard Renderer for 131,072+ Monster Books.
+// Overlays 16x16 Symbol Atlas (book_id-seeded start + drift) onto parchment pages,
+// and draws side-embedded bookmarks protruding strictly from the outer edges.
 
 const BOOK_FLAG_FLYING: u32 = 1u << 1u;
 const BOOK_FLAG_AIRBORNE: u32 = 1u << 2u;
 const BOOK_FLAG_FALLING: u32 = 1u << 3u;
-const FRAC_PI_2: f32 = 1.57079633;
+const BOOK_FLAG_BOSS: u32 = 1u << 4u;
 
 struct BookRenderUniforms {
     view_proj: mat4x4<f32>,
@@ -18,40 +19,25 @@ struct GpuBook {
     scale_mass: vec4<f32>,   // sx, sy, sz, mass
     rot_status: vec4<f32>,   // pitch, roll, burn_timer, glue_timer
     wet_flash_hp: vec4<f32>, // wet_timer, hit_flash, max_hp, base_speed
-    color_flags: vec4<u32>,  // color_hex, flags, (heart_dmg << 16) | reward, species_id
+    color_flags: vec4<u32>,  // color_hex, flags, (heart_dmg << 16) | reward, (hit_side << 24) | (stuck << 20) | (eaten << 8) | species_id
 };
 
 @group(0) @binding(0) var<uniform> u: BookRenderUniforms;
 @group(0) @binding(1) var<storage, read> books: array<GpuBook>;
 @group(0) @binding(2) var<storage, read> alive_indices: array<u32>;
+@group(0) @binding(3) var atlas_tex: texture_2d_array<f32>;
+@group(0) @binding(4) var atlas_samp: sampler;
+@group(0) @binding(5) var symbols_tex: texture_2d<f32>;
+@group(0) @binding(6) var books_uv_tex: texture_2d<f32>;
 
 struct VsOut {
     @builtin(position) clip_pos: vec4<f32>,
-    @location(0) color: vec3<f32>,
-    @location(1) normal: vec3<f32>,
-    @location(2) emissive: f32,
-    @location(3) local_pos: vec3<f32>,
-    @location(4) part_id: f32,
-    @location(5) world_pos: vec3<f32>,
+    @location(0) atlas_uv: vec2<f32>,
+    @location(1) local_uv: vec2<f32>,
+    @location(2) tint: vec3<f32>,
+    @location(3) params0: vec4<f32>, // emissive, bloat, is_boss, stuck_count
+    @location(4) @interpolate(flat) seed_info: vec4<u32>, // species_id, book_id, hit_side, 0
 };
-
-fn rot_x(v: vec3<f32>, a: f32) -> vec3<f32> {
-    let c = cos(a);
-    let s = sin(a);
-    return vec3<f32>(v.x, v.y * c - v.z * s, v.y * s + v.z * c);
-}
-
-fn rot_y(v: vec3<f32>, a: f32) -> vec3<f32> {
-    let c = cos(a);
-    let s = sin(a);
-    return vec3<f32>(v.x * c + v.z * s, v.y, -v.x * s + v.z * c);
-}
-
-fn rot_z(v: vec3<f32>, a: f32) -> vec3<f32> {
-    let c = cos(a);
-    let s = sin(a);
-    return vec3<f32>(v.x * c - v.y * s, v.x * s + v.y * c, v.z);
-}
 
 fn hex_to_linear(hex: u32) -> vec3<f32> {
     let r = f32((hex >> 16u) & 0xffu) / 255.0;
@@ -63,9 +49,7 @@ fn hex_to_linear(hex: u32) -> vec3<f32> {
 @vertex
 fn vs_main(
     @builtin(instance_index) inst_idx: u32,
-    @location(0) pos: vec3<f32>,
-    @location(1) normal: vec3<f32>,
-    @location(2) part_id: f32,
+    @location(0) quad_uv: vec2<f32>,
 ) -> VsOut {
     let book_id = alive_indices[inst_idx];
     let b = books[book_id];
@@ -74,130 +58,146 @@ fn vs_main(
     let is_flying = (flags & BOOK_FLAG_FLYING) != 0u;
     let is_airborne = (flags & BOOK_FLAG_AIRBORNE) != 0u;
     let is_falling = (flags & BOOK_FLAG_FALLING) != 0u;
+    let is_boss = select(0.0, 1.0, (flags & BOOK_FLAG_BOSS) != 0u);
 
     let time = u.time_pad.x;
     let phase = b.vel_phase.w;
-    let hop = select(0.0, abs(sin(phase)) * 0.15, !is_airborne && !is_falling && !is_flying);
+    let hop = select(0.0, abs(sin(phase)) * 0.14, !is_airborne && !is_falling && !is_flying);
 
     let hit_flash = b.wet_flash_hp.y;
-    let squash = clamp(hit_flash * 4.5, 0.0, 0.7);
-    let sq_y = max(1.0 - squash * 0.32, 0.55);
-    let sq_xz = 1.0 + squash * 0.28;
+    let squash = clamp(hit_flash * 4.5, 0.0, 0.65);
+    let sq_y = max(1.0 - squash * 0.30, 0.58);
+    let sq_x = 1.0 + squash * 0.28;
 
-    let sx = b.scale_mass.x * sq_xz;
-    let sy = b.scale_mass.y * sq_y;
-    let sz_t = b.scale_mass.z * sq_xz;
+    let size_base = max(b.scale_mass.x, b.scale_mass.y) * 1.9;
+    let w = size_base * sq_x;
+    let h = size_base * sq_y;
 
-    let open_ang = select(
-        0.22 + abs(sin(phase * 0.5)) * 0.28,
-        0.45 + sin(phase * 1.15) * 0.65,
-        is_flying
-    );
-
-    let yaw = b.pos_yaw.w;
-    let pitch = select(b.rot_status.x, FRAC_PI_2 * 0.9, is_flying);
-    let roll = b.rot_status.y;
-
-    var scaled: vec3<f32>;
-    var part_yaw = yaw;
-    var off_local = vec3<f32>(0.0, 0.0, 0.0);
-
-    if (abs(part_id) > 0.5) {
-        // Left (-1) or Right (+1) hinged hardcover
-        scaled = pos * vec3<f32>(sz_t * 0.36, sy, sx);
-        part_yaw = yaw + part_id * open_ang;
-        off_local = vec3<f32>(
-            cos(yaw) * (part_id * sz_t * 0.34),
-            0.0,
-            -sin(yaw) * (part_id * sz_t * 0.34)
-        );
+    let center = vec3<f32>(b.pos_yaw.x, b.pos_yaw.y + hop + h * 0.32, b.pos_yaw.z);
+    let to_cam_vec = u.cam_pos.xyz - center;
+    let to_cam = normalize(to_cam_vec);
+    var right = cross(vec3<f32>(0.0, 1.0, 0.0), to_cam);
+    if (dot(right, right) < 0.0001) {
+        right = vec3<f32>(1.0, 0.0, 0.0);
     } else {
-        // Stacked parchment page core
-        scaled = pos * vec3<f32>(sz_t * 0.54, sy * 0.90, sx * 0.88);
+        right = normalize(right);
     }
+    let up = cross(to_cam, right);
 
-    let pitched = rot_x(scaled, pitch);
-    let rolled = rot_z(pitched, roll);
-    let rotated = rot_y(rolled, part_yaw);
-    let n_rot = rot_y(rot_z(rot_x(normal, pitch), roll), part_yaw);
-    let center = vec3<f32>(b.pos_yaw.x, b.pos_yaw.y + hop, b.pos_yaw.z);
-    let wp = rotated + center + off_local;
+    let stuck_count = (b.color_flags.w >> 20u) & 0xfu;
+    let hit_side = (b.color_flags.w >> 24u) & 0x3u;
+    let side_sign = select(1.0, -1.0, (hit_side & 1u) != 0u);
+    let tilt = b.rot_status.y * 0.8 + sin(phase * 0.5) * 0.05 + f32(stuck_count) * 0.075 * side_sign;
+    let ct = cos(tilt);
+    let st = sin(tilt);
+    let rot_p = vec2<f32>(quad_uv.x * ct - quad_uv.y * st, quad_uv.x * st + quad_uv.y * ct);
+    let wp = center + right * (rot_p.x * w) + up * (rot_p.y * h);
 
-    var col = hex_to_linear(b.color_flags.x);
+    // 24 frames x 8 angles per species layer
+    let species_id = min(b.color_flags.w & 0xffu, 5u);
+    let rel_yaw = atan2(to_cam_vec.x, to_cam_vec.z) - b.pos_yaw.w;
+    let norm_yaw = fract(rel_yaw / 6.283185 + 4.0);
+    let angle_idx = u32(round(norm_yaw * 8.0)) % 8u;
+    let frame = u32(fract(phase / 6.283185) * 24.0) % 24u;
+
+    let u_cell = (f32(frame) + (quad_uv.x + 0.5)) / 24.0;
+    let v_cell = (f32(angle_idx) + (0.5 - quad_uv.y)) / 8.0;
+
+    var tint = vec3<f32>(1.0, 1.0, 1.0);
     var emissive = 0.0;
     if (hit_flash > 0.0) {
-        col = mix(col, vec3<f32>(1.0, 1.0, 1.0), 0.78);
+        tint = vec3<f32>(2.4, 2.4, 2.4);
         emissive = 0.5;
     } else if (b.rot_status.z > 0.0) {
-        col = mix(col, hex_to_linear(0xff7722u), 0.55 + sin(time * 24.0) * 0.2);
-        emissive = 0.22;
+        tint = mix(tint, hex_to_linear(0xff7722u) * 1.5, 0.65 + sin(time * 24.0) * 0.2);
+        emissive = 0.35;
     } else if (b.rot_status.w > 0.0) {
-        col = mix(col, hex_to_linear(0xd9e07eu), 0.45);
+        tint = mix(tint, hex_to_linear(0xd9e07eu) * 1.2, 0.55);
     } else if (b.wet_flash_hp.x > 0.0) {
-        col = mix(col, hex_to_linear(0x4aa3e8u), 0.35);
+        tint = mix(tint, hex_to_linear(0x28b5ffu) * 1.35, 0.65);
     }
+
+    let eaten_pages = (b.color_flags.w >> 8u) & 0xfffu;
+    let bloat = clamp(f32(eaten_pages) / 10.0, 0.0, 1.0);
 
     var out: VsOut;
     out.clip_pos = u.view_proj * vec4<f32>(wp, 1.0);
-    out.color = col;
-    out.normal = n_rot;
-    out.emissive = emissive;
-    out.local_pos = pos;
-    out.part_id = part_id;
-    out.world_pos = wp;
+    out.atlas_uv = vec2<f32>(u_cell, v_cell);
+    out.local_uv = quad_uv;
+    out.tint = tint;
+    out.params0 = vec4<f32>(emissive, bloat, is_boss, f32(stuck_count));
+    out.seed_info = vec4<u32>(species_id, book_id, hit_side, 0u);
     return out;
 }
 
 @fragment
 fn fs_main(in: VsOut) -> @location(0) vec4<f32> {
-    let sun = normalize(vec3<f32>(0.55, 0.80, 0.35));
-    let n = normalize(in.normal);
-    let v = normalize(u.cam_pos.xyz - in.world_pos);
-    let h = normalize(sun + v);
-    let ndl = max(dot(n, sun), 0.0);
-    let ndh = max(dot(n, h), 0.0);
-    let hemi = 0.34 + 0.22 * (n.y * 0.5 + 0.5);
+    let texel = textureSample(atlas_tex, atlas_samp, in.atlas_uv, i32(in.seed_info.x));
+    let bloat = in.params0.y;
+    let is_boss = in.params0.z;
+    let stuck = u32(in.params0.w);
 
-    var base = in.color;
-    var spec_pow = 24.0;
-    var spec_str = 0.20;
-    var metalness = 0.0;
-
-    if (abs(in.part_id) > 0.5) {
-        // Stitched leather & gilded foil spine/border
-        let lp = in.local_pos;
-        let grain = sin(lp.x * 58.0 + lp.y * 44.0) * cos(lp.z * 52.0 - lp.y * 36.0) * 0.07;
-        base = base * (0.93 + grain);
-        if (lp.z > 0.46 || lp.z < -0.46) {
-            let rib = step(0.84, fract((lp.y + 0.5) * 5.0));
-            let title_box = step(abs(lp.y - 0.14), 0.13) * step(abs(lp.x), 0.32);
-            let stamp = step(0.75, sin(lp.y * 26.0) * cos(lp.x * 22.0)) * title_box;
-            if (max(rib, stamp) > 0.5) {
-                base = mix(base, vec3<f32>(0.90, 0.68, 0.20), 0.80);
-                spec_pow = 48.0;
-                spec_str = 0.65;
-                metalness = 0.75;
-            }
-        } else if (abs(lp.x) > 0.46) {
-            let bx = abs(lp.z);
-            let by = abs(lp.y);
-            let border = (step(0.36, bx) * step(bx, 0.42) * step(by, 0.42))
-                       + (step(0.36, by) * step(by, 0.42) * step(bx, 0.42));
-            if (border > 0.5) {
-                base = mix(base, vec3<f32>(0.88, 0.66, 0.20), 0.72);
-                spec_str = 0.52;
-                metalness = 0.65;
+    // 1. Exterior region (texel.a < 0.35): Ground shadow + side-embedded bookmarks sticking OUT of the book!
+    if (texel.a < 0.35) {
+        if (stuck > 0u) {
+            let hit_side = in.seed_info.z;
+            for (var si = 0u; si < min(stuck, 4u); si = si + 1u) {
+                let side = select(
+                    select(-1.0, 1.0, (si & 1u) == 0u),
+                    select(-1.0, 1.0, (hit_side & 1u) == 0u),
+                    si == 0u
+                );
+                // Anchor inside the book silhouette so the bookmark emerges flush from the edge (zero gap!)
+                let anchor = vec2<f32>(side * 0.14, -0.04 + f32(si) * 0.065);
+                let ang = 0.42 + f32(si) * 0.14;
+                let dir = normalize(vec2<f32>(cos(ang) * side, sin(ang) * 0.65 + 0.35));
+                let d_vec = in.local_uv - anchor;
+                let proj = dot(d_vec, dir);
+                let perp = abs(d_vec.x * dir.y - d_vec.y * dir.x);
+                if (proj > 0.0 && proj < 0.30 && perp < 0.022) {
+                    if (perp > 0.016 || proj > 0.285) {
+                        return vec4<f32>(0.12, 0.08, 0.05, 1.0);
+                    }
+                    let shade = 0.85 + 0.25 * (1.0 - proj / 0.30);
+                    return vec4<f32>(vec3<f32>(1.15, 0.84, 0.20) * shade, 1.0);
+                }
             }
         }
-    } else {
-        // Stacked cream parchment pages
-        let pages = step(0.55, fract((in.local_pos.x + 0.5) * 18.0));
-        base = vec3<f32>(0.96, 0.89, 0.72) * (0.86 + pages * 0.14);
-        spec_str = 0.04;
+        // Shape-matched silhouette shadow
+        let sh_uv = in.atlas_uv + vec2<f32>(-0.10 / 24.0, -0.06 / 8.0);
+        let sh_tex = textureSample(atlas_tex, atlas_samp, sh_uv, i32(in.seed_info.x));
+        if (sh_tex.a >= 0.35) {
+            return vec4<f32>(0.05, 0.05, 0.04, 1.0);
+        }
+        discard;
     }
 
-    let spec = pow(ndh, spec_pow) * spec_str;
-    let spec_col = mix(vec3<f32>(1.0, 0.96, 0.88), base * 1.4, metalness);
-    let lit = base * (hemi + ndl * 0.62 + in.emissive) + spec_col * spec;
-    return vec4<f32>(lit, 1.0);
+    var col = texel.rgb * in.tint;
+
+    // 2. Overlay 16x16 Symbol Atlas aligned with 3D Page-UVs (atlas_books_uv.png)
+    let p_uv = textureSample(books_uv_tex, atlas_samp, in.atlas_uv);
+    if (p_uv.b > 0.5) {
+        let bid = f32(in.seed_info.y);
+        let h0 = fract(sin(bid * 12.9898 + 1.23) * 43758.5453);
+        let h1 = fract(sin(bid * 78.233 + 4.56) * 43758.5453);
+        let h2 = fract(sin(bid * 45.164 + 7.89) * 43758.5453);
+        let start_cell = vec2<f32>(floor(h0 * 16.0), floor(h1 * 16.0));
+        let drift_ang = h2 * 6.283185;
+        let drift = vec2<f32>(cos(drift_ang), sin(drift_ang)) * (u.time_pad.x * 0.12);
+        let page_uv = fract(p_uv.rg * vec2<f32>(3.0, 2.5) + drift * 0.12);
+        let sym_uv = (start_cell + page_uv) / 16.0;
+        let sym = textureSample(symbols_tex, atlas_samp, sym_uv);
+        col = mix(col, sym.rgb * in.tint, sym.a * 0.85);
+    }
+
+    if (bloat > 0.05) {
+        let pulse = 0.65 + 0.35 * sin(u.time_pad.x * 8.0);
+        let rim = smoothstep(0.85, 0.35, texel.a);
+        let aura = mix(vec3<f32>(0.95, 0.65, 0.2), vec3<f32>(0.85, 0.25, 1.0), bloat) * pulse;
+        col = col + aura * (0.25 * bloat + rim * 0.85);
+    }
+    if (is_boss > 0.5) {
+        col *= 1.15;
+    }
+    return vec4<f32>(col + in.params0.x * 0.3, 1.0);
 }

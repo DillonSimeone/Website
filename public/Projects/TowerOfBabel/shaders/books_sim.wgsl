@@ -7,7 +7,7 @@ const GRID_ORIGIN: i32 = -128;
 const HASH_DIM: u32 = 128u;
 const HASH_CELLS_TOTAL: u32 = 16384u;
 const HASH_CELL_SIZE: f32 = 2.0;
-const HASH_BIN_CAP: u32 = 16u;
+const HASH_BIN_CAP: u32 = 64u;
 
 const HP_FIXED_SCALE: f32 = 100.0;
 const GRAVITY: f32 = 20.0;
@@ -70,7 +70,7 @@ struct GpuBook {
     scale_mass: vec4<f32>,   // sx, sy, sz, mass
     rot_status: vec4<f32>,   // pitch, roll, burn_timer, glue_timer
     wet_flash_hp: vec4<f32>, // wet_timer, hit_flash, max_hp, base_speed
-    color_flags: vec4<u32>,  // color_hex, flags, (heart_dmg << 16) | reward, species_id
+    color_flags: vec4<u32>,  // color_hex, flags, (heart_dmg << 16) | reward, (eaten_pages << 8) | species_id
 };
 
 struct GpuPage {
@@ -95,7 +95,8 @@ struct GpuTelemetryAtomic {
     pages_active: atomic<u32>,
     projectiles_active: atomic<u32>,
     waterfalls_active: atomic<u32>,
-    reserved: array<atomic<u32>, 8>,
+    pages_harvested_delta: atomic<u32>,
+    reserved: array<atomic<u32>, 7>,
 };
 
 @group(0) @binding(0) var<uniform> params: SimParams;
@@ -212,7 +213,7 @@ fn clear_hash(@builtin(global_invocation_id) gid: vec3<u32>) {
         atomicStore(&hash_counts[idx], 0u);
     }
     if (idx == 0u) {
-        draw_args.vertex_count = 108u;
+        draw_args.vertex_count = 6u;
         atomicStore(&draw_args.instance_count, 0u);
         draw_args.first_vertex = 0u;
         draw_args.first_instance = 0u;
@@ -222,6 +223,7 @@ fn clear_hash(@builtin(global_invocation_id) gid: vec3<u32>) {
         atomicStore(&telemetry.gold_delta, 0u);
         atomicStore(&telemetry.heart_damage_delta, 0u);
         atomicStore(&telemetry.ring_outs_delta, 0u);
+        atomicStore(&telemetry.pages_harvested_delta, 0u);
     }
 }
 
@@ -541,18 +543,21 @@ fn compact_and_kill(@builtin(global_invocation_id) gid: vec3<u32>) {
         if (ringed_out) {
             atomicAdd(&telemetry.ring_outs_delta, 1u);
         } else {
-            let species_id = b.color_flags.w;
-            let drop_n = page_drop_count(species_id, b.scale_mass.x);
+            let species_id = b.color_flags.w & 0xffu;
+            let eaten_pages = (b.color_flags.w >> 8u) & 0xfffu;
+            let base_drop = page_drop_count(species_id, b.scale_mass.x);
+            let drop_n = min(base_drop + eaten_pages * 2u, 64u);
+            let bloat_boost = 1.0 + min(f32(eaten_pages) * 0.08, 1.2);
             let max_pages = max(params.max_pages, 1u);
             for (var p: u32 = 0u; p < drop_n; p = p + 1u) {
                 let pslot = atomicAdd(&page_cursor, 1u) % max_pages;
                 let base_seed = (id * 977u) ^ (p * 131u) ^ params.frame_seed;
                 let ang = hash_f32(base_seed + 1u) * TAU;
-                let spd = 1.4 + hash_f32(base_seed + 2u) * 3.2;
+                let spd = (1.4 + hash_f32(base_seed + 2u) * 3.2) * bloat_boost;
                 let jx = (hash_f32(base_seed + 3u) - 0.5) * 0.35;
                 let jy = 0.35 + hash_f32(base_seed + 4u) * 0.45;
                 let jz = (hash_f32(base_seed + 5u) - 0.5) * 0.35;
-                let vy = 2.6 + hash_f32(base_seed + 6u) * 3.4;
+                let vy = (2.6 + hash_f32(base_seed + 6u) * 3.4) * (1.0 + (bloat_boost - 1.0) * 0.5);
                 let rx = hash_f32(base_seed + 7u) * TAU;
                 let ry = hash_f32(base_seed + 8u) * TAU;
                 let rz = hash_f32(base_seed + 9u) * TAU;

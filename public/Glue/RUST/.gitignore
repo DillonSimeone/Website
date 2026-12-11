@@ -14,3 +14,7 @@ crash.log
 !energy-daemon/energy-daemon.exe
 !platform-tools/*.exe
 !platform-tools/*.dll
+
+# Never publish tracker data
+/token-tracker/cache.json
+/token-tracker/cache.tmp
