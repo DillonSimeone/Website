@@ -26,22 +26,22 @@ def create_startup_shortcut():
         shell = win32com.client.Dispatch("WScript.Shell")
         shortcut = shell.CreateShortcut(str(shortcut_path))
         shortcut.TargetPath = str(exe_path)
-        shortcut.Arguments = ""
+        shortcut.Arguments = "--tray"
         shortcut.WorkingDirectory = str(working_dir)
         shortcut.IconLocation = f"{exe_path},0"
         shortcut.Save()
         print(f"Startup shortcut created successfully using win32com: {shortcut_path}")
     except ImportError:
         import subprocess
-        # Convert path delimiters for powershell strings
-        ps_exe = str(exe_path).replace("\\", "\\\\")
-        ps_dir = str(working_dir).replace("\\", "\\\\")
+        ps_exe = str(exe_path)
+        ps_dir = str(working_dir)
         ps_command = (
             f'$WshShell = New-Object -ComObject WScript.Shell; '
             f'$Shortcut = $WshShell.CreateShortcut("{shortcut_path}"); '
             f'$Shortcut.TargetPath = "{ps_exe}"; '
-            f'$Shortcut.Arguments = ""; '
+            f'$Shortcut.Arguments = "--tray"; '
             f'$Shortcut.WorkingDirectory = "{ps_dir}"; '
+            f'$Shortcut.IconLocation = "{ps_exe},0"; '
             f'$Shortcut.Save()'
         )
         subprocess.run(["powershell", "-Command", ps_command], check=True)

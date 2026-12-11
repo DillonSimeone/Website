@@ -120,34 +120,77 @@ fn vs_main(
     var emissive = 0.15;
 
     if (kind == PROJ_KIND_DART) {
-        // Flat spinning bookmark ribbon
-        let scale = vec3<f32>(0.18, 0.032, 0.58) * swell;
-        local_p *= scale;
-        local_n = normalize(local_n / scale);
-
-        let spin = time * 22.0 + f32(iid) * 1.37;
-        local_p = rot_y(rot_x(local_p, 0.08), spin);
-        local_n = rot_y(rot_x(local_n, 0.08), spin);
+        // Flat rectangular golden bookmark ribbon matching the Bookmark Tower's orbiting halo
+        let w = 0.11 * swell;
+        let l = 0.28 * swell;
+        let face = vid % 12u;
+        var q = vec3<f32>(0.0);
+        switch face {
+            case 0u: { q = vec3<f32>(-w, 0.0, -l); }
+            case 1u: { q = vec3<f32>( w, 0.0, -l); }
+            case 2u: { q = vec3<f32>( w, 0.0,  l); }
+            case 3u: { q = vec3<f32>(-w, 0.0, -l); }
+            case 4u: { q = vec3<f32>( w, 0.0,  l); }
+            case 5u: { q = vec3<f32>(-w, 0.0,  l); }
+            case 6u: { q = vec3<f32>(-w, 0.025, -l); }
+            case 7u: { q = vec3<f32>( w, 0.025,  l); }
+            case 8u: { q = vec3<f32>( w, 0.025, -l); }
+            case 9u: { q = vec3<f32>(-w, 0.025, -l); }
+            case 10u: { q = vec3<f32>(-w, 0.025, l); }
+            default: { q = vec3<f32>( w, 0.025,  l); }
+        }
+        let spin = time * 18.0 + f32(iid) * 1.37;
+        local_p = rot_y(rot_x(q, 0.18), spin);
+        local_n = vec3<f32>(0.0, 1.0, 0.0);
 
         if (is_explode) {
             color = vec3<f32>(1.0, 0.48, 0.16);
-            emissive = 0.85;
+            emissive = 1.05;
         } else {
-            color = vec3<f32>(0.94, 0.76, 0.39);
-            emissive = 0.22;
+            color = vec3<f32>(0.96, 0.78, 0.28);
+            emissive = 0.55;
         }
     } else if (kind == PROJ_KIND_WATER) {
-        let scale = vec3<f32>(0.29, 0.29, 0.29) * swell;
+        let scale = vec3<f32>(0.24, 0.24, 0.42) * swell;
         local_p *= scale;
-        color = select(vec3<f32>(0.28, 0.78, 1.0), vec3<f32>(0.58, 0.86, 1.0), is_explode);
-        emissive = 0.36;
+        color = select(vec3<f32>(0.18, 0.68, 1.05), vec3<f32>(0.58, 0.90, 1.25), is_explode);
+        emissive = 0.55;
     } else {
-        // PROJ_KIND_GLUE
-        let scale = vec3<f32>(0.32, 0.24, 0.32) * swell;
-        local_p *= scale;
-        local_n = normalize(local_n / scale);
-        color = select(vec3<f32>(0.92, 0.85, 0.38), vec3<f32>(1.0, 0.65, 0.26), is_explode);
-        emissive = 0.18;
+        // PROJ_KIND_GLUE: True Paintbrush (wooden handle + silver ferrule + flared golden-glue bristle head)
+        let tri = vid / 3u;
+        let v_in_tri = vid % 3u;
+        var bp = vec3<f32>(0.0);
+        if (tri < 4u) {
+            // Wooden handle (top shaft: y = 0.08..0.65)
+            let a0 = f32(tri) * 1.5708;
+            let a1 = f32(tri + 1u) * 1.5708;
+            let r_bot = 0.055;
+            let r_top = 0.025;
+            if (v_in_tri == 0u) { bp = vec3<f32>(cos(a0) * r_bot, 0.08, sin(a0) * r_bot); }
+            else if (v_in_tri == 1u) { bp = vec3<f32>(cos(a1) * r_bot, 0.08, sin(a1) * r_bot); }
+            else { bp = vec3<f32>(cos(a0) * r_top, 0.65, sin(a0) * r_top); }
+            color = vec3<f32>(0.52, 0.28, 0.12);
+            emissive = 0.08;
+        } else if (tri < 6u) {
+            // Silver metal ferrule (y = -0.02..0.08)
+            let s = select(-1.0, 1.0, tri == 4u);
+            if (v_in_tri == 0u) { bp = vec3<f32>(s * 0.06, 0.08, -0.05); }
+            else if (v_in_tri == 1u) { bp = vec3<f32>(s * 0.065, -0.02, 0.05); }
+            else { bp = vec3<f32>(-s * 0.06, -0.02, -0.05); }
+            color = vec3<f32>(0.80, 0.84, 0.90);
+            emissive = 0.15;
+        } else {
+            // Flared golden-glue bristle tuft (y = -0.30..-0.02)
+            let s = select(-1.0, 1.0, tri == 6u);
+            if (v_in_tri == 0u) { bp = vec3<f32>(-0.06, -0.02, 0.0); }
+            else if (v_in_tri == 1u) { bp = vec3<f32>(0.06, -0.02, 0.0); }
+            else { bp = vec3<f32>(s * 0.095, -0.32, s * 0.04); }
+            color = vec3<f32>(1.05, 0.88, 0.25);
+            emissive = 0.65;
+        }
+        let brush_tilt = 0.35 + sin(time * 16.0 + f32(iid)) * 0.32;
+        local_p = rot_x(rot_y(bp * swell, time * 4.0 + f32(iid)), brush_tilt);
+        local_n = vec3<f32>(0.0, 1.0, 0.0);
     }
 
     let world_pos = p.pos_life.xyz + local_p;

@@ -2,12 +2,18 @@ use serde::{Deserialize, Serialize};
 use std::fs;
 use std::path::PathBuf;
 
+fn default_true() -> bool {
+    true
+}
+
 #[derive(Serialize, Deserialize, Clone, Copy, Debug)]
 pub struct DaemonToggles {
     pub wifi_sentinel: bool,
     pub usb_tether: bool,
     pub energy_daemon: bool,
     pub audio_haptics: bool,
+    #[serde(default = "default_true")]
+    pub token_tracker: bool,
 }
 
 impl Default for DaemonToggles {
@@ -17,6 +23,7 @@ impl Default for DaemonToggles {
             usb_tether: true,
             energy_daemon: true,
             audio_haptics: true,
+            token_tracker: true,
         }
     }
 }

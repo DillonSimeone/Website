@@ -7,7 +7,7 @@ const GRID_ORIGIN: i32 = -128;
 
 const HASH_DIM: u32 = 128u;
 const HASH_CELL_SIZE: f32 = 2.0;
-const HASH_BIN_CAP: u32 = 16u;
+const HASH_BIN_CAP: u32 = 64u;
 
 const HP_FIXED_SCALE: f32 = 100.0;
 const PROJ_GRAVITY: f32 = 14.0;
@@ -78,7 +78,7 @@ struct GpuBook {
     scale_mass: vec4<f32>,   // sx, sy, sz, mass
     rot_status: vec4<f32>,   // pitch, roll, burn_timer, glue_timer
     wet_flash_hp: vec4<f32>, // wet_timer, hit_flash, max_hp, base_speed
-    color_flags: vec4<u32>,  // color_hex, flags, (heart_dmg << 16) | reward, species_id
+    color_flags: vec4<u32>,  // color_hex, flags, (heart_dmg << 16) | reward, (eaten_pages << 8) | species_id
 };
 
 struct GpuTower {
@@ -113,7 +113,8 @@ fn hash_coords(wx: f32, wz: f32, grid_origin: i32, hash_dim: u32) -> vec2<i32> {
 @group(0) @binding(7) var<storage, read> hash_bins: array<u32>;
 
 fn alloc_proj_slot() -> u32 {
-    let max_p = max(sim.max_projectiles, 1u);
+    // Slots 2560..4096 are reserved for Glue Vat persistent Paintbrush Drones (3 per tower).
+    let max_p = min(max(sim.max_projectiles, 1u), 2560u);
     var slot = atomicAdd(&proj_cursor, 1u) % max_p;
     for (var p: u32 = 0u; p < 8u; p = p + 1u) {
         if (projectiles[slot].proj_meta.x == PROJ_KIND_DEAD) {
@@ -425,25 +426,40 @@ fn step_towers(@builtin(global_invocation_id) gid: vec3<u32>) {
             );
         }
     } else if (t_type == 5u) {
-        // Type 5: Glue Vat -> Glue projectile (kind = 3)
+        // Type 5: Glue Vat -> 3 persistent Paintbrush Drones (1 brush per unique book!)
         let start_y = wy + 1.52;
-        for (var s: u32 = 0u; s < shots; s = s + 1u) {
-            let trg_id = best_idx[s % found_count];
-            let trg = books[trg_id];
-            let dist = length(vec2<f32>(trg.pos_yaw.x - wx, trg.pos_yaw.z - wz));
-            let flight_t = clamp(dist / 11.5, 0.32, 0.78);
-            let pred_x = trg.pos_yaw.x + trg.vel_phase.x * flight_t * 0.78;
-            let pred_z = trg.pos_yaw.z + trg.vel_phase.z * flight_t * 0.78;
-            let end_y = trg.pos_yaw.y;
-            let vx = (pred_x - wx) / flight_t;
-            let vz = (pred_z - wz) / flight_t;
-            let vy = (end_y - start_y + 0.5 * PROJ_GRAVITY * flight_t * flight_t) / flight_t;
-            let slot = alloc_proj_slot();
-            projectiles[slot] = GpuProjectile(
-                vec4<f32>(wx, start_y, wz, flight_t + 0.35),
-                vec4<f32>(vx, vy, vz, damage),
-                vec4<u32>(PROJ_KIND_GLUE, trg_id, story_flags, kb_x100)
-            );
+        if (tid < 512u) {
+            for (var b_i: u32 = 0u; b_i < 3u; b_i = b_i + 1u) {
+                let slot = 2560u + tid * 3u + b_i;
+                if (projectiles[slot].proj_meta.x == PROJ_KIND_DEAD) {
+                    // Pick first target not already painted by another brush of this vat
+                    var picked = best_idx[0];
+                    var found_unique = false;
+                    for (var cand: u32 = 0u; cand < found_count; cand = cand + 1u) {
+                        let cid = best_idx[cand];
+                        var already = false;
+                        for (var o_i: u32 = 0u; o_i < 3u; o_i = o_i + 1u) {
+                            let op = projectiles[2560u + tid * 3u + o_i];
+                            if (op.proj_meta.x == PROJ_KIND_GLUE && op.proj_meta.w == 0u && op.proj_meta.y == cid) {
+                                already = true;
+                            }
+                        }
+                        if (!already) {
+                            picked = cid;
+                            found_unique = true;
+                            break;
+                        }
+                    }
+                    if (found_unique) {
+                        projectiles[slot] = GpuProjectile(
+                            vec4<f32>(wx, start_y, wz, 3.0),
+                            vec4<f32>(wx, start_y, wz, damage),
+                            vec4<u32>(PROJ_KIND_GLUE, picked, story_flags, 0u)
+                        );
+                    }
+                    break;
+                }
+            }
         }
     }
 
@@ -688,10 +704,13 @@ fn step_projectiles(@builtin(global_invocation_id) gid: vec3<u32>) {
             b.vel_phase.x += dir_x * kb * inv_mass;
             b.vel_phase.y += 1.2 * inv_mass;
             b.vel_phase.z += dir_z * kb * inv_mass;
-            // Embedded bookmark tips the book slightly off-balance
+            // Embedded bookmark tips the book slightly off-balance & sticks into the struck side
             b.rot_status.x += dir_z * 0.25;
             b.rot_status.y -= dir_x * 0.25;
             b.wet_flash_hp.y = 1.0;
+            let stuck = min(((b.color_flags.w >> 20u) & 0xfu) + 1u, 15u);
+            let side_bit = select(0u, 1u, dir_x < 0.0);
+            b.color_flags.w = (b.color_flags.w & ~(0x3fu << 20u)) | (stuck << 20u) | (side_bit << 24u);
             books[trg_id] = b;
 
             apply_story_status(trg_id, story_flags, b.pos_yaw.x, b.pos_yaw.z, true);
@@ -716,7 +735,71 @@ fn step_projectiles(@builtin(global_invocation_id) gid: vec3<u32>) {
         return;
     }
 
-    // Ballistic Water (kind == 2) & Glue (kind == 3)
+    if (kind == PROJ_KIND_GLUE) {
+        // Persistent Paintbrush Drone: vel_dmg.xyz = home vat pos, proj_meta.w = 0 (paint) / 1 (return)
+        let returning = p.proj_meta.w != 0u;
+        let home = p.vel_dmg.xyz;
+        if (!returning) {
+            let trg_id = p.proj_meta.y;
+            if (trg_id >= sim.max_books || p.pos_life.w <= 0.0) {
+                p.proj_meta.w = 1u;
+                p.pos_life.w = 3.0;
+                projectiles[pid] = p;
+                return;
+            }
+            var trg = books[trg_id];
+            if ((trg.color_flags.y & BOOK_FLAG_ALIVE) == 0u || atomicLoad(&book_hp[trg_id]) <= 0) {
+                p.proj_meta.w = 1u;
+                p.pos_life.w = 3.0;
+                projectiles[pid] = p;
+                return;
+            }
+            let paint_target = trg.pos_yaw.xyz + vec3<f32>(
+                sin(sim.time * 7.5 + f32(pid)) * 0.45,
+                0.85 + cos(sim.time * 9.0 + f32(pid)) * 0.18,
+                cos(sim.time * 7.5 + f32(pid)) * 0.45
+            );
+            let to_t = paint_target - p.pos_life.xyz;
+            let dist = length(to_t);
+            let step_d = min(dist, 15.0 * dt);
+            if (dist > 0.001) {
+                p.pos_life.x += (to_t.x / dist) * step_d;
+                p.pos_life.y += (to_t.y / dist) * step_d;
+                p.pos_life.z += (to_t.z / dist) * step_d;
+            }
+            if (dist < 1.35) {
+                // Painting the book: continuous slow + glue tint + light damage
+                trg.rot_status.w = max(trg.rot_status.w, 1.5);
+                books[trg_id] = trg;
+                let tick_dmg = max(1, i32(round(p.vel_dmg.w * dt * HP_FIXED_SCALE)));
+                atomicSub(&book_hp[trg_id], tick_dmg);
+                apply_story_status(trg_id, story_flags, trg.pos_yaw.x, trg.pos_yaw.z, false);
+                p.pos_life.w -= dt;
+                if (p.pos_life.w <= 0.0) {
+                    p.proj_meta.w = 1u;
+                    p.pos_life.w = 3.0;
+                }
+            }
+            projectiles[pid] = p;
+            return;
+        } else {
+            let to_home = home - p.pos_life.xyz;
+            let dist = length(to_home);
+            if (dist < 0.75 || p.pos_life.w <= 0.0) {
+                p.proj_meta.x = PROJ_KIND_DEAD;
+                projectiles[pid] = p;
+                return;
+            }
+            let step_d = min(dist, 15.0 * dt);
+            p.pos_life.x += (to_home.x / dist) * step_d;
+            p.pos_life.y += (to_home.y / dist) * step_d + sin(sim.time * 8.0) * 0.4 * dt;
+            p.pos_life.z += (to_home.z / dist) * step_d;
+            projectiles[pid] = p;
+            return;
+        }
+    }
+
+    // Ballistic Water / Ink (kind == 2)
     p.vel_dmg.y -= PROJ_GRAVITY * dt;
     p.pos_life.x += p.vel_dmg.x * dt;
     p.pos_life.y += p.vel_dmg.y * dt;

@@ -38,6 +38,7 @@ pub const IDM_TOGGLE_TETHER: usize = 202;
 pub const IDM_TOGGLE_ENERGY: usize = 203;
 pub const IDM_TOGGLE_HAPTICS: usize = 204;
 pub const IDM_TOGGLE_WATCHDOG: usize = 205;
+pub const IDM_TOGGLE_TOKEN_TRACKER: usize = 206;
 
 const RUN_KEY: &str = "Software\\Microsoft\\Windows\\CurrentVersion\\Run\0";
 const APP_NAME: &str = "GlueCommandCenter\0";
@@ -170,6 +171,7 @@ pub fn show_tray_context_menu(hwnd: HWND, supervisor: &Supervisor, telem: &Phone
                 "usb_tether" => IDM_TOGGLE_TETHER,
                 "energy_daemon" => IDM_TOGGLE_ENERGY,
                 "audio_haptics" => IDM_TOGGLE_HAPTICS,
+                "token_tracker" => IDM_TOGGLE_TOKEN_TRACKER,
                 _ => 0,
             };
             if cmd_id != 0 {

@@ -1,9 +1,10 @@
 {
   "toggles": {
-    "wifi_sentinel": false,
-    "usb_tether": false,
-    "energy_daemon": false,
-    "audio_haptics": false
+    "wifi_sentinel": true,
+    "usb_tether": true,
+    "energy_daemon": true,
+    "audio_haptics": false,
+    "token_tracker": true
   },
   "auto_restart_crashed": true
 }

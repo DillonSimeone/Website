@@ -10,10 +10,10 @@ pub const GRID_CELLS_TOTAL: usize = (GRID_DIM * GRID_DIM) as usize;
 pub const HASH_DIM: u32 = 128;
 pub const HASH_CELLS_TOTAL: usize = (HASH_DIM * HASH_DIM) as usize;
 pub const HASH_CELL_SIZE: f32 = 2.0;
-pub const HASH_BIN_CAP: u32 = 16;
+pub const HASH_BIN_CAP: u32 = 64;
 
-pub const MAX_GPU_BOOKS: u32 = 16_384;
-pub const MAX_GPU_PAGES: u32 = 16_384;
+pub const MAX_GPU_BOOKS: u32 = 131_072;
+pub const MAX_GPU_PAGES: u32 = 65_536;
 pub const MAX_GPU_TOWERS: u32 = 512;
 pub const MAX_GPU_PROJECTILES: u32 = 4_096;
 
@@ -87,7 +87,7 @@ pub struct GpuBook {
     pub scale_mass: [f32; 4],   // sx, sy, sz, mass
     pub rot_status: [f32; 4],   // pitch, roll, burn_timer, glue_timer
     pub wet_flash_hp: [f32; 4], // wet_timer, hit_flash, max_hp, base_speed
-    pub color_flags: [u32; 4],  // color_hex, flags, (heart_dmg << 16) | reward, species_id
+    pub color_flags: [u32; 4],  // color_hex, flags, (heart_dmg << 16) | reward, (eaten_pages << 8) | species_id
 }
 
 #[repr(C)]
@@ -126,7 +126,8 @@ pub struct GpuTelemetry {
     pub pages_active: u32,
     pub projectiles_active: u32,
     pub waterfalls_active: u32,
-    pub reserved: [u32; 8],
+    pub pages_harvested_delta: u32,
+    pub reserved: [u32; 7],
 }
 
 #[repr(C)]

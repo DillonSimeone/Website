@@ -96,10 +96,14 @@ pub struct GpuCombat {
     towers_bg: wgpu::BindGroup,
     projectiles_pipeline: wgpu::ComputePipeline,
     projectiles_bg: wgpu::BindGroup,
+    pages_economy_pipeline: wgpu::ComputePipeline,
+    pages_economy_bg: wgpu::BindGroup,
 
     render_pipeline: wgpu::RenderPipeline,
     render_uniform_buf: wgpu::Buffer,
     render_bg: wgpu::BindGroup,
+    needles_pipeline: wgpu::RenderPipeline,
+    needles_bg: wgpu::BindGroup,
 }
 
 impl GpuCombat {
@@ -263,6 +267,53 @@ impl GpuCombat {
             ],
         });
 
+        // --- Compute Pipeline 3: step_pages_economy (1 uniform + 7 storage buffers) ---
+        let pages_econ_shader = device.create_shader_module(wgpu::ShaderModuleDescriptor {
+            label: Some("pages_economy_wgsl"),
+            source: wgpu::ShaderSource::Wgsl(include_str!("../../shaders/pages_economy.wgsl").into()),
+        });
+        let pages_economy_bgl = device.create_bind_group_layout(&wgpu::BindGroupLayoutDescriptor {
+            label: Some("pages_economy_bgl"),
+            entries: &[
+                uniform_entry(0, wgpu::ShaderStages::COMPUTE),
+                storage_entry(1, wgpu::ShaderStages::COMPUTE, false), // pages
+                storage_entry(2, wgpu::ShaderStages::COMPUTE, false), // books
+                storage_entry(3, wgpu::ShaderStages::COMPUTE, false), // book_hp
+                storage_entry(4, wgpu::ShaderStages::COMPUTE, true),  // hash_counts
+                storage_entry(5, wgpu::ShaderStages::COMPUTE, true),  // hash_bins
+                storage_entry(6, wgpu::ShaderStages::COMPUTE, true),  // towers
+                storage_entry(7, wgpu::ShaderStages::COMPUTE, false), // telemetry
+            ],
+        });
+        let pages_economy_pl = device.create_pipeline_layout(&wgpu::PipelineLayoutDescriptor {
+            label: Some("pages_economy_pl"),
+            bind_group_layouts: &[&pages_economy_bgl],
+            push_constant_ranges: &[],
+        });
+        let pages_economy_pipeline =
+            device.create_compute_pipeline(&wgpu::ComputePipelineDescriptor {
+                label: Some("step_pages_economy"),
+                layout: Some(&pages_economy_pl),
+                module: &pages_econ_shader,
+                entry_point: Some("step_pages_economy"),
+                compilation_options: Default::default(),
+                cache: None,
+            });
+        let pages_economy_bg = device.create_bind_group(&wgpu::BindGroupDescriptor {
+            label: Some("pages_economy_bg"),
+            layout: &pages_economy_bgl,
+            entries: &[
+                buf_entry(0, &world_grid.sim_params_buf),
+                buf_entry(1, &world_grid.pages_buf),
+                buf_entry(2, &swarm.books_buf),
+                buf_entry(3, &swarm.book_hp_buf),
+                buf_entry(4, &swarm.hash_counts_buf),
+                buf_entry(5, &swarm.hash_bins_buf),
+                buf_entry(6, &towers_buf),
+                buf_entry(7, &telemetry_buf),
+            ],
+        });
+
         // --- Render Pipeline: instanced projectiles directly from projectiles_buf ---
         let render_uniform_buf = device.create_buffer(&wgpu::BufferDescriptor {
             label: Some("proj_render_uniforms"),
@@ -334,6 +385,68 @@ impl GpuCombat {
             ],
         });
 
+        // --- Render Pipeline 2: Bookbinder Press Red-String Needles ---
+        let needles_shader = device.create_shader_module(wgpu::ShaderModuleDescriptor {
+            label: Some("press_needles_wgsl"),
+            source: wgpu::ShaderSource::Wgsl(include_str!("../../shaders/press_needles.wgsl").into()),
+        });
+        let needles_bgl = device.create_bind_group_layout(&wgpu::BindGroupLayoutDescriptor {
+            label: Some("press_needles_bgl"),
+            entries: &[
+                uniform_entry(0, wgpu::ShaderStages::VERTEX),
+                storage_entry(1, wgpu::ShaderStages::VERTEX, true), // pages
+                storage_entry(2, wgpu::ShaderStages::VERTEX, true), // towers
+            ],
+        });
+        let needles_pl = device.create_pipeline_layout(&wgpu::PipelineLayoutDescriptor {
+            label: Some("press_needles_pl"),
+            bind_group_layouts: &[&needles_bgl],
+            push_constant_ranges: &[],
+        });
+        let needles_pipeline = device.create_render_pipeline(&wgpu::RenderPipelineDescriptor {
+            label: Some("press_needles_pipeline"),
+            layout: Some(&needles_pl),
+            vertex: wgpu::VertexState {
+                module: &needles_shader,
+                entry_point: Some("vs_main"),
+                buffers: &[],
+                compilation_options: Default::default(),
+            },
+            fragment: Some(wgpu::FragmentState {
+                module: &needles_shader,
+                entry_point: Some("fs_main"),
+                targets: &[Some(wgpu::ColorTargetState {
+                    format: color_format,
+                    blend: Some(wgpu::BlendState::REPLACE),
+                    write_mask: wgpu::ColorWrites::ALL,
+                })],
+                compilation_options: Default::default(),
+            }),
+            primitive: wgpu::PrimitiveState {
+                cull_mode: None,
+                ..Default::default()
+            },
+            depth_stencil: Some(wgpu::DepthStencilState {
+                format: wgpu::TextureFormat::Depth24Plus,
+                depth_write_enabled: true,
+                depth_compare: wgpu::CompareFunction::Less,
+                stencil: Default::default(),
+                bias: Default::default(),
+            }),
+            multisample: Default::default(),
+            multiview: None,
+            cache: None,
+        });
+        let needles_bg = device.create_bind_group(&wgpu::BindGroupDescriptor {
+            label: Some("press_needles_bg"),
+            layout: &needles_bgl,
+            entries: &[
+                buf_entry(0, &render_uniform_buf),
+                buf_entry(1, &world_grid.pages_buf),
+                buf_entry(2, &towers_buf),
+            ],
+        });
+
         Self {
             towers_buf,
             projectiles_buf,
@@ -352,9 +465,13 @@ impl GpuCombat {
             towers_bg,
             projectiles_pipeline,
             projectiles_bg,
+            pages_economy_pipeline,
+            pages_economy_bg,
             render_pipeline,
             render_uniform_buf,
             render_bg,
+            needles_pipeline,
+            needles_bg,
         }
     }
 
@@ -392,6 +509,10 @@ impl GpuCombat {
         cp.set_pipeline(&self.projectiles_pipeline);
         cp.set_bind_group(0, &self.projectiles_bg, &[]);
         cp.dispatch_workgroups(MAX_GPU_PROJECTILES.div_ceil(64), 1, 1);
+
+        cp.set_pipeline(&self.pages_economy_pipeline);
+        cp.set_bind_group(0, &self.pages_economy_bg, &[]);
+        cp.dispatch_workgroups(crate::gpu::types::MAX_GPU_PAGES.div_ceil(64), 1, 1);
     }
 
     pub fn copy_telemetry_to_staging(&mut self, encoder: &mut wgpu::CommandEncoder) {
@@ -437,6 +558,10 @@ impl GpuCombat {
                         .last_telemetry
                         .ring_outs_delta
                         .saturating_add(sample.ring_outs_delta);
+                    self.last_telemetry.pages_harvested_delta = self
+                        .last_telemetry
+                        .pages_harvested_delta
+                        .saturating_add(sample.pages_harvested_delta);
                 }
                 self.staging_bufs[slot].unmap();
                 self.mapping_active[slot] = false;
@@ -468,13 +593,20 @@ impl GpuCombat {
         self.last_telemetry.gold_delta = 0;
         self.last_telemetry.heart_damage_delta = 0;
         self.last_telemetry.ring_outs_delta = 0;
+        self.last_telemetry.pages_harvested_delta = 0;
         out
     }
 
-    pub fn update_render_uniforms(&self, queue: &wgpu::Queue, view_proj: [[f32; 4]; 4], time: f32) {
+    pub fn update_render_uniforms(
+        &self,
+        queue: &wgpu::Queue,
+        view_proj: [[f32; 4]; 4],
+        time: f32,
+        tower_count: u32,
+    ) {
         let u = ProjRenderUniforms {
             view_proj,
-            time_pad: [time, 0.0, 0.0, 0.0],
+            time_pad: [time, tower_count as f32, 0.0, 0.0],
         };
         queue.write_buffer(&self.render_uniform_buf, 0, bytemuck::bytes_of(&u));
     }
@@ -483,5 +615,9 @@ impl GpuCombat {
         rp.set_pipeline(&self.render_pipeline);
         rp.set_bind_group(0, &self.render_bg, &[]);
         rp.draw(0..PROJ_OCT_VERTICES, 0..MAX_GPU_PROJECTILES);
+
+        rp.set_pipeline(&self.needles_pipeline);
+        rp.set_bind_group(0, &self.needles_bg, &[]);
+        rp.draw(0..12, 0..crate::gpu::types::MAX_GPU_PAGES);
     }
 }

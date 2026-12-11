@@ -86,11 +86,21 @@ pub struct ScreenRipple {
     pub strength: f32,
 }
 
+pub struct CourierFlight {
+    pub shelf_idx: usize,
+    pub start: [f32; 3],
+    pub target: [f32; 3],
+    pub progress: f32, // 0..0.25 slide out, 0.25..1.0 fly to tower, 1.0..1.75 fly back, 1.75..2.0 slide in
+    pub speed: f32,
+    pub color: u32,
+}
+
 pub struct VfxSystem {
     pub sparks: Vec<SparkParticle>,
     pub rings: Vec<RingVfx>,
     pub screen_ripples: Vec<ScreenRipple>,
     pub popups: Vec<WorldPopup>,
+    pub couriers: Vec<CourierFlight>,
     pub shake_trauma: f32,
     rng: Mulberry32,
 }
@@ -102,6 +112,7 @@ impl VfxSystem {
             rings: Vec::with_capacity(64),
             screen_ripples: Vec::with_capacity(8),
             popups: Vec::with_capacity(32),
+            couriers: Vec::with_capacity(16),
             shake_trauma: 0.0,
             rng: Mulberry32::new(seed ^ 0x517c_c1b7),
         }
@@ -148,6 +159,36 @@ impl VfxSystem {
                 life: duration,
                 max_life: duration,
             });
+        }
+    }
+
+    pub fn spawn_courier(
+        &mut self,
+        shelf_idx: usize,
+        start: [f32; 3],
+        target: [f32; 3],
+        speed: f32,
+        color: u32,
+    ) {
+        self.couriers.push(CourierFlight {
+            shelf_idx,
+            start,
+            target,
+            progress: 0.0,
+            speed,
+            color,
+        });
+    }
+
+    pub fn update_couriers(&mut self, dt: f32, great_book: &mut crate::sim::world::GreatBook) {
+        let mut i = self.couriers.len();
+        while i > 0 {
+            i -= 1;
+            self.couriers[i].progress += dt * self.couriers[i].speed;
+            if self.couriers[i].progress >= 2.0 {
+                let c = self.couriers.swap_remove(i);
+                great_book.return_shelf_book(Some(c.shelf_idx));
+            }
         }
     }
 
@@ -388,7 +429,7 @@ pub struct PendingTilePreview<'a> {
 pub fn gather_dynamic_instances(
     world: &World,
     towers: &[Tower],
-    stories: &[StoryFragment],
+    _stories: &[StoryFragment],
     vfx: &VfxSystem,
     time: f32,
     hover_build: Option<(i32, i32, TowerTypeId, bool)>,
@@ -411,7 +452,7 @@ pub fn gather_dynamic_instances(
     let brass = hex_rgba(0xedb95e, 1.0);
     let crimson = hex_rgba(0xa82828, 1.0);
     let page_col = hex_rgba(0xfbf2dc, 1.0);
-    let glow_col = hex_rgba(0xffe48c, 1.0);
+    let _glow_col = hex_rgba(0xffe48c, 1.0);
 
     // 4-Tier Concentric Circular Stone Pedestal flush with the terrain & roads (zero overhanging steps!)
     let base_anchor = -7.5_f32;
@@ -443,76 +484,7 @@ pub fn gather_dynamic_instances(
     let gb_rise = world.great_book.rise_anim;
     let gb_ease = gb_rise * gb_rise * (3.0 - 2.0 * gb_rise);
     let gb_y_off = -gb_ease * story_h;
-    let gb_rumble_x = if gb_rise > 0.0 { (time * 58.0).sin() * 0.09 * gb_rise } else { 0.0 };
-    let gb_rumble_z = if gb_rise > 0.0 { (time * 51.0 + 1.3).cos() * 0.09 * gb_rise } else { 0.0 };
-    let ghx = hx + gb_rumble_x;
-    let ghz = hz + gb_rumble_z;
-
-    for s_idx in 1..=world.great_book.tier {
-        let y_base = gy + 1.28 + (s_idx - 1) as f32 * story_h + gb_y_off;
-        let radius = (2.22 - ((s_idx - 1).min(8) as f32) * 0.05).max(1.55);
-        push_inst(&mut out.cyls, max, [ghx, y_base + story_h * 0.5, ghz], [(radius - 0.24) * 2.0, story_h, (radius - 0.24) * 2.0], 0.39, 0.0, 0.0, 0.0, dark_oak);
-        for &ly in &[0.12, 0.94, 1.76] {
-            push_inst(&mut out.cyls, max, [ghx, y_base + ly, ghz], [(radius + 0.34) * 2.0, 0.10, (radius + 0.34) * 2.0], 0.39, 0.0, 0.0, 0.0, oak);
-        }
-        for corner in 0..8 {
-            let ang = (corner as f32 / 8.0) * std::f32::consts::TAU + std::f32::consts::FRAC_PI_8;
-            let px = ghx + ang.cos() * (radius + 0.16);
-            let pz = ghz + ang.sin() * (radius + 0.16);
-            push_inst(&mut out.boxes, max, [px, y_base + story_h * 0.5, pz], [0.18, story_h, 0.26], ang.cos().atan2(ang.sin()), 0.0, 0.0, 0.0, dark_oak);
-        }
-        push_inst(&mut out.cyls, max, [ghx, y_base + story_h, ghz], [(radius + 0.26) * 2.0, 0.12, (radius + 0.26) * 2.0], 0.39, 0.0, 0.0, 0.15, brass);
-    }
-
-    for sb in &world.great_book.shelf_books {
-        if sb.borrowed || (sb.is_story_slot && !sb.story_arrived) {
-            continue;
-        }
-        let col = if let Some(uid) = sb.story_uid {
-            stories.iter().find(|s| s.uid == uid).map_or(sb.default_color, |s| s.color_hex)
-        } else {
-            sb.default_color
-        };
-        let em = if sb.story_uid.is_some() { 0.32 } else { 0.0 };
-        let yaw = (sb.world_x - hx).atan2(sb.world_z - hz);
-        push_styled_inst(
-            &mut out.boxes,
-            max,
-            [sb.world_x + gb_rumble_x, sb.world_y + gb_y_off, sb.world_z + gb_rumble_z],
-            [0.17, sb.height, 0.34],
-            yaw,
-            0.0,
-            0.0,
-            em,
-            1.0,
-            hex_rgba(col, 1.0),
-        );
-    }
-
-    let top_y = gy + 1.28 + world.great_book.tier as f32 * story_h + gb_y_off;
-    let sum_yaw = (time * 0.45).sin() * 0.22;
-    let flap = 0.26 + (time * 1.6).sin() * 0.04;
-    let spine_y = top_y + 1.02;
-    let cy_s = sum_yaw.cos();
-    let sy_s = sum_yaw.sin();
-    push_inst(&mut out.cyls, max, [ghx, top_y + 0.44, ghz], [1.18, 0.82, 1.18], sum_yaw, 0.0, 0.0, 0.18, brass);
-    push_styled_inst(&mut out.boxes, max, [ghx, spine_y, ghz], [0.28, 0.18, 1.68], sum_yaw, 0.0, 0.0, 0.10, 1.0, hex_rgba(0x781818, 1.0));
-    push_inst(&mut out.boxes, max, [ghx, spine_y + 0.02, ghz], [0.32, 0.05, 0.34], sum_yaw, 0.0, 0.0, 0.25, brass);
-    for side in [-1.0_f32, 1.0_f32] {
-        let half_w = 0.60_f32;
-        let lx = side * (0.09 + half_w * flap.cos());
-        let ly = spine_y + half_w * flap.sin();
-        let wx_c = ghx + cy_s * lx;
-        let wz_c = ghz - sy_s * lx;
-        push_styled_inst(&mut out.boxes, max, [wx_c, ly, wz_c], [1.22, 0.12, 1.64], sum_yaw, 0.0, side * flap, 0.08, 1.0, crimson);
-        let plx = side * (0.07 + 0.56 * flap.cos());
-        let ply = spine_y + 0.11 + 0.56 * flap.sin();
-        let pwx = ghx + cy_s * plx;
-        let pwz = ghz - sy_s * plx;
-        push_styled_inst(&mut out.boxes, max, [pwx, ply, pwz], [1.10, 0.14, 1.52], sum_yaw, 0.0, side * flap, 0.15, 2.0, page_col);
-    }
-    let halo_y = top_y + 2.75 + (time * 2.5).sin() * 0.1;
-    push_inst(&mut out.rings, max, [ghx, halo_y, ghz], [1.05, 0.12, 1.05], time * 1.2, 0.0, 0.0, 0.95, glow_col);
+    let _ = (oak, dark_oak, crimson, page_col, gb_y_off);
 
     // 2. Frontier Spawn Portals
     let p_frame = hex_rgba(0x4a345c, 1.0);
@@ -527,13 +499,8 @@ pub fn gather_dynamic_instances(
         push_styled_inst(&mut out.boxes, max, [p.wx, p.wy + 1.3, p.wz], [2.15, 2.32, 0.28], rot, 0.0, 0.0, 0.45, 4.0, p_vortex);
     }
 
-    // 3. Towers
+    // 3. Towers (Plinths & story-slot gems; 2D tower sprites are rendered by Towers2DRenderer)
     let dark_oak_t = hex_rgba(0x4a2c18, 1.0);
-    let oak_t = hex_rgba(0x7a4a2a, 1.0);
-    let iron = hex_rgba(0x4a4d56, 1.0);
-    let copper = hex_rgba(0xb86b3a, 1.0);
-    let dark_bronze = hex_rgba(0x5c4224, 1.0);
-    let leather_t = hex_rgba(0x5e2b1d, 1.0);
     let pier_stone = hex_rgba(0x7c766d, 1.0);
 
     for t in towers {
@@ -549,78 +516,6 @@ pub fn gather_dynamic_instances(
 
         push_styled_inst(&mut out.boxes, max, [t.wx, t.wy + 0.17, t.wz], [1.60, 0.34, 1.60], 0.0, 0.0, 0.0, 0.0, 1.0, dark_oak_t);
         push_styled_inst(&mut out.boxes, max, [t.wx, t.wy + 0.36, t.wz], [1.64, 0.08, 1.64], 0.0, 0.0, 0.0, 0.05, 5.0, brass);
-
-        let sin_a = t.aim_yaw.sin();
-        let cos_a = t.aim_yaw.cos();
-
-        match t.type_id {
-            TowerTypeId::Catalog => {
-                push_styled_inst(&mut out.boxes, max, [t.wx, t.wy + 0.98, t.wz], [1.14, 1.24, 1.14], 0.0, 0.0, 0.0, 0.0, 1.0, leather_t);
-                push_styled_inst(&mut out.boxes, max, [t.wx, t.wy + 1.56, t.wz], [1.22, 0.10, 1.22], 0.0, 0.0, 0.0, 0.05, 5.0, brass);
-                push_styled_inst(&mut out.cyls, max, [t.wx, t.wy + 1.80, t.wz], [0.88, 0.38, 0.88], t.aim_yaw, 0.0, 0.0, 0.05, 5.0, brass);
-                push_styled_inst(&mut out.boxes, max, [t.wx + sin_a * 0.50, t.wy + 1.84, t.wz + cos_a * 0.50], [0.22, 0.16, 1.18], t.aim_yaw, 0.0, 0.0, 0.0, 5.0, iron);
-                push_styled_inst(&mut out.spheres, max, [t.wx, t.wy + 2.04, t.wz], [0.36, 0.24, 0.36], t.aim_yaw, 0.0, 0.0, 0.08, 5.0, brass);
-                let ammo_vis = t.stats.max_ammo.min(16) as usize;
-                for ai in 0..ammo_vis {
-                    let ang = time * 1.35 + (ai as f32 / ammo_vis as f32) * std::f32::consts::TAU + t.id as f32 * 0.7;
-                    let ox = t.wx + ang.cos() * 0.86;
-                    let oz = t.wz + ang.sin() * 0.86;
-                    let bob = (time * 2.8 + ai as f32 * 0.9).sin() * 0.065;
-                    let bm_yaw = (-ang.sin()).atan2(ang.cos());
-                    push_styled_inst(&mut out.boxes, max, [ox, t.wy + 2.38 + bob, oz], [0.14, 0.045, 0.44], bm_yaw, 0.12, 0.18, 0.45, 5.0, brass);
-                }
-            }
-            TowerTypeId::Bookshelf => {
-                push_styled_inst(&mut out.boxes, max, [t.wx, t.wy + 1.08, t.wz], [1.38, 1.48, 0.86], t.aim_yaw, 0.0, 0.0, 0.0, 1.0, oak_t);
-                push_styled_inst(&mut out.boxes, max, [t.wx, t.wy + 1.78, t.wz], [1.46, 0.12, 0.94], t.aim_yaw, 0.0, 0.0, 0.04, 5.0, iron);
-                push_styled_inst(&mut out.boxes, max, [t.wx + sin_a * 0.56, t.wy + 0.90, t.wz + cos_a * 0.56], [1.48, 0.26, 0.26], t.aim_yaw, 0.0, 0.0, 0.08, 5.0, brass);
-            }
-            TowerTypeId::Press => {
-                push_styled_inst(&mut out.boxes, max, [t.wx - 0.56, t.wy + 1.20, t.wz], [0.24, 1.88, 0.28], 0.0, 0.0, 0.0, 0.0, 5.0, iron);
-                push_styled_inst(&mut out.boxes, max, [t.wx + 0.56, t.wy + 1.20, t.wz], [0.24, 1.88, 0.28], 0.0, 0.0, 0.0, 0.0, 5.0, iron);
-                push_styled_inst(&mut out.boxes, max, [t.wx, t.wy + 2.10, t.wz], [1.48, 0.28, 0.44], 0.0, 0.0, 0.0, 0.0, 5.0, iron);
-                push_styled_inst(&mut out.boxes, max, [t.wx, t.wy + 1.50, t.wz], [1.14, 0.26, 1.14], 0.0, 0.0, 0.0, 0.0, 5.0, iron);
-                push_styled_inst(&mut out.boxes, max, [t.wx, t.wy + 1.36, t.wz], [1.06, 0.08, 1.06], 0.0, 0.0, 0.0, 0.0, 1.0, leather_t);
-                push_styled_inst(&mut out.cyls, max, [t.wx, t.wy + 2.04, t.wz], [0.18, 1.18, 0.18], 0.0, 0.0, 0.0, 0.05, 5.0, brass);
-                push_styled_inst(&mut out.boxes, max, [t.wx, t.wy + 2.58, t.wz], [1.60, 0.12, 0.12], 0.0, 0.0, 0.0, 0.10, 5.0, brass);
-                for end in [-0.80_f32, 0.80_f32] {
-                    push_styled_inst(&mut out.spheres, max, [t.wx + end, t.wy + 2.58, t.wz], [0.24, 0.24, 0.24], 0.0, 0.0, 0.0, 0.12, 5.0, brass);
-                }
-                push_styled_inst(&mut out.cyls, max, [t.wx, t.wy + 2.34, t.wz], [0.24, 0.18, 0.24], 0.0, 0.0, 0.0, 0.45, 1.0, hex_rgba(0xe82828, 1.0));
-            }
-            TowerTypeId::Inkwell => {
-                push_styled_inst(&mut out.cyls, max, [t.wx, t.wy + 0.52, t.wz], [1.26, 0.26, 1.26], 0.0, 0.0, 0.0, 0.0, 5.0, copper);
-                push_styled_inst(&mut out.cyls, max, [t.wx, t.wy + 1.04, t.wz], [1.08, 0.82, 1.08], 0.0, 0.0, 0.0, 0.12, 6.0, hex_rgba(0x46b8e8, 1.0));
-                push_styled_inst(&mut out.rings, max, [t.wx, t.wy + 1.04, t.wz], [0.58, 0.58, 0.58], 0.0, 0.0, 0.0, 0.04, 5.0, brass);
-                push_styled_inst(&mut out.cyls, max, [t.wx, t.wy + 1.54, t.wz], [1.22, 0.24, 1.22], 0.0, 0.0, 0.0, 0.05, 5.0, copper);
-                push_styled_inst(&mut out.spheres, max, [t.wx, t.wy + 1.72, t.wz], [0.82, 0.42, 0.82], 0.0, 0.0, 0.0, 0.05, 5.0, brass);
-                push_styled_inst(&mut out.cones, max, [t.wx + sin_a * 0.56, t.wy + 1.66, t.wz + cos_a * 0.56], [0.46, 0.68, 0.46], t.aim_yaw, -std::f32::consts::FRAC_PI_2, 0.0, 0.05, 5.0, brass);
-            }
-            TowerTypeId::Lamp => {
-                push_styled_inst(&mut out.cyls, max, [t.wx, t.wy + 0.54, t.wz], [0.76, 0.30, 0.76], 0.0, 0.0, 0.0, 0.0, 5.0, iron);
-                push_styled_inst(&mut out.cyls, max, [t.wx - sin_a * 0.14, t.wy + 1.18, t.wz - cos_a * 0.14], [0.22, 1.10, 0.22], t.aim_yaw, -0.22, 0.0, 0.05, 5.0, dark_bronze);
-                push_styled_inst(&mut out.spheres, max, [t.wx - sin_a * 0.24, t.wy + 1.74, t.wz - cos_a * 0.24], [0.34, 0.34, 0.34], 0.0, 0.0, 0.0, 0.08, 5.0, brass);
-                push_styled_inst(&mut out.cyls, max, [t.wx - sin_a * 0.04, t.wy + 1.98, t.wz - cos_a * 0.04], [0.18, 0.58, 0.18], t.aim_yaw, 0.55, 0.0, 0.06, 5.0, brass);
-                push_styled_inst(&mut out.cones, max, [t.wx + sin_a * 0.24, t.wy + 2.02, t.wz + cos_a * 0.24], [0.96, 0.78, 0.96], t.aim_yaw, -1.28, 0.0, 0.05, 5.0, dark_bronze);
-                push_styled_inst(&mut out.spheres, max, [t.wx + sin_a * 0.44, t.wy + 1.94, t.wz + cos_a * 0.44], [0.44, 0.44, 0.44], t.aim_yaw, 0.0, 0.0, 1.25, 6.0, glow_col);
-            }
-            TowerTypeId::Glue => {
-                push_styled_inst(&mut out.cyls, max, [t.wx, t.wy + 0.88, t.wz], [1.26, 0.98, 1.26], 0.0, 0.0, 0.0, 0.0, 1.0, oak_t);
-                push_styled_inst(&mut out.rings, max, [t.wx, t.wy + 0.62, t.wz], [0.66, 0.66, 0.66], 0.0, 0.0, 0.0, 0.0, 5.0, iron);
-                push_styled_inst(&mut out.rings, max, [t.wx, t.wy + 1.18, t.wz], [0.66, 0.66, 0.66], 0.0, 0.0, 0.0, 0.0, 5.0, iron);
-                let bubble = 0.04 * (time * 4.5 + t.id as f32).sin();
-                push_styled_inst(&mut out.spheres, max, [t.wx, t.wy + 1.32 + bubble, t.wz], [1.06, 0.34, 1.06], 0.0, 0.0, 0.0, 0.22, 6.0, hex_rgba(0xe8c954, 1.0));
-                push_styled_inst(&mut out.boxes, max, [t.wx + sin_a * 0.42, t.wy + 1.60, t.wz + cos_a * 0.42], [0.16, 0.14, 0.96], t.aim_yaw, -0.25, 0.0, 0.06, 5.0, brass);
-            }
-            TowerTypeId::Relay => {
-                push_styled_inst(&mut out.boxes, max, [t.wx - 0.62, t.wy + 1.18, t.wz], [0.20, 1.56, 0.24], 0.0, 0.0, 0.0, 0.0, 5.0, iron);
-                push_styled_inst(&mut out.boxes, max, [t.wx + 0.62, t.wy + 1.18, t.wz], [0.20, 1.56, 0.24], 0.0, 0.0, 0.0, 0.0, 5.0, iron);
-                push_styled_inst(&mut out.rings, max, [t.wx, t.wy + 1.58, t.wz], [0.82, 0.82, 0.82], time * 0.8, std::f32::consts::FRAC_PI_2, 0.0, 0.12, 5.0, brass);
-                push_styled_inst(&mut out.rings, max, [t.wx, t.wy + 1.58, t.wz], [0.64, 0.64, 0.64], -time * 1.4, std::f32::consts::FRAC_PI_2, 0.45, 0.35, 5.0, hex_rgba(0xc882ff, 1.0));
-                push_styled_inst(&mut out.spheres, max, [t.wx, t.wy + 1.58, t.wz], [0.52, 0.52, 0.52], time * 2.0, 0.0, 0.0, 0.65, 4.0, hex_rgba(0xc27aff, 0.95));
-                push_styled_inst(&mut out.spheres, max, [t.wx, t.wy + 2.60, t.wz], [0.34, 0.34, 0.34], time * 2.0, 0.0, 0.0, 0.75, 5.0, glow_col);
-            }
-        }
 
         for (idx, st) in t.story_slots.iter().enumerate() {
             if let Some(story) = st {
@@ -673,6 +568,71 @@ pub fn gather_dynamic_instances(
         let mut c = rv.color;
         c[3] *= 1.0 - t;
         push_inst(&mut out.rings, max, [rv.x, rv.y, rv.z], [rad, 0.10, rad], 0.0, 0.0, 0.0, 0.8, c);
+    }
+    for (ci, c) in vfx.couriers.iter().enumerate() {
+        let p = c.progress;
+        let dx = c.start[0] - hx;
+        let dz = c.start[2] - hz;
+        let d_len = (dx * dx + dz * dz).sqrt().max(0.1);
+        let slide_out = [
+            c.start[0] + (dx / d_len) * 1.45,
+            c.start[1] + 0.35,
+            c.start[2] + (dz / d_len) * 1.45,
+        ];
+        let (pos, yaw) = if p < 0.25 {
+            let t = p / 0.25;
+            (
+                [
+                    c.start[0] + (slide_out[0] - c.start[0]) * t,
+                    c.start[1] + (slide_out[1] - c.start[1]) * t,
+                    c.start[2] + (slide_out[2] - c.start[2]) * t,
+                ],
+                dx.atan2(dz),
+            )
+        } else if p < 1.0 {
+            let t = (p - 0.25) / 0.75;
+            let arc = (t * std::f32::consts::PI).sin() * 3.8;
+            (
+                [
+                    slide_out[0] + (c.target[0] - slide_out[0]) * t,
+                    slide_out[1] + (c.target[1] - slide_out[1]) * t + arc,
+                    slide_out[2] + (c.target[2] - slide_out[2]) * t,
+                ],
+                (c.target[0] - slide_out[0]).atan2(c.target[2] - slide_out[2]),
+            )
+        } else if p < 1.75 {
+            let t = (p - 1.0) / 0.75;
+            let arc = (t * std::f32::consts::PI).sin() * 3.4;
+            (
+                [
+                    c.target[0] + (slide_out[0] - c.target[0]) * t,
+                    c.target[1] + (slide_out[1] - c.target[1]) * t + arc,
+                    c.target[2] + (slide_out[2] - c.target[2]) * t,
+                ],
+                (slide_out[0] - c.target[0]).atan2(slide_out[2] - c.target[2]),
+            )
+        } else {
+            let t = ((p - 1.75) / 0.25).min(1.0);
+            (
+                [
+                    slide_out[0] + (c.start[0] - slide_out[0]) * t,
+                    slide_out[1] + (c.start[1] - slide_out[1]) * t,
+                    slide_out[2] + (c.start[2] - slide_out[2]) * t,
+                ],
+                (-dx).atan2(-dz),
+            )
+        };
+        let col = hex_rgba(c.color, 1.0);
+        let flap = 0.28 + (time * 14.0 + ci as f32).sin().abs() * 0.45;
+        let cy = yaw.cos();
+        let sy = yaw.sin();
+        push_styled_inst(&mut out.boxes, max, pos, [0.16, 0.12, 0.62], yaw, 0.0, 0.0, 0.35, 5.0, brass);
+        for side in [-1.0_f32, 1.0_f32] {
+            let lx = side * (0.06 + 0.26 * flap.cos());
+            let ly = 0.26 * flap.sin();
+            push_styled_inst(&mut out.boxes, max, [pos[0] + cy * lx, pos[1] + ly, pos[2] - sy * lx], [0.52, 0.09, 0.64], yaw, 0.0, side * flap, 0.25, 1.0, col);
+            push_styled_inst(&mut out.boxes, max, [pos[0] + cy * lx * 0.9, pos[1] + ly + 0.06, pos[2] - sy * lx * 0.9], [0.44, 0.10, 0.56], yaw, 0.0, side * flap, 0.2, 2.0, page_col);
+        }
     }
 
     // 5. Frontier Slot Pads & 3D Chunk Ghost Preview

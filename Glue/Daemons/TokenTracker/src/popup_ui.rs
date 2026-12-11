@@ -1,4 +1,4 @@
-use crate::models::TokenStats;
+use crate::models::{CacheMissStats, TokenStats};
 use chrono::{DateTime, Local, Utc};
 use std::collections::HashMap;
 use std::sync::{Arc, Mutex};
@@ -68,6 +68,10 @@ pub struct PopupData {
     pub stats_7d: TokenStats,
     pub stats_30d: TokenStats,
     pub stats_lifetime: TokenStats,
+    pub misses_today: CacheMissStats,
+    pub misses_7d: CacheMissStats,
+    pub misses_30d: CacheMissStats,
+    pub misses_lifetime: CacheMissStats,
     pub provider_breakdown: HashMap<String, ProviderPopupInfo>,
     pub refresh_interval_minutes: u64,
     pub last_scan_time: Option<DateTime<Utc>>,
@@ -429,6 +433,54 @@ unsafe fn render_popup(hdc: *mut core::ffi::c_void, state: &mut PopupState) {
 
     // Divider
     y += 4;
+    fill_rect_color(hdc, &RECT { left: 20, top: y, right: POPUP_W - 20, bottom: y + 1 }, COL_DIVIDER);
+    y += 12;
+
+    // --- Cache Miss Detector ---
+    draw_text_line(hdc, "🚨 CACHE MISS DETECTOR (≥20K DROPS)", 16, y, 360, 18, COL_RED, f_h1, DT_LEFT | DT_SINGLELINE);
+    y += 22;
+
+    let miss_rows = [
+        ("Today", &state.data.misses_today, COL_RED),
+        ("Last 7 Days", &state.data.misses_7d, COL_AMBER),
+        ("Last 30 Days", &state.data.misses_30d, COL_BLUE),
+        ("Lifetime", &state.data.misses_lifetime, COL_PURPLE),
+    ];
+    let miss_card_h = 112;
+    let miss_rc = RECT { left: 16, top: y, right: POPUP_W - 16, bottom: y + miss_card_h };
+    draw_round_card(hdc, &miss_rc, COL_CARD, Some(COL_BORDER), 6);
+    let mut my = y + 8;
+    for (lbl, ms, col) in miss_rows {
+        draw_text_line(hdc, lbl, 30, my, 100, 18, col, f_small_bold, DT_LEFT | DT_SINGLELINE);
+        let summary = if ms.total_misses == 0 {
+            "0 misses".to_string()
+        } else {
+            format!(
+                "{} miss{} ({} burned | {} <60s)",
+                ms.total_misses,
+                if ms.total_misses == 1 { "" } else { "es" },
+                format_tokens(ms.uncached_tokens_burned),
+                ms.replica_hop_misses
+            )
+        };
+        draw_text_line(hdc, &summary, 130, my, POPUP_W - 160, 18, COL_TEXT_PRI, f_small, DT_RIGHT | DT_SINGLELINE);
+        my += 21;
+    }
+    let foot_note = if state.data.misses_7d.total_misses > 0 {
+        format!(
+            "7d gaps: {} <60s · {} 1–5m · {} ≥5m  |  Peak: {}",
+            state.data.misses_7d.replica_hop_misses,
+            state.data.misses_7d.short_gap_misses,
+            state.data.misses_7d.idle_misses,
+            format_tokens(state.data.misses_7d.largest_miss_tokens)
+        )
+    } else {
+        "No mid-session mega cache misses in the last 7 days".to_string()
+    };
+    draw_text_line(hdc, &foot_note, 30, my + 2, POPUP_W - 60, 16, COL_TEXT_DIM, f_tiny, DT_LEFT | DT_SINGLELINE);
+    y += miss_card_h + 10;
+
+    // Divider
     fill_rect_color(hdc, &RECT { left: 20, top: y, right: POPUP_W - 20, bottom: y + 1 }, COL_DIVIDER);
     y += 12;
 

@@ -6,7 +6,11 @@ import { generate18650HolderGeometry } from '../../00-CommonParts/battery/batter
 import { generateOLEDGeometry } from '../../00-CommonParts/screen/oled.js';
 import { generatePotentiometerGeometry } from '../../00-CommonParts/potentiometer/wh148.js';
 import { generateSwitchGeometry } from '../../00-CommonParts/switch/rocker.js';
+import { generateCylindricalToggleGeometry } from '../../00-CommonParts/switch/toggle_cyl.js';
 import { generateCoinVibrationGeometry } from '../../00-CommonParts/haptics/coin_vibration.js';
+import { generateMiniSolenoidGeometry } from '../../00-CommonParts/haptics/solenoid_mini.js';
+import { generateAxialFanGeometry } from '../../00-CommonParts/fan/axial_fan.js';
+import { generateBlower5015Geometry } from '../../00-CommonParts/fan/blower_5015.js';
 
 /**
  * Cutout sides are in local Manifold XY coordinates (Z-up):
@@ -191,6 +195,21 @@ export const PARTS_CATALOG = [
         },
         buildGhost: (M) => generateL298NMiniGeometry(M)
     },
+    {
+        id: 'solenoid_mini',
+        name: 'Mini Solenoid (16×8×11mm)',
+        folder: ['Electrical', 'Motor & Drivers'],
+        color: '#fb7185',
+        w: 11.0,
+        d: 16.0,
+        wallHeight: 8.0,
+        summary: '16×11×8mm • Front plunger slot + Rear wire gap',
+        cutouts: {
+            N: { width: 6.0, zOffset: 1.5 },
+            S: { width: 6.0, zOffset: 1.0 }
+        },
+        buildGhost: (M) => generateMiniSolenoidGeometry(M, 16.0, 11.0, 8.0)
+    },
 
     // --- Sensors ---
     {
@@ -279,6 +298,22 @@ export const PARTS_CATALOG = [
             S: { width: 8.0, height: 6.0, zOffset: 1.0 }
         },
         buildGhost: (M) => generateSwitchGeometry(M)
+    },
+    {
+        id: 'toggle_cyl',
+        name: 'Cylindrical Toggle Switch',
+        folder: ['UI & Controls'],
+        color: '#fb923c',
+        w: 18.5,
+        d: 18.5,
+        wallHeight: 15.0,
+        isRoundPocket: true,
+        excludeFromLid: true,
+        summary: '18.5mm dia × 25mm depth • Rear terminal wire gap',
+        cutouts: {
+            S: { width: 10.0, zOffset: 1.0 }
+        },
+        buildGhost: (M) => generateCylindricalToggleGeometry(M, 18.5, 25.0)
     },
 
     // --- Custom ---
@@ -429,8 +464,24 @@ export const PARTS_CATALOG = [
         cutouts: {
             S: { width: 8.0, zOffset: 1.0 }
         },
-        buildGhost: (M) => makeBox(M, f.size - 0.5, f.size - 0.5, f.thick, true).translate([0, 0, f.thick / 2])
-    })))
+        buildGhost: (M) => generateAxialFanGeometry(M, f.size, f.thick, f.pitch)
+    }))),
+    {
+        id: 'blower_5015',
+        name: '5015 Blower Fan (SF5015SL)',
+        folder: ['Fans'],
+        color: '#0ea5e9',
+        w: 50.0,
+        d: 50.0,
+        wallHeight: 15.0,
+        excludeFromLid: true,
+        summary: '50×50×15mm centrifugal • Front exhaust + Rear wire gap',
+        cutouts: {
+            N: { width: 22.0, xOffset: 13.0, zOffset: 0.0 },
+            S: { width: 8.0, zOffset: 1.0 }
+        },
+        buildGhost: (M) => generateBlower5015Geometry(M, 50.0, 15.0)
+    }
 ];
 
 export function getPartPreset(partId) {

@@ -11,14 +11,12 @@ use crate::gpu::types::{
 use crate::gpu::world_grid::GpuWorldGrid;
 
 const WORKGROUP_SIZE: u32 = 256;
-const BOOK_VERTEX_COUNT: u32 = 108;
+const BOOK_VERTEX_COUNT: u32 = 6;
 
 #[repr(C)]
 #[derive(Copy, Clone, Pod, Zeroable)]
 struct BookVertex {
-    pos: [f32; 3],
-    normal: [f32; 3],
-    part_id: f32, // -1.0 = left cover, 0.0 = page block, +1.0 = right cover
+    uv: [f32; 2], // [-0.5, 0.5] x [-0.5, 0.5] billboard quad
 }
 
 #[repr(C)]
@@ -53,11 +51,15 @@ pub struct GpuBookSwarm {
     render_uniform_buf: wgpu::Buffer,
     render_bg: wgpu::BindGroup,
     vertex_buf: wgpu::Buffer,
+    _atlas_tex: wgpu::Texture,
+    _symbols_tex: wgpu::Texture,
+    _books_uv_tex: wgpu::Texture,
 }
 
 impl GpuBookSwarm {
     pub fn new(
         device: &wgpu::Device,
+        queue: &wgpu::Queue,
         color_format: wgpu::TextureFormat,
         world_grid: &GpuWorldGrid,
         telemetry_buf: &wgpu::Buffer,
@@ -190,6 +192,82 @@ impl GpuBookSwarm {
             usage: wgpu::BufferUsages::UNIFORM | wgpu::BufferUsages::COPY_DST,
         });
 
+        let atlas_bytes = include_bytes!("../../assets/atlas_books.png");
+        let atlas_img = image::load_from_memory(atlas_bytes)
+            .expect("decode atlas_books.png")
+            .to_rgba8();
+        let (aw, ah) = atlas_img.dimensions();
+        let layer_h = ah / 6;
+        let atlas_tex = device.create_texture_with_data(
+            &queue,
+            &wgpu::TextureDescriptor {
+                label: Some("books_atlas_tex"),
+                size: wgpu::Extent3d { width: aw, height: layer_h, depth_or_array_layers: 6 },
+                mip_level_count: 1,
+                sample_count: 1,
+                dimension: wgpu::TextureDimension::D2,
+                format: wgpu::TextureFormat::Rgba8UnormSrgb,
+                usage: wgpu::TextureUsages::TEXTURE_BINDING | wgpu::TextureUsages::COPY_DST,
+                view_formats: &[],
+            },
+            wgpu::util::TextureDataOrder::LayerMajor,
+            &atlas_img,
+        );
+        let atlas_view = atlas_tex.create_view(&wgpu::TextureViewDescriptor {
+            dimension: Some(wgpu::TextureViewDimension::D2Array),
+            ..Default::default()
+        });
+        let atlas_sampler = device.create_sampler(&wgpu::SamplerDescriptor {
+            label: Some("books_atlas_sampler"),
+            mag_filter: wgpu::FilterMode::Linear,
+            min_filter: wgpu::FilterMode::Linear,
+            ..Default::default()
+        });
+
+        let sym_bytes = include_bytes!("../../assets/atlas_symbols.png");
+        let sym_img = image::load_from_memory(sym_bytes)
+            .expect("decode atlas_symbols.png")
+            .to_rgba8();
+        let (sw, sh) = sym_img.dimensions();
+        let symbols_tex = device.create_texture_with_data(
+            &queue,
+            &wgpu::TextureDescriptor {
+                label: Some("books_symbols_tex"),
+                size: wgpu::Extent3d { width: sw, height: sh, depth_or_array_layers: 1 },
+                mip_level_count: 1,
+                sample_count: 1,
+                dimension: wgpu::TextureDimension::D2,
+                format: wgpu::TextureFormat::Rgba8UnormSrgb,
+                usage: wgpu::TextureUsages::TEXTURE_BINDING | wgpu::TextureUsages::COPY_DST,
+                view_formats: &[],
+            },
+            wgpu::util::TextureDataOrder::LayerMajor,
+            &sym_img,
+        );
+        let symbols_view = symbols_tex.create_view(&Default::default());
+
+        let uv_bytes = include_bytes!("../../assets/atlas_books_uv.png");
+        let uv_img = image::load_from_memory(uv_bytes)
+            .expect("decode atlas_books_uv.png")
+            .to_rgba8();
+        let (uw, uh) = uv_img.dimensions();
+        let books_uv_tex = device.create_texture_with_data(
+            &queue,
+            &wgpu::TextureDescriptor {
+                label: Some("books_uv_tex"),
+                size: wgpu::Extent3d { width: uw, height: uh, depth_or_array_layers: 1 },
+                mip_level_count: 1,
+                sample_count: 1,
+                dimension: wgpu::TextureDimension::D2,
+                format: wgpu::TextureFormat::Rgba8Unorm,
+                usage: wgpu::TextureUsages::TEXTURE_BINDING | wgpu::TextureUsages::COPY_DST,
+                view_formats: &[],
+            },
+            wgpu::util::TextureDataOrder::LayerMajor,
+            &uv_img,
+        );
+        let books_uv_view = books_uv_tex.create_view(&Default::default());
+
         let render_bgl = device.create_bind_group_layout(&wgpu::BindGroupLayoutDescriptor {
             label: Some("swarm_render_bgl"),
             entries: &[
@@ -211,6 +289,42 @@ impl GpuBookSwarm {
                     ty: storage_ty(true),
                     count: None,
                 },
+                wgpu::BindGroupLayoutEntry {
+                    binding: 3,
+                    visibility: wgpu::ShaderStages::FRAGMENT,
+                    ty: wgpu::BindingType::Texture {
+                        sample_type: wgpu::TextureSampleType::Float { filterable: true },
+                        view_dimension: wgpu::TextureViewDimension::D2Array,
+                        multisampled: false,
+                    },
+                    count: None,
+                },
+                wgpu::BindGroupLayoutEntry {
+                    binding: 4,
+                    visibility: wgpu::ShaderStages::FRAGMENT,
+                    ty: wgpu::BindingType::Sampler(wgpu::SamplerBindingType::Filtering),
+                    count: None,
+                },
+                wgpu::BindGroupLayoutEntry {
+                    binding: 5,
+                    visibility: wgpu::ShaderStages::FRAGMENT,
+                    ty: wgpu::BindingType::Texture {
+                        sample_type: wgpu::TextureSampleType::Float { filterable: true },
+                        view_dimension: wgpu::TextureViewDimension::D2,
+                        multisampled: false,
+                    },
+                    count: None,
+                },
+                wgpu::BindGroupLayoutEntry {
+                    binding: 6,
+                    visibility: wgpu::ShaderStages::FRAGMENT,
+                    ty: wgpu::BindingType::Texture {
+                        sample_type: wgpu::TextureSampleType::Float { filterable: true },
+                        view_dimension: wgpu::TextureViewDimension::D2,
+                        multisampled: false,
+                    },
+                    count: None,
+                },
             ],
         });
 
@@ -229,6 +343,22 @@ impl GpuBookSwarm {
                 wgpu::BindGroupEntry {
                     binding: 2,
                     resource: alive_indices_buf.as_entire_binding(),
+                },
+                wgpu::BindGroupEntry {
+                    binding: 3,
+                    resource: wgpu::BindingResource::TextureView(&atlas_view),
+                },
+                wgpu::BindGroupEntry {
+                    binding: 4,
+                    resource: wgpu::BindingResource::Sampler(&atlas_sampler),
+                },
+                wgpu::BindGroupEntry {
+                    binding: 5,
+                    resource: wgpu::BindingResource::TextureView(&symbols_view),
+                },
+                wgpu::BindGroupEntry {
+                    binding: 6,
+                    resource: wgpu::BindingResource::TextureView(&books_uv_view),
                 },
             ],
         });
@@ -256,9 +386,7 @@ impl GpuBookSwarm {
                     array_stride: std::mem::size_of::<BookVertex>() as u64,
                     step_mode: wgpu::VertexStepMode::Vertex,
                     attributes: &wgpu::vertex_attr_array![
-                        0 => Float32x3,
-                        1 => Float32x3,
-                        2 => Float32
+                        0 => Float32x2
                     ],
                 }],
                 compilation_options: Default::default(),
@@ -274,7 +402,7 @@ impl GpuBookSwarm {
                 compilation_options: Default::default(),
             }),
             primitive: wgpu::PrimitiveState {
-                cull_mode: Some(wgpu::Face::Back),
+                cull_mode: None,
                 ..Default::default()
             },
             depth_stencil: Some(wgpu::DepthStencilState {
@@ -310,6 +438,9 @@ impl GpuBookSwarm {
             render_uniform_buf,
             render_bg,
             vertex_buf,
+            _atlas_tex: atlas_tex,
+            _symbols_tex: symbols_tex,
+            _books_uv_tex: books_uv_tex,
         }
     }
 
@@ -514,53 +645,12 @@ fn zero_buffer(queue: &wgpu::Queue, buf: &wgpu::Buffer, total_bytes: u64) {
 }
 
 fn build_book_mesh_verts() -> Vec<BookVertex> {
-    const CUBE: &[([f32; 3], [f32; 3])] = &[
-        ([-0.5, -0.5, 0.5], [0.0, 0.0, 1.0]),
-        ([0.5, -0.5, 0.5], [0.0, 0.0, 1.0]),
-        ([0.5, 0.5, 0.5], [0.0, 0.0, 1.0]),
-        ([-0.5, -0.5, 0.5], [0.0, 0.0, 1.0]),
-        ([0.5, 0.5, 0.5], [0.0, 0.0, 1.0]),
-        ([-0.5, 0.5, 0.5], [0.0, 0.0, 1.0]),
-        ([0.5, -0.5, -0.5], [0.0, 0.0, -1.0]),
-        ([-0.5, -0.5, -0.5], [0.0, 0.0, -1.0]),
-        ([-0.5, 0.5, -0.5], [0.0, 0.0, -1.0]),
-        ([0.5, -0.5, -0.5], [0.0, 0.0, -1.0]),
-        ([-0.5, 0.5, -0.5], [0.0, 0.0, -1.0]),
-        ([0.5, 0.5, -0.5], [0.0, 0.0, -1.0]),
-        ([-0.5, 0.5, 0.5], [0.0, 1.0, 0.0]),
-        ([0.5, 0.5, 0.5], [0.0, 1.0, 0.0]),
-        ([0.5, 0.5, -0.5], [0.0, 1.0, 0.0]),
-        ([-0.5, 0.5, 0.5], [0.0, 1.0, 0.0]),
-        ([0.5, 0.5, -0.5], [0.0, 1.0, 0.0]),
-        ([-0.5, 0.5, -0.5], [0.0, 1.0, 0.0]),
-        ([-0.5, -0.5, -0.5], [0.0, -1.0, 0.0]),
-        ([0.5, -0.5, -0.5], [0.0, -1.0, 0.0]),
-        ([0.5, -0.5, 0.5], [0.0, -1.0, 0.0]),
-        ([-0.5, -0.5, -0.5], [0.0, -1.0, 0.0]),
-        ([0.5, -0.5, 0.5], [0.0, -1.0, 0.0]),
-        ([-0.5, -0.5, 0.5], [0.0, -1.0, 0.0]),
-        ([0.5, -0.5, 0.5], [1.0, 0.0, 0.0]),
-        ([0.5, -0.5, -0.5], [1.0, 0.0, 0.0]),
-        ([0.5, 0.5, -0.5], [1.0, 0.0, 0.0]),
-        ([0.5, -0.5, 0.5], [1.0, 0.0, 0.0]),
-        ([0.5, 0.5, -0.5], [1.0, 0.0, 0.0]),
-        ([0.5, 0.5, 0.5], [1.0, 0.0, 0.0]),
-        ([-0.5, -0.5, -0.5], [-1.0, 0.0, 0.0]),
-        ([-0.5, -0.5, 0.5], [-1.0, 0.0, 0.0]),
-        ([-0.5, 0.5, 0.5], [-1.0, 0.0, 0.0]),
-        ([-0.5, -0.5, -0.5], [-1.0, 0.0, 0.0]),
-        ([-0.5, 0.5, 0.5], [-1.0, 0.0, 0.0]),
-        ([-0.5, 0.5, -0.5], [-1.0, 0.0, 0.0]),
-    ];
-    let mut out = Vec::with_capacity(CUBE.len() * 3);
-    for part_id in [-1.0_f32, 0.0_f32, 1.0_f32] {
-        for &(pos, normal) in CUBE {
-            out.push(BookVertex {
-                pos,
-                normal,
-                part_id,
-            });
-        }
-    }
-    out
+    vec![
+        BookVertex { uv: [-0.5, -0.5] },
+        BookVertex { uv: [0.5, -0.5] },
+        BookVertex { uv: [0.5, 0.5] },
+        BookVertex { uv: [-0.5, -0.5] },
+        BookVertex { uv: [0.5, 0.5] },
+        BookVertex { uv: [-0.5, 0.5] },
+    ]
 }

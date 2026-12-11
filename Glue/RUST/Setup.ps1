@@ -50,6 +50,7 @@ if (-not (Test-Path $ConfigFile)) {
             usb_tether = $true
             energy_daemon = $true
             audio_haptics = $true
+            token_tracker = $true
         }
         auto_restart_crashed = $true
     } | ConvertTo-Json -Depth 4
@@ -90,7 +91,8 @@ $Crates = @(
     @{ Name = "audio-to-smartphone-haptics"; Exe = "audio-to-smartphone-haptics.exe" },
     @{ Name = "wifi-sentinel"; Exe = "wifi-sentinel.exe" },
     @{ Name = "usb-tether"; Exe = "usb-tether.exe" },
-    @{ Name = "energy-daemon"; Exe = "energy-daemon.exe" }
+    @{ Name = "energy-daemon"; Exe = "energy-daemon.exe" },
+    @{ Name = "token-tracker"; Exe = "token-tracker.exe" }
 )
 
 $MissingCrates = @()
@@ -179,7 +181,7 @@ if (Test-Path $OldPyLnk) {
 
 # 5. Stop any existing processes and launch clean suite
 Write-Host "[5/5] Launching native Rust ecosystem..." -ForegroundColor DarkGray
-Stop-Process -Name "daemon-command-center", "wifi-sentinel", "usb-tether", "energy-daemon", "taskbar-sentinel", "audio-to-smartphone-haptics" -Force -ErrorAction SilentlyContinue
+Stop-Process -Name "daemon-command-center", "wifi-sentinel", "usb-tether", "energy-daemon", "taskbar-sentinel", "audio-to-smartphone-haptics", "token-tracker", "LLMTokenTracker" -Force -ErrorAction SilentlyContinue
 Get-CimInstance Win32_Process | Where-Object { $_.CommandLine -like "*audio_haptics_daemon.py*" } | ForEach-Object { Stop-Process -Id $_.ProcessId -Force -ErrorAction SilentlyContinue }
 Start-Sleep -Milliseconds 800
 

@@ -261,6 +261,12 @@ fn fs_main(in: VsOut, @builtin(front_facing) front: bool) -> @location(0) vec4<f
 
     base = mix(base, ink_col, glyph * 0.92);
     let linear_base = pow(max(base, vec3<f32>(0.0)), vec3<f32>(2.2));
-    let lit = linear_base * (0.48 + ndl * 0.56) + emission * 0.75;
+    var lit = linear_base * (0.48 + ndl * 0.56) + emission * 0.75;
+    // Crimson thread & needle glint when reeled in by a Bookbinder Press
+    if (in.species >= 999.0) {
+        let stitch = step(0.5, fract((uv.x + uv.y) * 10.0 - t * 6.0));
+        let edge_thread = 1.0 - smoothstep(0.0, 0.14, d_edge);
+        lit = mix(lit, vec3<f32>(1.0, 0.15, 0.15) * 1.4, edge_thread * (0.55 + 0.45 * stitch));
+    }
     return vec4<f32>(lit, 1.0);
 }
