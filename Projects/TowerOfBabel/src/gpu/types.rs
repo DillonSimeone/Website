@@ -99,6 +99,14 @@ pub struct GpuPage {
 }
 
 #[repr(C)]
+#[derive(Copy, Clone, Pod, Zeroable, Debug, Default)]
+pub struct PressNeedleState {
+    pub pos_state: [f32; 4],   // x, y, z, state (0=idle, 1=flying, 2=sewing, 3=reeling)
+    pub dir_timer: [f32; 4],   // dx, dy, dz, sew_timer
+    pub target_info: [u32; 4], // target_page_idx, stack_count, press_tower_idx, active
+}
+
+#[repr(C)]
 #[derive(Copy, Clone, Pod, Zeroable, Debug)]
 pub struct GpuTower {
     pub pos_range: [f32; 4], // wx, wy, wz, range

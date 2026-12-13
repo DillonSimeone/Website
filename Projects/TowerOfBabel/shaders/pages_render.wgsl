@@ -122,7 +122,7 @@ fn vs_main(
 
     let p = uv - vec2<f32>(0.5, 0.5);
     let page_seed = f32(inst_idx) * 0.6180339;
-    let sp = page.rot_meta.w;
+    let sp = page.rot_meta.w % 10.0;
     let a1 = u.time_pad.x * 5.2 + page_seed * 6.28318;
 
     var morph_y = base_ly;

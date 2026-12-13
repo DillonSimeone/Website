@@ -425,6 +425,7 @@ pub struct GreatBook {
     pub summit_y: f32,
     pub shelf_pulse_timer: f32,
     pub rise_anim: f32,
+    pub rumble_timer: f32,
     pub shelf_books: Vec<ShelfBook>,
 }
 
@@ -439,6 +440,7 @@ impl GreatBook {
             summit_y: ground_y + 1.28 + 2.15 + 1.5,
             shelf_pulse_timer: 0.0,
             rise_anim: 0.0,
+            rumble_timer: 0.0,
             shelf_books: Vec::with_capacity(192),
         };
         gb.populate_story_shelves(1, heart_x, heart_z, ground_y);

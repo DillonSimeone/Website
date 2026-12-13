@@ -4,6 +4,8 @@
 const PROJ_KIND_DART: u32 = 1u;
 const PROJ_KIND_WATER: u32 = 2u;
 const PROJ_KIND_GLUE: u32 = 3u;
+const PROJ_KIND_BEAM_PULSE: u32 = 5u;
+const PROJ_KIND_SHOCKWAVE: u32 = 7u;
 const STORY_FLAG_EXPLODE: u32 = 1u << 4u;
 
 struct ProjRenderUniforms {
@@ -98,8 +100,8 @@ fn vs_main(
     let p = projectiles[iid];
     let kind = p.proj_meta.x;
 
-    // Cull dead or internal-pulse slots in vertex shader
-    if (kind == 0u || kind > PROJ_KIND_GLUE) {
+    // Cull dead or internal-only pulse slots in vertex shader
+    if (kind == 0u || kind == 4u || kind == 6u || kind > PROJ_KIND_SHOCKWAVE) {
         out.clip_pos = vec4<f32>(0.0, 0.0, 2.0, 1.0);
         out.color = vec3<f32>(0.0);
         out.normal = vec3<f32>(0.0, 1.0, 0.0);
@@ -155,6 +157,64 @@ fn vs_main(
         local_p *= scale;
         color = select(vec3<f32>(0.18, 0.68, 1.05), vec3<f32>(0.58, 0.90, 1.25), is_explode);
         emissive = 0.55;
+    } else if (kind == PROJ_KIND_BEAM_PULSE) {
+        // Brass Lamp searing laser beam from pos_life.xyz -> vel_dmg.xyz (drawn with 2 crossed quads = 12 verts)
+        let start = p.pos_life.xyz;
+        let end = p.vel_dmg.xyz;
+        let dir = end - start;
+        let len = max(length(dir), 0.001);
+        let fwd = dir / len;
+        var side = cross(fwd, vec3<f32>(0.0, 1.0, 0.0));
+        if (dot(side, side) < 0.0001) {
+            side = vec3<f32>(1.0, 0.0, 0.0);
+        } else {
+            side = normalize(side);
+        }
+        let up = cross(side, fwd);
+        let pulse = 0.09 + sin(time * 42.0 + f32(iid)) * 0.025;
+        let qv = vid % 6u;
+        let plane = vid / 6u;
+        var t = 0.0;
+        var s = -1.0;
+        switch qv {
+            case 0u: { t = 0.0; s = -1.0; }
+            case 1u: { t = 0.0; s = 1.0; }
+            case 2u: { t = 1.0; s = 1.0; }
+            case 3u: { t = 0.0; s = -1.0; }
+            case 4u: { t = 1.0; s = 1.0; }
+            default: { t = 1.0; s = -1.0; }
+        }
+        let offset_axis = select(side, up, (plane & 1u) != 0u);
+        let wp = mix(start, end, t) + offset_axis * (s * pulse * (1.0 - t * 0.35));
+        out.clip_pos = u.view_proj * vec4<f32>(wp, 1.0);
+        out.color = vec3<f32>(1.0, 0.62, 0.16);
+        out.normal = vec3<f32>(0.0, 1.0, 0.0);
+        out.emissive = 1.65;
+        return out;
+    } else if (kind == PROJ_KIND_SHOCKWAVE) {
+        // Oak Bookshelf expanding gravity shockwave ring (8 segments x 3 verts = 24 verts)
+        let seg = vid / 3u;
+        let sub = vid % 3u;
+        let prog = clamp(1.0 - life / 0.42, 0.0, 1.0);
+        let max_r = max(p.vel_dmg.x, 3.0);
+        let r_outer = 0.6 + prog * max_r;
+        let r_inner = max(0.0, r_outer - 0.55 * (1.0 - prog * 0.5));
+        let a0 = (f32(seg) / 8.0) * 6.283185;
+        let a1 = (f32(seg + 1u) / 8.0) * 6.283185;
+        var pt = vec3<f32>(0.0);
+        if (sub == 0u) {
+            pt = vec3<f32>(cos(a0) * r_inner, 0.0, sin(a0) * r_inner);
+        } else if (sub == 1u) {
+            pt = vec3<f32>(cos(a0) * r_outer, 0.15, sin(a0) * r_outer);
+        } else {
+            pt = vec3<f32>(cos(a1) * r_outer, 0.15, sin(a1) * r_outer);
+        }
+        let wp = p.pos_life.xyz + pt;
+        out.clip_pos = u.view_proj * vec4<f32>(wp, 1.0);
+        out.color = vec3<f32>(0.68, 0.45, 1.0);
+        out.normal = vec3<f32>(0.0, 1.0, 0.0);
+        out.emissive = 1.1 * (1.0 - prog);
+        return out;
     } else {
         // PROJ_KIND_GLUE: True Paintbrush (wooden handle + silver ferrule + flared golden-glue bristle head)
         let tri = vid / 3u;

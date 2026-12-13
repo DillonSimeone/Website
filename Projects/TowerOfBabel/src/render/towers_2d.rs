@@ -36,6 +36,7 @@ pub struct Towers2DRenderer {
     uniform_buf: wgpu::Buffer,
     instance_buf: wgpu::Buffer,
     vertex_buf: wgpu::Buffer,
+    bind_group_layout: wgpu::BindGroupLayout,
     bind_group: wgpu::BindGroup,
     _atlas_tex: wgpu::Texture,
     scratch: Vec<Tower2DInstance>,
@@ -246,6 +247,7 @@ impl Towers2DRenderer {
             uniform_buf,
             instance_buf,
             vertex_buf,
+            bind_group_layout: bgl,
             bind_group,
             _atlas_tex: atlas_tex,
             scratch: Vec::with_capacity(MAX_TOWER_2D_INSTANCES),
@@ -256,7 +258,7 @@ impl Towers2DRenderer {
     pub fn update(
         &mut self,
         queue: &wgpu::Queue,
-        world: &World,
+        _world: &World,
         towers: &[Tower],
         selected_tower_idx: Option<usize>,
         view_proj: [[f32; 4]; 4],
@@ -275,30 +277,7 @@ impl Towers2DRenderer {
 
         self.scratch.clear();
 
-        // 1. Modular Great Book (base + `tier` repeatable middle library tiers (kind=7) + top crown (kind=8))
-        let (hx, hz) = (world.heart_x, world.heart_z);
-        let gy = world.get_height_at(hx, hz);
-        let tier_h = 1.65_f32;
-        let rumble = if world.great_book.rise_anim > 0.0 {
-            (time * 55.0).sin() * 0.08 * world.great_book.rise_anim
-        } else {
-            0.0
-        };
-        let tiers = world.great_book.tier.max(1);
-        for s_idx in 0..tiers {
-            self.scratch.push(Tower2DInstance {
-                pos_scale: [hx + rumble, gy + 1.28 + s_idx as f32 * tier_h, hz - rumble * 0.7, 4.5],
-                anim: [0.0, s_idx as f32, s_idx as f32 * 0.2, 1.0],
-                meta: [7, u32::MAX, 0xd93f38, 0],
-            });
-        }
-        self.scratch.push(Tower2DInstance {
-            pos_scale: [hx + rumble, gy + 1.28 + tiers as f32 * tier_h, hz - rumble * 0.7, 4.5],
-            anim: [0.0, tiers as f32, 0.0, 1.0],
-            meta: [8, u32::MAX, 0xd93f38, 0],
-        });
-
-        // 2. Player Towers (kind = 0..6)
+        // Player Towers (kind = 0..6); Great Book is rendered in 3D via diorama::push_great_book_spire
         let mut gpu_idx = 0u32;
         for (i, t) in towers.iter().enumerate() {
             if t.sold || gpu_idx >= MAX_GPU_TOWERS {
@@ -330,6 +309,22 @@ impl Towers2DRenderer {
                 bytemuck::cast_slice(&self.scratch[..self.count as usize]),
             );
         }
+    }
+
+    pub fn bind_group_layout(&self) -> &wgpu::BindGroupLayout {
+        &self.bind_group_layout
+    }
+
+    pub fn bind_group(&self) -> &wgpu::BindGroup {
+        &self.bind_group
+    }
+
+    pub fn vertex_buf(&self) -> &wgpu::Buffer {
+        &self.vertex_buf
+    }
+
+    pub fn count(&self) -> u32 {
+        self.count
     }
 
     pub fn draw<'a>(&'a self, rp: &mut wgpu::RenderPass<'a>) {

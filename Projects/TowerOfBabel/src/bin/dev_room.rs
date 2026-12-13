@@ -3,6 +3,16 @@
 //! flying bookmarks / ink droplets / glue paintbrushes / Great Book couriers, and WGSL/atlas hot-reload.
 
 use std::path::Path;
+use babel_gpu::gpu::types::PressNeedleState;
+use babel_gpu::render::diorama::{
+    build_oct_cylinder_verts, build_ring_verts, build_static_decor, hex_rgba,
+    push_great_book_spire, push_styled_inst, BoxInstance, CubeVertex, SceneBuckets, CUBE_VERTS,
+    DIORAMA_SHADER,
+};
+use babel_gpu::render::shadows::ShadowMap;
+use babel_gpu::render::terrain_mesh::{build_world_terrain_mesh, TerrainVertex, TERRAIN_SHADER};
+use babel_gpu::sim::rng::Mulberry32;
+use babel_gpu::sim::world::{BiomeId, World, CHUNK_TEMPLATES};
 use std::sync::Arc;
 use std::time::{Instant, SystemTime};
 
@@ -31,6 +41,15 @@ struct RenderUniforms {
     view_proj: [[f32; 4]; 4],
     cam_pos: [f32; 4],
     time_pad: [f32; 4],
+}
+
+#[repr(C)]
+#[derive(Copy, Clone, Pod, Zeroable)]
+struct TerrainUniforms {
+    view_proj: [[f32; 4]; 4],
+    time_pad: [f32; 4],
+    cam_pos: [f32; 4],
+    rise_chunks: [[f32; 4]; 4],
 }
 
 #[repr(C)]
@@ -137,8 +156,7 @@ impl Subject {
     }
 }
 
-fn build_vp(yaw: f32, pitch: f32, dist: f32, aspect: f32) -> ([[f32; 4]; 4], [f32; 4]) {
-    let target = [0.6_f32, 1.4, 0.0];
+fn build_vp(target: [f32; 3], yaw: f32, pitch: f32, dist: f32, aspect: f32) -> ([[f32; 4]; 4], [f32; 4]) {
     let ex = target[0] + yaw.sin() * pitch.cos() * dist;
     let ey = target[1] + pitch.sin() * dist;
     let ez = target[2] + yaw.cos() * pitch.cos() * dist;
@@ -314,6 +332,7 @@ struct DevGpu {
     b_alive_buf: wgpu::Buffer,
     proj_buf: wgpu::Buffer,
     pages_buf: wgpu::Buffer,
+    needles_state_buf: wgpu::Buffer,
 
     t_bgl: wgpu::BindGroupLayout,
     b_bgl: wgpu::BindGroupLayout,
@@ -338,6 +357,21 @@ struct DevGpu {
     _sym_tex: wgpu::Texture,
     _uv_tex: wgpu::Texture,
     sampler: wgpu::Sampler,
+
+    shadow_map: ShadowMap,
+    terrain_ubuf: wgpu::Buffer,
+    terrain_bg: wgpu::BindGroup,
+    terrain_pipe: wgpu::RenderPipeline,
+    terrain_vbuf: wgpu::Buffer,
+    terrain_vert_count: u32,
+
+    diorama_pipe: wgpu::RenderPipeline,
+    cube_vbuf: wgpu::Buffer,
+    cyl_vbuf: wgpu::Buffer,
+    cyl_vert_count: u32,
+    ring_vbuf: wgpu::Buffer,
+    ring_vert_count: u32,
+    diorama_inst_buf: wgpu::Buffer,
 }
 
 struct DevDummy {
@@ -414,6 +448,12 @@ struct DevApp {
 
     status_msg: String,
     last_watch: SystemTime,
+
+    world: World,
+    terrain_seed: u32,
+    terrain_biome: BiomeId,
+    terrain_dirty: bool,
+    buckets: SceneBuckets,
 }
 
 impl DevApp {
@@ -435,6 +475,9 @@ impl DevApp {
                 wet_timer: 0.0,
             });
         }
+        let terrain_seed = 42_u32;
+        let terrain_biome = BiomeId::Plains;
+        let world = Self::make_world(terrain_seed, terrain_biome);
         Self {
             window: None,
             gpu: None,
@@ -443,7 +486,7 @@ impl DevApp {
             subject: Subject::Bookmark,
             yaw: 0.65,
             pitch: 0.52,
-            dist: 14.0,
+            dist: 18.0,
             auto_orbit: false,
             dragging: false,
             last_cursor: None,
@@ -467,7 +510,32 @@ impl DevApp {
             blackhole_ring: 0.0,
             status_msg: "Ready (F5 = Hot Reload shaders & atlases)".into(),
             last_watch: SystemTime::UNIX_EPOCH,
+            world,
+            terrain_seed,
+            terrain_biome,
+            terrain_dirty: false,
+            buckets: SceneBuckets::with_capacity(4096),
         }
+    }
+
+    fn make_world(seed: u32, biome: BiomeId) -> World {
+        let mut rng = Mulberry32::new(seed);
+        let mut world = World::new(seed, &mut rng);
+        for cz in -1_i32..=1 {
+            for cx in -1_i32..=1 {
+                if (cx, cz) == (0, 0) {
+                    continue;
+                }
+                let tmpl = &CHUNK_TEMPLATES[rng.range_usize(CHUNK_TEMPLATES.len())];
+                let rot = rng.range_usize(4) as u8;
+                let elev = (1 + rng.range_usize(3)) as u8;
+                world.place_template_chunk(cx, cz, tmpl, rot, biome, elev, &mut rng);
+            }
+        }
+        for ch in world.chunks.values_mut() {
+            ch.biome = biome;
+        }
+        world
     }
 
     fn spawn_page_pile(&mut self) {
@@ -755,6 +823,10 @@ impl ApplicationHandler for DevApp {
             label: None, size: std::mem::size_of::<GpuPage>() as u64 * MAX_DEV_PAGES as u64,
             usage: wgpu::BufferUsages::STORAGE | wgpu::BufferUsages::COPY_DST, mapped_at_creation: false,
         });
+        let needles_state_buf = device.create_buffer(&wgpu::BufferDescriptor {
+            label: None, size: std::mem::size_of::<PressNeedleState>() as u64,
+            usage: wgpu::BufferUsages::STORAGE | wgpu::BufferUsages::COPY_DST, mapped_at_creation: false,
+        });
         let sampler = device.create_sampler(&wgpu::SamplerDescriptor {
             mag_filter: wgpu::FilterMode::Linear, min_filter: wgpu::FilterMode::Linear, ..Default::default()
         });
@@ -854,8 +926,8 @@ impl ApplicationHandler for DevApp {
             label: None, layout: &needles_bgl,
             entries: &[
                 wgpu::BindGroupEntry { binding: 0, resource: proj_ubuf.as_entire_binding() },
-                wgpu::BindGroupEntry { binding: 1, resource: pages_buf.as_entire_binding() },
-                wgpu::BindGroupEntry { binding: 2, resource: t_gpu_buf.as_entire_binding() },
+                wgpu::BindGroupEntry { binding: 1, resource: t_gpu_buf.as_entire_binding() },
+                wgpu::BindGroupEntry { binding: 2, resource: needles_state_buf.as_entire_binding() },
             ],
         });
 
@@ -868,13 +940,192 @@ impl ApplicationHandler for DevApp {
         let depth_view = make_depth(&device, config.width, config.height);
         let egui_renderer = egui_wgpu::Renderer::new(&device, format, None, 1, false);
 
+        let shadow_map = ShadowMap::new(&device, &t_bgl, &b_bgl);
+        let terrain_ubuf = device.create_buffer_init(&wgpu::util::BufferInitDescriptor {
+            label: Some("dev_terrain_ubuf"),
+            contents: bytemuck::bytes_of(&TerrainUniforms {
+                view_proj: [[0.0; 4]; 4],
+                time_pad: [0.0; 4],
+                cam_pos: [0.0; 4],
+                rise_chunks: [[0.0; 4]; 4],
+            }),
+            usage: wgpu::BufferUsages::UNIFORM | wgpu::BufferUsages::COPY_DST,
+        });
+        let terrain_bgl = device.create_bind_group_layout(&wgpu::BindGroupLayoutDescriptor {
+            label: Some("dev_terrain_bgl"),
+            entries: &[wgpu::BindGroupLayoutEntry {
+                binding: 0,
+                visibility: wgpu::ShaderStages::VERTEX | wgpu::ShaderStages::FRAGMENT,
+                ty: wgpu::BindingType::Buffer {
+                    ty: wgpu::BufferBindingType::Uniform,
+                    has_dynamic_offset: false,
+                    min_binding_size: None,
+                },
+                count: None,
+            }],
+        });
+        let terrain_bg = device.create_bind_group(&wgpu::BindGroupDescriptor {
+            label: Some("dev_terrain_bg"),
+            layout: &terrain_bgl,
+            entries: &[wgpu::BindGroupEntry {
+                binding: 0,
+                resource: terrain_ubuf.as_entire_binding(),
+            }],
+        });
+        let terrain_sm = device.create_shader_module(wgpu::ShaderModuleDescriptor {
+            label: Some("dev_terrain_wgsl"),
+            source: wgpu::ShaderSource::Wgsl(TERRAIN_SHADER.into()),
+        });
+        let terrain_pl = device.create_pipeline_layout(&wgpu::PipelineLayoutDescriptor {
+            label: Some("dev_terrain_pl"),
+            bind_group_layouts: &[&terrain_bgl, &shadow_map.recv_bgl],
+            push_constant_ranges: &[],
+        });
+        let terrain_pipe = device.create_render_pipeline(&wgpu::RenderPipelineDescriptor {
+            label: Some("dev_terrain_pipe"),
+            layout: Some(&terrain_pl),
+            vertex: wgpu::VertexState {
+                module: &terrain_sm,
+                entry_point: Some("vs_main"),
+                buffers: &[wgpu::VertexBufferLayout {
+                    array_stride: std::mem::size_of::<TerrainVertex>() as u64,
+                    step_mode: wgpu::VertexStepMode::Vertex,
+                    attributes: &[
+                        wgpu::VertexAttribute { offset: 0, shader_location: 0, format: wgpu::VertexFormat::Float32x3 },
+                        wgpu::VertexAttribute { offset: 12, shader_location: 1, format: wgpu::VertexFormat::Float32x3 },
+                        wgpu::VertexAttribute { offset: 24, shader_location: 2, format: wgpu::VertexFormat::Float32x3 },
+                    ],
+                }],
+                compilation_options: Default::default(),
+            },
+            fragment: Some(wgpu::FragmentState {
+                module: &terrain_sm,
+                entry_point: Some("fs_main"),
+                targets: &[Some(wgpu::ColorTargetState {
+                    format,
+                    blend: Some(wgpu::BlendState::ALPHA_BLENDING),
+                    write_mask: wgpu::ColorWrites::ALL,
+                })],
+                compilation_options: Default::default(),
+            }),
+            primitive: wgpu::PrimitiveState {
+                cull_mode: Some(wgpu::Face::Back),
+                ..Default::default()
+            },
+            depth_stencil: Some(wgpu::DepthStencilState {
+                format: wgpu::TextureFormat::Depth24Plus,
+                depth_write_enabled: true,
+                depth_compare: wgpu::CompareFunction::LessEqual,
+                stencil: wgpu::StencilState::default(),
+                bias: wgpu::DepthBiasState::default(),
+            }),
+            multisample: Default::default(),
+            multiview: None,
+            cache: None,
+        });
+
+        let mut terrain_verts = Vec::new();
+build_world_terrain_mesh(&self.world, &[], &mut terrain_verts);
+        let terrain_vert_count = terrain_verts.len() as u32;
+        let terrain_vbuf = device.create_buffer_init(&wgpu::util::BufferInitDescriptor {
+            label: Some("dev_terrain_vbuf"),
+            contents: bytemuck::cast_slice(&terrain_verts),
+            usage: wgpu::BufferUsages::VERTEX,
+        });
+
+        let diorama_sm = device.create_shader_module(wgpu::ShaderModuleDescriptor {
+            label: Some("dev_diorama_wgsl"),
+            source: wgpu::ShaderSource::Wgsl(DIORAMA_SHADER.into()),
+        });
+        let diorama_pipe = device.create_render_pipeline(&wgpu::RenderPipelineDescriptor {
+            label: Some("dev_diorama_pipe"),
+            layout: Some(&terrain_pl),
+            vertex: wgpu::VertexState {
+                module: &diorama_sm,
+                entry_point: Some("vs_main"),
+                buffers: &[
+                    wgpu::VertexBufferLayout {
+                        array_stride: std::mem::size_of::<CubeVertex>() as u64,
+                        step_mode: wgpu::VertexStepMode::Vertex,
+                        attributes: &[
+                            wgpu::VertexAttribute { offset: 0, shader_location: 0, format: wgpu::VertexFormat::Float32x3 },
+                            wgpu::VertexAttribute { offset: 12, shader_location: 1, format: wgpu::VertexFormat::Float32x3 },
+                        ],
+                    },
+                    wgpu::VertexBufferLayout {
+                        array_stride: std::mem::size_of::<BoxInstance>() as u64,
+                        step_mode: wgpu::VertexStepMode::Instance,
+                        attributes: &[
+                            wgpu::VertexAttribute { offset: 0, shader_location: 2, format: wgpu::VertexFormat::Float32x4 },
+                            wgpu::VertexAttribute { offset: 16, shader_location: 3, format: wgpu::VertexFormat::Float32x4 },
+                            wgpu::VertexAttribute { offset: 32, shader_location: 4, format: wgpu::VertexFormat::Float32x4 },
+                            wgpu::VertexAttribute { offset: 48, shader_location: 5, format: wgpu::VertexFormat::Float32x4 },
+                        ],
+                    },
+                ],
+                compilation_options: Default::default(),
+            },
+            fragment: Some(wgpu::FragmentState {
+                module: &diorama_sm,
+                entry_point: Some("fs_main"),
+                targets: &[Some(wgpu::ColorTargetState {
+                    format,
+                    blend: Some(wgpu::BlendState::ALPHA_BLENDING),
+                    write_mask: wgpu::ColorWrites::ALL,
+                })],
+                compilation_options: Default::default(),
+            }),
+            primitive: wgpu::PrimitiveState {
+                cull_mode: Some(wgpu::Face::Back),
+                ..Default::default()
+            },
+            depth_stencil: Some(wgpu::DepthStencilState {
+                format: wgpu::TextureFormat::Depth24Plus,
+                depth_write_enabled: true,
+                depth_compare: wgpu::CompareFunction::LessEqual,
+                stencil: wgpu::StencilState::default(),
+                bias: wgpu::DepthBiasState::default(),
+            }),
+            multisample: Default::default(),
+            multiview: None,
+            cache: None,
+        });
+
+        let cube_vbuf = device.create_buffer_init(&wgpu::util::BufferInitDescriptor {
+            label: Some("dev_cube_vbuf"),
+            contents: bytemuck::cast_slice(CUBE_VERTS),
+            usage: wgpu::BufferUsages::VERTEX,
+        });
+        let cyl_verts = build_oct_cylinder_verts();
+        let cyl_vert_count = cyl_verts.len() as u32;
+        let cyl_vbuf = device.create_buffer_init(&wgpu::util::BufferInitDescriptor {
+            label: Some("dev_cyl_vbuf"),
+            contents: bytemuck::cast_slice(&cyl_verts),
+            usage: wgpu::BufferUsages::VERTEX,
+        });
+        let ring_verts = build_ring_verts();
+        let ring_vert_count = ring_verts.len() as u32;
+        let ring_vbuf = device.create_buffer_init(&wgpu::util::BufferInitDescriptor {
+            label: Some("dev_ring_vbuf"),
+            contents: bytemuck::cast_slice(&ring_verts),
+            usage: wgpu::BufferUsages::VERTEX,
+        });
+        let diorama_inst_buf = device.create_buffer(&wgpu::BufferDescriptor {
+            label: Some("dev_diorama_inst_buf"),
+            size: (4096 * std::mem::size_of::<BoxInstance>()) as u64,
+            usage: wgpu::BufferUsages::VERTEX | wgpu::BufferUsages::COPY_DST,
+            mapped_at_creation: false,
+        });
+
         self.gpu = Some(DevGpu {
             surface, device, queue, config, depth_view, egui_renderer,
-            vbuf, ubuf, proj_ubuf, t_inst_buf, t_gpu_buf, b_buf, b_alive_buf, proj_buf, pages_buf,
+            vbuf, ubuf, proj_ubuf, t_inst_buf, t_gpu_buf, b_buf, b_alive_buf, proj_buf, pages_buf, needles_state_buf,
             t_bgl, b_bgl, proj_bgl, pages_bgl, needles_bgl,
             t_bg, b_bg, proj_bg, pages_bg, needles_bg,
             t_pipe, b_pipe, proj_pipe, pages_pipe, needles_pipe,
             _t_tex, _b_tex, _sym_tex, _uv_tex, sampler,
+            shadow_map, terrain_ubuf, terrain_bg, terrain_pipe, terrain_vbuf, terrain_vert_count,
+            diorama_pipe, cube_vbuf, cyl_vbuf, cyl_vert_count, ring_vbuf, ring_vert_count, diorama_inst_buf,
         });
         self.window = Some(win);
     }
@@ -1201,6 +1452,41 @@ impl ApplicationHandler for DevApp {
 
                         ui.checkbox(&mut self.selected, "Selected Outline");
                         ui.separator();
+                        ui.label("Terrain Generator");
+                        ui.horizontal(|ui| {
+                            let biomes = [
+                                (BiomeId::Plains, "Plains"),
+                                (BiomeId::Mountains, "Mountains"),
+                                (BiomeId::Ocean, "Ocean"),
+                                (BiomeId::Lava, "Lava"),
+                                (BiomeId::Ruins, "Ruins"),
+                            ];
+                            egui::ComboBox::from_label("Biome")
+                                .selected_text(biomes.iter().find(|b| b.0 == self.terrain_biome).map(|b| b.1).unwrap_or("Plains"))
+                                .show_ui(ui, |ui| {
+                                    for &(b, name) in &biomes {
+                                        if ui.selectable_value(&mut self.terrain_biome, b, name).clicked() {
+                                            self.terrain_dirty = true;
+                                        }
+                                    }
+                                });
+                        });
+                        ui.horizontal(|ui| {
+                            if ui.add(egui::DragValue::new(&mut self.terrain_seed).prefix("Seed: ")).changed() {
+                                self.terrain_dirty = true;
+                            }
+                            if ui.button("Randomize Terrain").clicked() {
+                                self.terrain_seed = self.terrain_seed.wrapping_mul(1664525).wrapping_add(1013904223);
+                                self.terrain_dirty = true;
+                            }
+                        });
+                        if self.subject == Subject::GreatBook {
+                            let mut tier_i = self.great_tier as i32;
+                            if ui.add(egui::Slider::new(&mut tier_i, 1..=20).text("Great Book Tiers")).changed() {
+                                self.great_tier = tier_i as u32;
+                            }
+                        }
+                        ui.separator();
                         if ui.button("Hot Reload Shaders & Atlases (F5)").clicked() { want_reload = true; }
                         if ui.button("Re-bake Atlases (bake_sprites)").clicked() {
                             if std::process::Command::new("cargo").args(["run", "--release", "--bin", "bake_sprites"]).status().map_or(false, |s| s.success()) {
@@ -1217,41 +1503,75 @@ impl ApplicationHandler for DevApp {
                 if want_fire { self.fire_action(); }
                 if want_reload { self.hot_reload(); }
 
+                if self.terrain_dirty {
+                    self.terrain_dirty = false;
+                    self.world = Self::make_world(self.terrain_seed, self.terrain_biome);
+                    if let Some(gpu) = &mut self.gpu {
+                        let mut terrain_verts = Vec::new();
+build_world_terrain_mesh(&self.world, &[], &mut terrain_verts);
+                        gpu.terrain_vert_count = terrain_verts.len() as u32;
+                        gpu.terrain_vbuf = gpu.device.create_buffer_init(&wgpu::util::BufferInitDescriptor {
+                            label: Some("dev_terrain_vbuf"),
+                            contents: bytemuck::cast_slice(&terrain_verts),
+                            usage: wgpu::BufferUsages::VERTEX,
+                        });
+                    }
+                }
+
+                let hx = self.world.heart_x;
+                let hz = self.world.heart_z;
+                let gy = self.world.get_height_at(hx, hz);
+
                 let Some(gpu) = &self.gpu else { return };
                 let aspect = gpu.config.width as f32 / gpu.config.height.max(1) as f32;
-                let (vp, cam_pos) = build_vp(self.yaw, self.pitch, self.dist, aspect);
+                let (vp, cam_pos) = build_vp([hx + 0.6, gy + 1.4, hz], self.yaw, self.pitch, self.dist, aspect);
                 gpu.queue.write_buffer(&gpu.ubuf, 0, bytemuck::bytes_of(&RenderUniforms {
                     view_proj: vp, cam_pos, time_pad: [self.sim_time, 0.0, 0.0, 0.0],
                 }));
                 gpu.queue.write_buffer(&gpu.proj_ubuf, 0, bytemuck::bytes_of(&ProjUniforms {
                     view_proj: vp, time_pad: [self.sim_time, 2.0, 0.0, 0.0],
                 }));
+                gpu.queue.write_buffer(&gpu.terrain_ubuf, 0, bytemuck::bytes_of(&TerrainUniforms {
+                    view_proj: vp,
+                    time_pad: [self.sim_time, 1.0, 0.3, 1.0],
+                    cam_pos,
+                    rise_chunks: [[0.0; 4]; 4],
+                }));
+                gpu.shadow_map.update(&gpu.queue, [hx, gy, hz], 28.0);
 
-                // Upload primary subject tower (Modular Great Book stacks `great_tier` middle tiers + crown!)
-                let mut tower_insts: Vec<Tower2DInstance> = Vec::new();
+                // Build 3D Diorama (static decor + 3D Great Book spire when Subject::GreatBook)
+                self.buckets.clear();
+                build_static_decor(&self.world, &mut self.buckets, 2048);
                 if self.subject == Subject::GreatBook {
-                    let rumble = if self.gb_rumble > 0.0 { (self.sim_time * 55.0).sin() * 0.10 * self.gb_rumble } else { 0.0 };
-                    let tier_h = 1.65_f32;
-                    for s_idx in 0..self.great_tier.min(28) {
-                        tower_insts.push(Tower2DInstance {
-                            pos_scale: [rumble, s_idx as f32 * tier_h, -rumble * 0.7, 4.5],
-                            anim: [0.0, s_idx as f32, s_idx as f32 * 0.2, 1.0],
-                            info: [7, u32::MAX, 0xd93f38, if self.selected { 1 } else { 0 }],
-                        });
+                    let stone = hex_rgba(0x7c766d, 1.0);
+                    let dark_stone = hex_rgba(0x56514b, 1.0);
+                    let brass = hex_rgba(0xedb95e, 1.0);
+                    let base_anchor = -7.5_f32;
+                    for (diam, top_t, scol) in [
+                        (8.60_f32, gy - 0.55_f32, dark_stone),
+                        (7.70_f32, gy - 0.15_f32, stone),
+                        (6.90_f32, gy + 0.25_f32, dark_stone),
+                        (6.25_f32, gy + 0.68_f32, stone),
+                    ] {
+                        let h = (top_t - base_anchor).max(0.4);
+                        push_styled_inst(&mut self.buckets.cyls, 4096, [hx, base_anchor + h * 0.5, hz], [diam, h, diam], 0.39, 0.0, 0.0, 0.0, 0.0, scol);
                     }
+                    push_styled_inst(&mut self.buckets.cyls, 4096, [hx, gy + 0.90, hz], [5.95, 0.36, 5.95], 0.39, 0.0, 0.0, 0.0, 3.0, stone);
+                    push_styled_inst(&mut self.buckets.cyls, 4096, [hx, gy + 1.18, hz], [5.65, 0.20, 5.65], 0.39, 0.0, 0.0, 0.15, 5.0, brass);
+                    let rumble = if self.gb_rumble > 0.0 { (self.sim_time * 55.0).sin() * 0.10 * self.gb_rumble } else { 0.0 };
+                    push_great_book_spire(&mut self.buckets, 4096, hx + rumble, gy + 1.28, hz - rumble * 0.7, self.great_tier, self.sim_time);
+                }
+
+                // Upload primary subject tower (2D sprite-baked towers for non-GreatBook subjects)
+                let mut tower_insts: Vec<Tower2DInstance> = Vec::new();
+                if self.subject != Subject::GreatBook && self.subject != Subject::MonsterBook {
                     tower_insts.push(Tower2DInstance {
-                        pos_scale: [rumble, self.great_tier.min(28) as f32 * tier_h, -rumble * 0.7, 4.5],
-                        anim: [0.0, self.great_tier as f32, 0.0, 1.0],
-                        info: [8, u32::MAX, 0xd93f38, if self.selected { 1 } else { 0 }],
-                    });
-                } else if self.subject != Subject::MonsterBook {
-                    tower_insts.push(Tower2DInstance {
-                        pos_scale: [0.0, 0.0, 0.0, 3.8],
+                        pos_scale: [hx, gy + 0.35, hz, 3.8],
                         anim: [self.rise_anim, self.great_tier as f32, 0.0, 1.0],
                         info: [self.subject.tower_kind(), 0, 0xc89a38, if self.selected { 1 } else { 0 }],
                     });
                     let gt = GpuTower {
-                        pos_range: [0.0, 0.0, 0.0, 10.0],
+                        pos_range: [hx, gy, hz, 10.0],
                         stats: [10.0, 1.0, 1.0, self.cooldown],
                         ammo_aim: [10.0, 10.0, 0.0, 0.0],
                         flags: [self.subject.tower_kind(), 0, 0, 0],
@@ -1272,11 +1592,12 @@ impl ApplicationHandler for DevApp {
                         let bloat_sc = 1.0 + (d.eaten as f32 * 0.04).min(1.2);
                         let flags = ((d.stuck & 0xf) << 20) | ((d.eaten & 0xfff) << 8) | (d.species & 0xff);
                         let yaw = (-d.z).atan2(d.x);
-                        let (bx, by, bz) = if self.subject == Subject::MonsterBook && book_count == 0 {
-                            (0.0, 0.6, 0.0)
+                        let (bx, bz) = if self.subject == Subject::MonsterBook && book_count == 0 {
+                            (hx, hz)
                         } else {
-                            (d.x, d.y, d.z)
+                            (hx + d.x, hz + d.z)
                         };
+                        let by = self.world.get_height_at(bx, bz) + d.y.max(0.45);
                         book_gpu[book_count] = GpuBook {
                             pos_yaw: [bx, by, bz, yaw],
                             vel_phase: [d.vx, 0.0, d.vz, self.sim_time * 5.0 + book_count as f32],
@@ -1310,7 +1631,7 @@ impl ApplicationHandler for DevApp {
                         (slide_out[0] + (shelf[0] - slide_out[0]) * t, shelf[1], slide_out[2] + (shelf[2] - slide_out[2]) * t, -1.57)
                     };
                     book_gpu[book_count] = GpuBook {
-                        pos_yaw: [cx, cy, cz, cyaw],
+                        pos_yaw: [hx + cx, gy + cy, hz + cz, cyaw],
                         vel_phase: [0.0, 0.0, 0.0, self.sim_time * 12.0],
                         scale_mass: [0.55, 0.72, 0.25, 1.0],
                         rot_status: [0.0, 0.0, 0.0, 0.0],
@@ -1325,32 +1646,50 @@ impl ApplicationHandler for DevApp {
                 let mut proj_gpu = [GpuProjectile::zeroed(); MAX_DEV_PROJS];
                 for (i, p) in self.projs.iter().take(MAX_DEV_PROJS).enumerate() {
                     proj_gpu[i] = GpuProjectile {
-                        pos_life: [p.x, p.y, p.z, p.life],
+                        pos_life: [hx + p.x, gy + p.y, hz + p.z, p.life],
                         vel_dmg: [p.vx, p.vy, p.vz, 10.0],
                         proj_meta: [p.kind, p.trg_idx as u32, 0, if p.returning { 1 } else { 0 }],
                     };
                 }
                 gpu.queue.write_buffer(&gpu.proj_buf, 0, bytemuck::cast_slice(&proj_gpu));
 
-                // Upload Pages (plus 1 active needle anchor if Press is sewing)
+                // Upload Pages & PressNeedleState
+                let needle_gpu = if let Some(n) = self.press_needle {
+                    let st = if n[3] > 0.5 { 3.0 } else if self.press_sew_timer > 0.0 { 2.0 } else { 1.0 };
+                    PressNeedleState {
+                        pos_state: [hx + n[0], gy + n[1], hz + n[2], st],
+                        dir_timer: [0.0, 0.0, 1.0, self.press_sew_timer],
+                        target_info: [0, self.press_stack, 0, 1],
+                    }
+                } else {
+                    PressNeedleState::default()
+                };
+                gpu.queue.write_buffer(&gpu.needles_state_buf, 0, bytemuck::bytes_of(&needle_gpu));
+
                 let mut page_gpu = [GpuPage::zeroed(); MAX_DEV_PAGES];
-                let mut p_idx = 0usize;
-                if let Some(n) = self.press_needle {
-                    page_gpu[0] = GpuPage {
-                        pos_scale: [n[0], n[1], n[2], 0.4],
-                        vel_life: [0.0, 0.0, 0.0, 10.0],
-                        rot_meta: [0.0, 0.0, 0.0, 1005.0],
-                    };
-                    p_idx = 1;
-                }
-                for (i, p) in self.pages.iter().take(MAX_DEV_PAGES - p_idx).enumerate() {
-                    page_gpu[p_idx + i] = GpuPage {
-                        pos_scale: [p.x, p.y, p.z, 1.0],
+                for (i, p) in self.pages.iter().take(MAX_DEV_PAGES).enumerate() {
+                    let px = hx + p.x;
+                    let pz = hz + p.z;
+                    let py = self.world.get_height_at(px, pz) + p.y;
+                    page_gpu[i] = GpuPage {
+                        pos_scale: [px, py, pz, 1.0],
                         vel_life: [p.vx, p.vy, p.vz, 10.0],
                         rot_meta: [0.0, i as f32 * 0.7, 0.0, (i % 6) as f32],
                     };
                 }
                 gpu.queue.write_buffer(&gpu.pages_buf, 0, bytemuck::cast_slice(&page_gpu));
+
+                // Pack diorama instances (boxes, cyls, rings)
+                let box_cnt = self.buckets.boxes.len().min(4096) as u32;
+                let cyl_cnt = self.buckets.cyls.len().min(4096usize.saturating_sub(box_cnt as usize)) as u32;
+                let ring_cnt = self.buckets.rings.len().min(4096usize.saturating_sub((box_cnt + cyl_cnt) as usize)) as u32;
+                let mut packed_diorama: Vec<BoxInstance> = Vec::with_capacity((box_cnt + cyl_cnt + ring_cnt) as usize);
+                packed_diorama.extend_from_slice(&self.buckets.boxes[..box_cnt as usize]);
+                packed_diorama.extend_from_slice(&self.buckets.cyls[..cyl_cnt as usize]);
+                packed_diorama.extend_from_slice(&self.buckets.rings[..ring_cnt as usize]);
+                if !packed_diorama.is_empty() {
+                    gpu.queue.write_buffer(&gpu.diorama_inst_buf, 0, bytemuck::cast_slice(&packed_diorama));
+                }
 
                 let frame = match gpu.surface.get_current_texture() {
                     Ok(f) => f,
@@ -1358,6 +1697,59 @@ impl ApplicationHandler for DevApp {
                 };
                 let view = frame.texture.create_view(&Default::default());
                 let mut enc = gpu.device.create_command_encoder(&Default::default());
+
+                // 1. Directional Sun Shadow Pass
+                {
+                    let mut srp = enc.begin_render_pass(&wgpu::RenderPassDescriptor {
+                        label: Some("dev_shadow_pass"),
+                        color_attachments: &[],
+                        depth_stencil_attachment: Some(wgpu::RenderPassDepthStencilAttachment {
+                            view: &gpu.shadow_map.depth_view,
+                            depth_ops: Some(wgpu::Operations { load: wgpu::LoadOp::Clear(1.0), store: wgpu::StoreOp::Store }),
+                            stencil_ops: None,
+                        }),
+                        ..Default::default()
+                    });
+                    if gpu.terrain_vert_count > 0 {
+                        srp.set_pipeline(&gpu.shadow_map.terrain_pipeline);
+                        srp.set_bind_group(0, &gpu.shadow_map.pass_bg, &[]);
+                        srp.set_vertex_buffer(0, gpu.terrain_vbuf.slice(..));
+                        srp.draw(0..gpu.terrain_vert_count, 0..1);
+                    }
+                    if box_cnt + cyl_cnt + ring_cnt > 0 {
+                        srp.set_pipeline(&gpu.shadow_map.diorama_pipeline);
+                        srp.set_bind_group(0, &gpu.shadow_map.pass_bg, &[]);
+                        srp.set_vertex_buffer(1, gpu.diorama_inst_buf.slice(..));
+                        if box_cnt > 0 {
+                            srp.set_vertex_buffer(0, gpu.cube_vbuf.slice(..));
+                            srp.draw(0..CUBE_VERTS.len() as u32, 0..box_cnt);
+                        }
+                        if cyl_cnt > 0 {
+                            srp.set_vertex_buffer(0, gpu.cyl_vbuf.slice(..));
+                            srp.draw(0..gpu.cyl_vert_count, box_cnt..(box_cnt + cyl_cnt));
+                        }
+                        if ring_cnt > 0 {
+                            srp.set_vertex_buffer(0, gpu.ring_vbuf.slice(..));
+                            srp.draw(0..gpu.ring_vert_count, (box_cnt + cyl_cnt)..(box_cnt + cyl_cnt + ring_cnt));
+                        }
+                    }
+                    if tower_count > 0 {
+                        srp.set_pipeline(&gpu.shadow_map.towers_pipeline);
+                        srp.set_bind_group(0, &gpu.shadow_map.pass_bg, &[]);
+                        srp.set_bind_group(1, &gpu.t_bg, &[]);
+                        srp.set_vertex_buffer(0, gpu.vbuf.slice(..));
+                        srp.draw(0..6, 0..tower_count);
+                    }
+                    if book_count > 0 {
+                        srp.set_pipeline(&gpu.shadow_map.books_pipeline);
+                        srp.set_bind_group(0, &gpu.shadow_map.pass_bg, &[]);
+                        srp.set_bind_group(1, &gpu.b_bg, &[]);
+                        srp.set_vertex_buffer(0, gpu.vbuf.slice(..));
+                        srp.draw(0..6, 0..book_count as u32);
+                    }
+                }
+
+                // 2. Main Pass
                 {
                     let mut rp = enc.begin_render_pass(&wgpu::RenderPassDescriptor {
                         label: None,
@@ -1365,7 +1757,7 @@ impl ApplicationHandler for DevApp {
                             view: &view,
                             resolve_target: None,
                             ops: wgpu::Operations {
-                                load: wgpu::LoadOp::Clear(wgpu::Color { r: 0.14, g: 0.18, b: 0.15, a: 1.0 }),
+                                load: wgpu::LoadOp::Clear(wgpu::Color { r: 0.14, g: 0.18, b: 0.22, a: 1.0 }),
                                 store: wgpu::StoreOp::Store,
                             },
                         })],
@@ -1376,6 +1768,31 @@ impl ApplicationHandler for DevApp {
                         }),
                         ..Default::default()
                     });
+                    if gpu.terrain_vert_count > 0 {
+                        rp.set_pipeline(&gpu.terrain_pipe);
+                        rp.set_bind_group(0, &gpu.terrain_bg, &[]);
+                        rp.set_bind_group(1, &gpu.shadow_map.recv_bg, &[]);
+                        rp.set_vertex_buffer(0, gpu.terrain_vbuf.slice(..));
+                        rp.draw(0..gpu.terrain_vert_count, 0..1);
+                    }
+                    if box_cnt + cyl_cnt + ring_cnt > 0 {
+                        rp.set_pipeline(&gpu.diorama_pipe);
+                        rp.set_bind_group(0, &gpu.terrain_bg, &[]);
+                        rp.set_bind_group(1, &gpu.shadow_map.recv_bg, &[]);
+                        rp.set_vertex_buffer(1, gpu.diorama_inst_buf.slice(..));
+                        if box_cnt > 0 {
+                            rp.set_vertex_buffer(0, gpu.cube_vbuf.slice(..));
+                            rp.draw(0..CUBE_VERTS.len() as u32, 0..box_cnt);
+                        }
+                        if cyl_cnt > 0 {
+                            rp.set_vertex_buffer(0, gpu.cyl_vbuf.slice(..));
+                            rp.draw(0..gpu.cyl_vert_count, box_cnt..(box_cnt + cyl_cnt));
+                        }
+                        if ring_cnt > 0 {
+                            rp.set_vertex_buffer(0, gpu.ring_vbuf.slice(..));
+                            rp.draw(0..gpu.ring_vert_count, (box_cnt + cyl_cnt)..(box_cnt + cyl_cnt + ring_cnt));
+                        }
+                    }
                     rp.set_vertex_buffer(0, gpu.vbuf.slice(..));
                     if tower_count > 0 {
                         rp.set_pipeline(&gpu.t_pipe);
@@ -1397,7 +1814,7 @@ impl ApplicationHandler for DevApp {
 
                     rp.set_pipeline(&gpu.needles_pipe);
                     rp.set_bind_group(0, &gpu.needles_bg, &[]);
-                    rp.draw(0..12, 0..MAX_DEV_PAGES as u32);
+                    rp.draw(0..126, 0..1);
                 }
 
                 let paint_jobs = self.egui_ctx.tessellate(full_out.shapes, full_out.pixels_per_point);

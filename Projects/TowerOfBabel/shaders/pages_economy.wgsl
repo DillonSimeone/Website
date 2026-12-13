@@ -59,13 +59,19 @@ struct GpuTelemetry {
     projectiles_active: atomic<u32>,
     waterfalls_active: atomic<u32>,
     pages_harvested_delta: atomic<u32>,
-    reserved0: u32,
-    reserved1: u32,
-    reserved2: u32,
+    reserved0: atomic<u32>,
+    reserved1: atomic<u32>,
+    reserved2: atomic<u32>,
     reserved3: u32,
     reserved4: u32,
     reserved5: u32,
     reserved6: u32,
+};
+
+struct PressNeedleState {
+    pos_state: vec4<f32>,
+    dir_timer: vec4<f32>,
+    target_info: vec4<u32>,
 };
 
 @group(0) @binding(0) var<uniform> params: SimParams;
@@ -76,6 +82,7 @@ struct GpuTelemetry {
 @group(0) @binding(5) var<storage, read> hash_bins: array<u32>;
 @group(0) @binding(6) var<storage, read> towers: array<GpuTower>;
 @group(0) @binding(7) var<storage, read_write> telemetry: GpuTelemetry;
+@group(0) @binding(8) var<storage, read> needles: array<PressNeedleState>;
 
 fn world_to_hash_cell(wx: f32, wz: f32) -> i32 {
     let hx = i32(floor((wx - f32(params.grid_origin)) * 0.5));
@@ -107,56 +114,32 @@ fn step_pages_economy(@builtin(global_invocation_id) gid: vec3<u32>) {
     let py = p.pos_scale.y;
     let pz = p.pos_scale.z;
 
-    // 1. Bookbinder Press Only Harvesting (ONLY when books are on the field, 1 sequential sweep at a time)
-    var best_d2 = 1e9;
-    var best_tx = 0.0;
-    var best_ty = 0.0;
-    var best_tz = 0.0;
-    var found_harvester = false;
-
-    let t_count = select(0u, min(params.tower_count, 512u), params.active_combat != 0u);
-    for (var ti = 0u; ti < t_count; ti = ti + 1u) {
-        let tw = towers[ti];
-        // ONLY Bookbinder Press (type 2) harvests loose pages
-        if (tw.flags.x != 2u) {
-            continue;
-        }
-        let r = 7.5;
-        let dx = px - tw.pos_range.x;
-        let dz = pz - tw.pos_range.z;
-        let d2 = dx * dx + dz * dz;
-        if (d2 < r * r && d2 < best_d2) {
-            // Sequential needle sweep sector so pages are stitched into a stack rather than all 100 at once
-            let ang = atan2(dz, dx);
-            let sweep = fract(params.time * 0.45 + f32(ti) * 0.37) * 6.283185 - 3.141592;
-            let diff = abs(atan2(sin(ang - sweep), cos(ang - sweep)));
-            if (diff < 0.45 || p.rot_meta.w >= 999.0) {
-                best_d2 = d2;
-                best_tx = tw.pos_range.x;
-                best_ty = tw.pos_range.y + 1.4;
-                best_tz = tw.pos_range.z;
-                found_harvester = true;
-            }
-        }
-    }
-
-    if (found_harvester) {
-        if (best_d2 < 1.35) {
+    // 1. Pages claimed by a Bookbinder Press needle: trail behind the needle in a growing stack
+    if (p.rot_meta.w >= 900.0) {
+        let rel = max(p.rot_meta.w - 1000.0, 0.0);
+        let ti = min(u32(floor(rel / 200.0)), 511u);
+        let stack_slot = floor((rel - f32(ti) * 200.0) / 10.0);
+        let n = needles[ti];
+        if (n.pos_state.w < 0.5) {
+            // Needle returned to Press and bound the stack
             p.pos_scale.w = 0.0;
             p.vel_life.w = 0.0;
             pages[idx] = p;
             atomicAdd(&telemetry.pages_harvested_delta, 1u);
             return;
         }
-        // Pull page smoothly toward the Press (reeling in on red thread)
-        let d = sqrt(max(best_d2, 0.001));
-        let pull = 16.0 * dt;
-        p.vel_life.x += ((best_tx - px) / d) * pull;
-        p.vel_life.y += ((best_ty - py) / d) * pull * 0.75;
-        p.vel_life.z += ((best_tz - pz) / d) * pull;
-        if (p.rot_meta.w < 1000.0) {
-            p.rot_meta.w += 1000.0;
-        }
+        let trail_pos = n.pos_state.xyz
+            - n.dir_timer.xyz * (0.28 + stack_slot * 0.035)
+            + vec3<f32>(0.0, 0.08 + stack_slot * 0.045, 0.0);
+        let follow = clamp(dt * 22.0, 0.0, 1.0);
+        p.pos_scale.x = mix(p.pos_scale.x, trail_pos.x, follow);
+        p.pos_scale.y = mix(p.pos_scale.y, trail_pos.y, follow);
+        p.pos_scale.z = mix(p.pos_scale.z, trail_pos.z, follow);
+        p.vel_life.x = 0.0;
+        p.vel_life.y = 0.0;
+        p.vel_life.z = 0.0;
+        p.rot_meta.x = 0.0;
+        p.rot_meta.z = 0.0;
         pages[idx] = p;
         return;
     }
@@ -181,7 +164,17 @@ fn step_pages_economy(@builtin(global_invocation_id) gid: vec3<u32>) {
         let dx = b.pos_yaw.x - px;
         let dz = b.pos_yaw.z - pz;
         let dy = b.pos_yaw.y - py;
-        if (dx * dx + dz * dz < 1.35 && abs(dy) < 1.8) {
+        let d2 = dx * dx + dz * dz;
+        if (d2 < 4.84 && abs(dy) < 2.4) {
+            if (d2 > 1.10) {
+                // Pull loose page visibly toward the hungry monster book
+                let d = sqrt(max(d2, 0.001));
+                p.vel_life.x = (dx / d) * 14.0;
+                p.vel_life.y = (dy / d) * 6.0 + 0.8;
+                p.vel_life.z = (dz / d) * 14.0;
+                pages[idx] = p;
+                return;
+            }
             // Consume page!
             p.pos_scale.w = 0.0;
             p.vel_life.w = 0.0;
@@ -189,16 +182,16 @@ fn step_pages_economy(@builtin(global_invocation_id) gid: vec3<u32>) {
 
             let eaten = min(((b.color_flags.w >> 8u) & 0xfffu) + 1u, 1000u);
             b.color_flags.w = (b.color_flags.w & ~(0xfffu << 8u)) | (eaten << 8u);
-            b.scale_mass.x = min(b.scale_mass.x * 1.03, 2.4);
-            b.scale_mass.y = min(b.scale_mass.y * 1.03, 2.8);
-            b.scale_mass.z = min(b.scale_mass.z * 1.03, 1.4);
-            b.scale_mass.w = min(b.scale_mass.w * 1.04, 18.0);
-            b.wet_flash_hp.z *= 1.04;
-            b.wet_flash_hp.w = min(b.wet_flash_hp.w * 1.012, 9.5);
-            b.wet_flash_hp.y = 0.25; // brief flash on consume
+            b.scale_mass.x = min(b.scale_mass.x * 1.08, 2.8);
+            b.scale_mass.y = min(b.scale_mass.y * 1.08, 3.2);
+            b.scale_mass.z = min(b.scale_mass.z * 1.08, 1.8);
+            b.scale_mass.w = min(b.scale_mass.w * 1.08, 22.0);
+            b.wet_flash_hp.z *= 1.06;
+            b.wet_flash_hp.w = min(b.wet_flash_hp.w * 1.02, 9.5);
+            b.wet_flash_hp.y = 0.65; // bright flash on consume
             books[bid] = b;
 
-            let heal = max(b.wet_flash_hp.z * 0.05, 3.0);
+            let heal = max(b.wet_flash_hp.z * 0.08, 4.0);
             atomicAdd(&book_hp[bid], i32(heal * HP_FIXED_SCALE));
             return;
         }

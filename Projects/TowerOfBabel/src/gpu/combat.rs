@@ -12,7 +12,7 @@ use bytemuck::{Pod, Zeroable};
 
 use crate::gpu::swarm::GpuBookSwarm;
 use crate::gpu::types::{
-    GpuProjectile, GpuTelemetry, GpuTower, MAX_GPU_PROJECTILES, MAX_GPU_TOWERS,
+    GpuProjectile, GpuTelemetry, GpuTower, PressNeedleState, MAX_GPU_PROJECTILES, MAX_GPU_TOWERS,
 };
 use crate::gpu::world_grid::GpuWorldGrid;
 
@@ -84,6 +84,7 @@ pub struct GpuCombat {
     pub projectiles_buf: wgpu::Buffer,
     pub proj_cursor_buf: wgpu::Buffer,
     pub telemetry_buf: wgpu::Buffer,
+    pub needles_buf: wgpu::Buffer,
 
     staging_bufs: [wgpu::Buffer; 2],
     map_ready: [Arc<AtomicBool>; 2],
@@ -98,6 +99,8 @@ pub struct GpuCombat {
     projectiles_bg: wgpu::BindGroup,
     pages_economy_pipeline: wgpu::ComputePipeline,
     pages_economy_bg: wgpu::BindGroup,
+    step_needles_pipeline: wgpu::ComputePipeline,
+    step_needles_bg: wgpu::BindGroup,
 
     render_pipeline: wgpu::RenderPipeline,
     render_uniform_buf: wgpu::Buffer,
@@ -130,6 +133,12 @@ impl GpuCombat {
         let towers_buf = device.create_buffer(&wgpu::BufferDescriptor {
             label: Some("gpu_towers"),
             size: (MAX_GPU_TOWERS as usize * std::mem::size_of::<GpuTower>()) as u64,
+            usage: wgpu::BufferUsages::STORAGE | wgpu::BufferUsages::COPY_DST,
+            mapped_at_creation: false,
+        });
+        let needles_buf = device.create_buffer(&wgpu::BufferDescriptor {
+            label: Some("gpu_press_needles"),
+            size: (MAX_GPU_TOWERS as usize * std::mem::size_of::<PressNeedleState>()) as u64,
             usage: wgpu::BufferUsages::STORAGE | wgpu::BufferUsages::COPY_DST,
             mapped_at_creation: false,
         });
@@ -283,6 +292,7 @@ impl GpuCombat {
                 storage_entry(5, wgpu::ShaderStages::COMPUTE, true),  // hash_bins
                 storage_entry(6, wgpu::ShaderStages::COMPUTE, true),  // towers
                 storage_entry(7, wgpu::ShaderStages::COMPUTE, false), // telemetry
+                storage_entry(8, wgpu::ShaderStages::COMPUTE, true),  // needles
             ],
         });
         let pages_economy_pl = device.create_pipeline_layout(&wgpu::PipelineLayoutDescriptor {
@@ -311,6 +321,45 @@ impl GpuCombat {
                 buf_entry(5, &swarm.hash_bins_buf),
                 buf_entry(6, &towers_buf),
                 buf_entry(7, &telemetry_buf),
+                buf_entry(8, &needles_buf),
+            ],
+        });
+
+        let step_needles_shader = device.create_shader_module(wgpu::ShaderModuleDescriptor {
+            label: Some("press_needles_sim_wgsl"),
+            source: wgpu::ShaderSource::Wgsl(include_str!("../../shaders/press_needles_sim.wgsl").into()),
+        });
+        let step_needles_bgl = device.create_bind_group_layout(&wgpu::BindGroupLayoutDescriptor {
+            label: Some("step_needles_bgl"),
+            entries: &[
+                uniform_entry(0, wgpu::ShaderStages::COMPUTE),
+                storage_entry(1, wgpu::ShaderStages::COMPUTE, false), // pages
+                storage_entry(2, wgpu::ShaderStages::COMPUTE, true),  // towers
+                storage_entry(3, wgpu::ShaderStages::COMPUTE, false), // needles
+            ],
+        });
+        let step_needles_pl = device.create_pipeline_layout(&wgpu::PipelineLayoutDescriptor {
+            label: Some("step_needles_pl"),
+            bind_group_layouts: &[&step_needles_bgl],
+            push_constant_ranges: &[],
+        });
+        let step_needles_pipeline =
+            device.create_compute_pipeline(&wgpu::ComputePipelineDescriptor {
+                label: Some("step_press_needles"),
+                layout: Some(&step_needles_pl),
+                module: &step_needles_shader,
+                entry_point: Some("step_press_needles"),
+                compilation_options: Default::default(),
+                cache: None,
+            });
+        let step_needles_bg = device.create_bind_group(&wgpu::BindGroupDescriptor {
+            label: Some("step_needles_bg"),
+            layout: &step_needles_bgl,
+            entries: &[
+                buf_entry(0, &world_grid.sim_params_buf),
+                buf_entry(1, &world_grid.pages_buf),
+                buf_entry(2, &towers_buf),
+                buf_entry(3, &needles_buf),
             ],
         });
 
@@ -394,8 +443,8 @@ impl GpuCombat {
             label: Some("press_needles_bgl"),
             entries: &[
                 uniform_entry(0, wgpu::ShaderStages::VERTEX),
-                storage_entry(1, wgpu::ShaderStages::VERTEX, true), // pages
-                storage_entry(2, wgpu::ShaderStages::VERTEX, true), // towers
+                storage_entry(1, wgpu::ShaderStages::VERTEX, true), // towers
+                storage_entry(2, wgpu::ShaderStages::VERTEX, true), // needles
             ],
         });
         let needles_pl = device.create_pipeline_layout(&wgpu::PipelineLayoutDescriptor {
@@ -442,8 +491,8 @@ impl GpuCombat {
             layout: &needles_bgl,
             entries: &[
                 buf_entry(0, &render_uniform_buf),
-                buf_entry(1, &world_grid.pages_buf),
-                buf_entry(2, &towers_buf),
+                buf_entry(1, &towers_buf),
+                buf_entry(2, &needles_buf),
             ],
         });
 
@@ -452,6 +501,7 @@ impl GpuCombat {
             projectiles_buf,
             proj_cursor_buf,
             telemetry_buf,
+            needles_buf,
             staging_bufs,
             map_ready: [
                 Arc::new(AtomicBool::new(false)),
@@ -467,6 +517,8 @@ impl GpuCombat {
             projectiles_bg,
             pages_economy_pipeline,
             pages_economy_bg,
+            step_needles_pipeline,
+            step_needles_bg,
             render_pipeline,
             render_uniform_buf,
             render_bg,
@@ -479,7 +531,9 @@ impl GpuCombat {
         let zero_towers = vec![0u8; MAX_GPU_TOWERS as usize * std::mem::size_of::<GpuTower>()];
         let zero_projs =
             vec![0u8; MAX_GPU_PROJECTILES as usize * std::mem::size_of::<GpuProjectile>()];
+        let zero_needles = vec![0u8; MAX_GPU_TOWERS as usize * std::mem::size_of::<PressNeedleState>()];
         queue.write_buffer(&self.towers_buf, 0, &zero_towers);
+        queue.write_buffer(&self.needles_buf, 0, &zero_needles);
         queue.write_buffer(&self.projectiles_buf, 0, &zero_projs);
         queue.write_buffer(&self.proj_cursor_buf, 0, &[0u8; 4]);
         queue.write_buffer(
@@ -509,6 +563,12 @@ impl GpuCombat {
         cp.set_pipeline(&self.projectiles_pipeline);
         cp.set_bind_group(0, &self.projectiles_bg, &[]);
         cp.dispatch_workgroups(MAX_GPU_PROJECTILES.div_ceil(64), 1, 1);
+
+        if clamped_towers > 0 {
+            cp.set_pipeline(&self.step_needles_pipeline);
+            cp.set_bind_group(0, &self.step_needles_bg, &[]);
+            cp.dispatch_workgroups(clamped_towers.div_ceil(64), 1, 1);
+        }
 
         cp.set_pipeline(&self.pages_economy_pipeline);
         cp.set_bind_group(0, &self.pages_economy_bg, &[]);
@@ -618,6 +678,6 @@ impl GpuCombat {
 
         rp.set_pipeline(&self.needles_pipeline);
         rp.set_bind_group(0, &self.needles_bg, &[]);
-        rp.draw(0..12, 0..crate::gpu::types::MAX_GPU_PAGES);
+        rp.draw(0..126, 0..MAX_GPU_TOWERS);
     }
 }

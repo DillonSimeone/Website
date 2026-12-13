@@ -49,6 +49,7 @@ pub struct GpuBookSwarm {
 
     render_pipeline: wgpu::RenderPipeline,
     render_uniform_buf: wgpu::Buffer,
+    render_bgl: wgpu::BindGroupLayout,
     render_bg: wgpu::BindGroup,
     vertex_buf: wgpu::Buffer,
     _atlas_tex: wgpu::Texture,
@@ -436,6 +437,7 @@ impl GpuBookSwarm {
             compact_kill_bg,
             render_pipeline,
             render_uniform_buf,
+            render_bgl,
             render_bg,
             vertex_buf,
             _atlas_tex: atlas_tex,
@@ -561,6 +563,22 @@ impl GpuBookSwarm {
                 time_pad: [time, 0.0, 0.0, 0.0],
             }),
         );
+    }
+
+    pub fn render_bgl(&self) -> &wgpu::BindGroupLayout {
+        &self.render_bgl
+    }
+
+    pub fn render_bg(&self) -> &wgpu::BindGroup {
+        &self.render_bg
+    }
+
+    pub fn vertex_buf(&self) -> &wgpu::Buffer {
+        &self.vertex_buf
+    }
+
+    pub fn draw_indirect_buf(&self) -> &wgpu::Buffer {
+        &self.draw_indirect_buf
     }
 
     pub fn draw<'a>(&'a self, rp: &mut wgpu::RenderPass<'a>) {

@@ -238,3 +238,134 @@ pub fn build_world_terrain_mesh(world: &World, skip_chunks: &[(i32, i32)], out: 
         }
     }
 }
+
+pub const TERRAIN_SHADER: &str = r#"
+struct Uniforms {
+    view_proj: mat4x4<f32>,
+    time_pad: vec4<f32>,
+    cam_pos: vec4<f32>,
+    rise_chunks: array<vec4<f32>, 4>,
+};
+@group(0) @binding(0) var<uniform> u: Uniforms;
+
+struct ShadowUniforms {
+    light_vp: mat4x4<f32>,
+    sun_dir: vec4<f32>,
+    params: vec4<f32>,
+};
+@group(1) @binding(0) var<uniform> su: ShadowUniforms;
+@group(1) @binding(1) var shadow_tex: texture_depth_2d;
+@group(1) @binding(2) var shadow_samp: sampler_comparison;
+
+struct VsOut {
+    @builtin(position) clip_pos: vec4<f32>,
+    @location(0) color: vec3<f32>,
+    @location(1) normal: vec3<f32>,
+    @location(2) world_pos: vec3<f32>,
+    @location(3) rise_alpha: f32,
+};
+
+@vertex
+fn vs_main(@location(0) pos: vec3<f32>, @location(1) normal: vec3<f32>, @location(2) color: vec3<f32>) -> VsOut {
+    var wp = pos;
+    var r_alpha = 1.0;
+    for (var i = 0u; i < 4u; i = i + 1u) {
+        let rc = u.rise_chunks[i];
+        if (rc.w > 0.01) {
+            let dx = abs(pos.x - rc.x);
+            let dz = abs(pos.z - rc.y);
+            if (dx <= 6.1 && dz <= 6.1) {
+                let cell = floor(pos.xz * 0.5);
+                let h = fract(sin(dot(cell, vec2<f32>(12.9898, 78.233))) * 43758.5453);
+                let delay = h * 0.36;
+                let lt = clamp((rc.z - delay) / max(rc.w - delay, 0.2), 0.0, 1.0);
+                let inv = 1.0 - lt;
+                let ease = 1.0 - inv * inv * inv;
+                wp.y -= (1.0 - ease) * 5.8;
+                r_alpha = clamp(lt * 1.6, 0.0, 1.0);
+            }
+        }
+    }
+    var out: VsOut;
+    out.clip_pos = u.view_proj * vec4<f32>(wp, 1.0);
+    out.color = color;
+    out.normal = normal;
+    out.world_pos = pos;
+    out.rise_alpha = r_alpha;
+    return out;
+}
+
+fn hash21(p: vec2<f32>) -> f32 {
+    let q = fract(p * vec2<f32>(123.34, 456.21));
+    let r = q + dot(q, q + 45.32);
+    return fract(r.x * r.y);
+}
+
+fn vnoise(p: vec2<f32>) -> f32 {
+    let i = floor(p);
+    let f = fract(p);
+    let u = f * f * (3.0 - 2.0 * f);
+    let a = hash21(i);
+    let b = hash21(i + vec2<f32>(1.0, 0.0));
+    let c = hash21(i + vec2<f32>(0.0, 1.0));
+    let d = hash21(i + vec2<f32>(1.0, 1.0));
+    return mix(mix(a, b, u.x), mix(c, d, u.x), u.y);
+}
+
+fn sample_shadow(world_pos: vec3<f32>, normal: vec3<f32>) -> f32 {
+    let ndl = max(dot(normal, su.sun_dir.xyz), 0.0);
+    let bias = su.params.x + (1.0 - ndl) * 0.0018;
+    let biased_pos = world_pos + normal * su.params.y * (1.0 - ndl);
+    let lp = su.light_vp * vec4<f32>(biased_pos, 1.0);
+    let ndc = lp.xyz / lp.w;
+    let uv = vec2<f32>(ndc.x * 0.5 + 0.5, 0.5 - ndc.y * 0.5);
+    if (uv.x < 0.0 || uv.x > 1.0 || uv.y < 0.0 || uv.y > 1.0 || ndc.z < 0.0 || ndc.z > 1.0) {
+        return 1.0;
+    }
+    return textureSampleCompare(shadow_tex, shadow_samp, uv, ndc.z - bias);
+}
+
+@fragment
+fn fs_main(in: VsOut) -> @location(0) vec4<f32> {
+    let sun = su.sun_dir.xyz;
+    let rim = normalize(vec3<f32>(-0.55, 0.45, -0.50));
+    let n = normalize(in.normal);
+    let ndl = max(dot(n, sun), 0.0);
+    let ndr = max(dot(n, rim), 0.0);
+    let wp = in.world_pos;
+
+    var base = in.color;
+    let is_top = smoothstep(0.55, 0.80, n.y);
+    let is_grass = smoothstep(0.02, 0.14, in.color.g - in.color.r) * is_top;
+
+    if (is_grass > 0.05) {
+        let macro_n = vnoise(wp.xz * 0.24);
+        let mid_n = vnoise(wp.xz * 1.15);
+        let fine_n = vnoise(wp.xz * 4.6 + vec2<f32>(mid_n * 0.8, -mid_n * 0.6));
+        let wdir = normalize(u.time_pad.yz + vec2<f32>(0.001, 0.0));
+        let wspd = u.time_pad.w;
+        let proj = dot(wp.xz, wdir);
+        let wave = sin(proj * 0.32 - u.time_pad.x * (1.7 + wspd * 0.95) + macro_n * 2.2) * 0.5 + 0.5;
+        let lush_warm = base * vec3<f32>(1.12, 1.06, 0.86);
+        let lush_cool = base * vec3<f32>(0.84, 0.98, 0.88);
+        var meadow = mix(lush_cool, lush_warm, macro_n * 0.72 + mid_n * 0.28);
+        meadow = meadow * (0.88 + fine_n * 0.22);
+        meadow = meadow * (0.94 + wave * 0.13);
+        base = mix(base, meadow, is_grass);
+    } else if (is_top > 0.5) {
+        let grain = vnoise(wp.xz * 3.4) * 0.6 + vnoise(wp.xz * 8.5) * 0.4;
+        base = base * (0.91 + grain * 0.16);
+    } else {
+        let strata = sin(wp.y * 4.2 + vnoise(wp.xz * 0.55) * 2.4) * 0.5 + 0.5;
+        base = base * (0.84 + strata * 0.24);
+    }
+
+    let sh = sample_shadow(in.world_pos, n);
+    let shadow_amb = mix(vec3<f32>(0.36, 0.40, 0.48), vec3<f32>(0.44, 0.44, 0.44), sh);
+    let lit = base * (shadow_amb + ndl * 0.72 * sh) + vec3<f32>(0.10, 0.14, 0.20) * ndr;
+    if (in.rise_alpha < 0.02) {
+        discard;
+    }
+    return vec4<f32>(lit, in.rise_alpha);
+}
+"#;
