@@ -138,16 +138,16 @@ fn fs_main(in: VsOut) -> @location(0) vec4<f32> {
         let dist = length(scaled);
         let rad = rip.z;
         let str = rip.w;
-        let ring_w = 0.042 + rad * 0.18;
+        let ring_w = 0.025 + rad * 0.10;
         let band = exp(-pow((dist - rad) / ring_w, 2.0));
         if (band > 0.004 && dist > 0.001) {
             let dir = diff / max(dist, 0.001);
-            // Black-hole lensing bends rays tangentially & radially across the expanding event ring
-            let lens = sin((dist - rad) / ring_w * 3.14159) * band * str * 0.036;
+            // Subtle gravitational lensing across the expanding shockwave ring
+            let lens = sin((dist - rad) / ring_w * 3.14159) * band * str * 0.018;
             uv += dir * lens;
-            chroma_shift += dir * band * str * 0.008;
-            accretion_glow += pow(band, 2.5) * str * 0.65;
-            void_pinch += exp(-pow((dist - rad * 0.88) / (ring_w * 0.45), 2.0)) * str * 0.42;
+            chroma_shift += dir * band * str * 0.0025;
+            accretion_glow += pow(band, 3.0) * str * 0.25;
+            void_pinch += exp(-pow((dist - rad * 0.88) / (ring_w * 0.45), 2.0)) * str * 0.18;
         }
     }
 

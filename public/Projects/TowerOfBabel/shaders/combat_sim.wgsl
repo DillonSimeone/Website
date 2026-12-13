@@ -34,6 +34,7 @@ const PROJ_KIND_GLUE: u32 = 3u;
 const PROJ_KIND_SHOVE_PULSE: u32 = 4u;
 const PROJ_KIND_BEAM_PULSE: u32 = 5u;
 const PROJ_KIND_EXPLODE_PULSE: u32 = 6u;
+const PROJ_KIND_SHOCKWAVE: u32 = 7u;
 
 struct SimParams {
     dt: f32,
@@ -297,8 +298,8 @@ fn step_towers(@builtin(global_invocation_id) gid: vec3<u32>) {
 
         let slot = alloc_proj_slot();
         projectiles[slot] = GpuProjectile(
+            vec4<f32>(wx, wy + 1.85, wz, 0.06),
             vec4<f32>(primary.pos_yaw.x, primary.pos_yaw.y, primary.pos_yaw.z, 0.0),
-            vec4<f32>(0.0, 0.0, 0.0, 0.0),
             vec4<u32>(PROJ_KIND_BEAM_PULSE, primary_id, story_flags | STORY_FLAG_IGNITE, 0u)
         );
         towers[tid] = t;
@@ -394,6 +395,13 @@ fn step_towers(@builtin(global_invocation_id) gid: vec3<u32>) {
                 }
             }
         }
+
+        let shock_slot = alloc_proj_slot();
+        projectiles[shock_slot] = GpuProjectile(
+            vec4<f32>(wx, wy + 0.65, wz, 0.42),
+            vec4<f32>(cone_r, 0.0, 0.0, 0.0),
+            vec4<u32>(PROJ_KIND_SHOCKWAVE, 0u, story_flags, 0u)
+        );
 
         if ((story_flags & STORY_FLAG_EXPLODE) != 0u) {
             let ex_r = max(t.ammo_aim.w, 2.8);
@@ -647,19 +655,35 @@ fn step_projectiles(@builtin(global_invocation_id) gid: vec3<u32>) {
         return;
     }
 
-    // Same-frame beam pulse from Brass Lamp
+    // Beam pulse from Brass Lamp (applies burn on first step, stays alive briefly so proj_render draws the laser)
     if (kind == PROJ_KIND_BEAM_PULSE) {
-        let bid = p.proj_meta.y;
-        if (bid < sim.max_books && (books[bid].color_flags.y & BOOK_FLAG_ALIVE) != 0u) {
-            var b = books[bid];
-            b.wet_flash_hp.y = max(b.wet_flash_hp.y, 0.55);
-            if (b.wet_flash_hp.x <= 0.0) {
-                b.rot_status.z = max(b.rot_status.z, 2.4);
+        if (p.proj_meta.w == 0u) {
+            let bid = p.proj_meta.y;
+            if (bid < sim.max_books && (books[bid].color_flags.y & BOOK_FLAG_ALIVE) != 0u) {
+                var b = books[bid];
+                b.wet_flash_hp.y = max(b.wet_flash_hp.y, 0.55);
+                if (b.wet_flash_hp.x <= 0.0) {
+                    b.rot_status.z = max(b.rot_status.z, 2.4);
+                }
+                books[bid] = b;
+                apply_story_status(bid, story_flags, b.pos_yaw.x, b.pos_yaw.z, true);
             }
-            books[bid] = b;
-            apply_story_status(bid, story_flags, b.pos_yaw.x, b.pos_yaw.z, true);
+            p.proj_meta.w = 1u;
         }
-        p.proj_meta.x = PROJ_KIND_DEAD;
+        p.pos_life.w -= dt;
+        if (p.pos_life.w <= 0.0) {
+            p.proj_meta.x = PROJ_KIND_DEAD;
+        }
+        projectiles[pid] = p;
+        return;
+    }
+
+    // Expanding gravity shockwave ring from Oak Bookshelf slam
+    if (kind == PROJ_KIND_SHOCKWAVE) {
+        p.pos_life.w -= dt;
+        if (p.pos_life.w <= 0.0) {
+            p.proj_meta.x = PROJ_KIND_DEAD;
+        }
         projectiles[pid] = p;
         return;
     }
@@ -714,7 +738,7 @@ fn step_projectiles(@builtin(global_invocation_id) gid: vec3<u32>) {
             books[trg_id] = b;
 
             apply_story_status(trg_id, story_flags, b.pos_yaw.x, b.pos_yaw.z, true);
-            if ((story_flags & STORY_FLAG_EXPLODE) != 0u) {
+        if ((story_flags & STORY_FLAG_EXPLODE) != 0u) {
                 trigger_explode_aoe(b.pos_yaw.x, b.pos_yaw.z, 2.8, p.vel_dmg.w * 0.85, kb * 1.4, 4.2);
             }
 

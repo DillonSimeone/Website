@@ -1,8 +1,6 @@
 #![allow(dead_code)]
 
-mod gpu;
-mod render;
-mod sim;
+use babel_gpu::{gpu, render, sim};
 
 use std::collections::HashSet;
 use std::sync::Arc;
@@ -15,13 +13,16 @@ use gpu::swarm::GpuBookSwarm;
 use gpu::types::{GpuBook, GpuTower, SimParams, GRID_DIM, GRID_ORIGIN, HASH_DIM, MAX_GPU_BOOKS, MAX_GPU_PAGES, MAX_GPU_PROJECTILES};
 use gpu::world_grid::GpuWorldGrid;
 use render::diorama::{
-    build_static_decor, gather_dynamic_instances, hex_rgba, BoxInstance, PendingTilePreview,
-    RisingChunkAnim, SceneBuckets, VfxSystem,
+    build_cone_verts, build_faceted_rock_verts, build_low_sphere_verts, build_oct_cylinder_verts,
+    build_ring_verts, build_static_decor, gather_dynamic_instances, hex_rgba, BoxInstance,
+    CubeVertex, PendingTilePreview, RisingChunkAnim, SceneBuckets, VfxSystem, CUBE_VERTS,
+    DIORAMA_SHADER,
 };
 use render::grass::GrassRenderer;
 use render::postfx::PostFx;
+use render::shadows::ShadowMap;
 use render::sky_clouds::SkyAndClouds;
-use render::terrain_mesh::{build_world_terrain_mesh, TerrainVertex};
+use render::terrain_mesh::{build_world_terrain_mesh, TerrainVertex, TERRAIN_SHADER};
 use render::towers_2d::Towers2DRenderer;
 use render::trees::TreeRenderer;
 use sim::book_specs::{make_gpu_book, BookTypeId};
@@ -53,474 +54,6 @@ struct SceneUniforms {
     cam_pos: [f32; 4],
     rise_chunks: [[f32; 4]; 4], // [center_x, center_z, timer, duration]
 }
-
-#[repr(C)]
-#[derive(Copy, Clone, Pod, Zeroable)]
-struct CubeVertex {
-    pos: [f32; 3],
-    normal: [f32; 3],
-}
-
-const CUBE_VERTS: &[CubeVertex] = &[
-    CubeVertex { pos: [-0.5, -0.5, 0.5], normal: [0.0, 0.0, 1.0] },
-    CubeVertex { pos: [0.5, -0.5, 0.5], normal: [0.0, 0.0, 1.0] },
-    CubeVertex { pos: [0.5, 0.5, 0.5], normal: [0.0, 0.0, 1.0] },
-    CubeVertex { pos: [-0.5, -0.5, 0.5], normal: [0.0, 0.0, 1.0] },
-    CubeVertex { pos: [0.5, 0.5, 0.5], normal: [0.0, 0.0, 1.0] },
-    CubeVertex { pos: [-0.5, 0.5, 0.5], normal: [0.0, 0.0, 1.0] },
-    CubeVertex { pos: [0.5, -0.5, -0.5], normal: [0.0, 0.0, -1.0] },
-    CubeVertex { pos: [-0.5, -0.5, -0.5], normal: [0.0, 0.0, -1.0] },
-    CubeVertex { pos: [-0.5, 0.5, -0.5], normal: [0.0, 0.0, -1.0] },
-    CubeVertex { pos: [0.5, -0.5, -0.5], normal: [0.0, 0.0, -1.0] },
-    CubeVertex { pos: [-0.5, 0.5, -0.5], normal: [0.0, 0.0, -1.0] },
-    CubeVertex { pos: [0.5, 0.5, -0.5], normal: [0.0, 0.0, -1.0] },
-    CubeVertex { pos: [-0.5, 0.5, 0.5], normal: [0.0, 1.0, 0.0] },
-    CubeVertex { pos: [0.5, 0.5, 0.5], normal: [0.0, 1.0, 0.0] },
-    CubeVertex { pos: [0.5, 0.5, -0.5], normal: [0.0, 1.0, 0.0] },
-    CubeVertex { pos: [-0.5, 0.5, 0.5], normal: [0.0, 1.0, 0.0] },
-    CubeVertex { pos: [0.5, 0.5, -0.5], normal: [0.0, 1.0, 0.0] },
-    CubeVertex { pos: [-0.5, 0.5, -0.5], normal: [0.0, 1.0, 0.0] },
-    CubeVertex { pos: [-0.5, -0.5, -0.5], normal: [0.0, -1.0, 0.0] },
-    CubeVertex { pos: [0.5, -0.5, -0.5], normal: [0.0, -1.0, 0.0] },
-    CubeVertex { pos: [0.5, -0.5, 0.5], normal: [0.0, -1.0, 0.0] },
-    CubeVertex { pos: [-0.5, -0.5, -0.5], normal: [0.0, -1.0, 0.0] },
-    CubeVertex { pos: [0.5, -0.5, 0.5], normal: [0.0, -1.0, 0.0] },
-    CubeVertex { pos: [-0.5, -0.5, 0.5], normal: [0.0, -1.0, 0.0] },
-    CubeVertex { pos: [0.5, -0.5, 0.5], normal: [1.0, 0.0, 0.0] },
-    CubeVertex { pos: [0.5, -0.5, -0.5], normal: [1.0, 0.0, 0.0] },
-    CubeVertex { pos: [0.5, 0.5, -0.5], normal: [1.0, 0.0, 0.0] },
-    CubeVertex { pos: [0.5, -0.5, 0.5], normal: [1.0, 0.0, 0.0] },
-    CubeVertex { pos: [0.5, 0.5, -0.5], normal: [1.0, 0.0, 0.0] },
-    CubeVertex { pos: [0.5, 0.5, 0.5], normal: [1.0, 0.0, 0.0] },
-    CubeVertex { pos: [-0.5, -0.5, -0.5], normal: [-1.0, 0.0, 0.0] },
-    CubeVertex { pos: [-0.5, -0.5, 0.5], normal: [-1.0, 0.0, 0.0] },
-    CubeVertex { pos: [-0.5, 0.5, 0.5], normal: [-1.0, 0.0, 0.0] },
-    CubeVertex { pos: [-0.5, -0.5, -0.5], normal: [-1.0, 0.0, 0.0] },
-    CubeVertex { pos: [-0.5, 0.5, 0.5], normal: [-1.0, 0.0, 0.0] },
-    CubeVertex { pos: [-0.5, 0.5, -0.5], normal: [-1.0, 0.0, 0.0] },
-];
-
-fn build_oct_cylinder_verts() -> Vec<CubeVertex> {
-    let mut v = Vec::new();
-    let sides = 24usize;
-    for i in 0..sides {
-        let a0 = (i as f32 / sides as f32) * std::f32::consts::TAU;
-        let a1 = ((i + 1) as f32 / sides as f32) * std::f32::consts::TAU;
-        let (x0, z0) = (a0.cos() * 0.5, a0.sin() * 0.5);
-        let (x1, z1) = (a1.cos() * 0.5, a1.sin() * 0.5);
-        let n0 = [a0.cos(), 0.0, a0.sin()];
-        let n1 = [a1.cos(), 0.0, a1.sin()];
-        v.push(CubeVertex { pos: [x0, -0.5, z0], normal: n0 });
-        v.push(CubeVertex { pos: [x1, -0.5, z1], normal: n1 });
-        v.push(CubeVertex { pos: [x1, 0.5, z1], normal: n1 });
-        v.push(CubeVertex { pos: [x0, -0.5, z0], normal: n0 });
-        v.push(CubeVertex { pos: [x1, 0.5, z1], normal: n1 });
-        v.push(CubeVertex { pos: [x0, 0.5, z0], normal: n0 });
-        v.push(CubeVertex { pos: [0.0, 0.5, 0.0], normal: [0.0, 1.0, 0.0] });
-        v.push(CubeVertex { pos: [x1, 0.5, z1], normal: [0.0, 1.0, 0.0] });
-        v.push(CubeVertex { pos: [x0, 0.5, z0], normal: [0.0, 1.0, 0.0] });
-        v.push(CubeVertex { pos: [0.0, -0.5, 0.0], normal: [0.0, -1.0, 0.0] });
-        v.push(CubeVertex { pos: [x0, -0.5, z0], normal: [0.0, -1.0, 0.0] });
-        v.push(CubeVertex { pos: [x1, -0.5, z1], normal: [0.0, -1.0, 0.0] });
-    }
-    v
-}
-
-fn build_cone_verts() -> Vec<CubeVertex> {
-    let mut v = Vec::new();
-    let sides = 24usize;
-    let r_top = 0.22_f32;
-    let r_bot = 0.52_f32;
-    for i in 0..sides {
-        let a0 = (i as f32 / sides as f32) * std::f32::consts::TAU;
-        let a1 = ((i + 1) as f32 / sides as f32) * std::f32::consts::TAU;
-        let (c0, s0) = (a0.cos(), a0.sin());
-        let (c1, s1) = (a1.cos(), a1.sin());
-        let n0 = normalize3([c0, 0.30, s0]);
-        let n1 = normalize3([c1, 0.30, s1]);
-        v.push(CubeVertex { pos: [c0 * r_bot, -0.5, s0 * r_bot], normal: n0 });
-        v.push(CubeVertex { pos: [c1 * r_bot, -0.5, s1 * r_bot], normal: n1 });
-        v.push(CubeVertex { pos: [c1 * r_top, 0.5, s1 * r_top], normal: n1 });
-        v.push(CubeVertex { pos: [c0 * r_bot, -0.5, s0 * r_bot], normal: n0 });
-        v.push(CubeVertex { pos: [c1 * r_top, 0.5, s1 * r_top], normal: n1 });
-        v.push(CubeVertex { pos: [c0 * r_top, 0.5, s0 * r_top], normal: n0 });
-        v.push(CubeVertex { pos: [0.0, 0.5, 0.0], normal: [0.0, 1.0, 0.0] });
-        v.push(CubeVertex { pos: [c1 * r_top, 0.5, s1 * r_top], normal: [0.0, 1.0, 0.0] });
-        v.push(CubeVertex { pos: [c0 * r_top, 0.5, s0 * r_top], normal: [0.0, 1.0, 0.0] });
-        v.push(CubeVertex { pos: [0.0, -0.5, 0.0], normal: [0.0, -1.0, 0.0] });
-        v.push(CubeVertex { pos: [c0 * r_bot, -0.5, s0 * r_bot], normal: [0.0, -1.0, 0.0] });
-        v.push(CubeVertex { pos: [c1 * r_bot, -0.5, s1 * r_bot], normal: [0.0, -1.0, 0.0] });
-    }
-    v
-}
-
-fn build_low_sphere_verts() -> Vec<CubeVertex> {
-    let mut v = Vec::new();
-    let rings = 12usize;
-    let segs = 20usize;
-    for r in 0..rings {
-        let t0 = (r as f32 / rings as f32) * std::f32::consts::PI;
-        let t1 = ((r + 1) as f32 / rings as f32) * std::f32::consts::PI;
-        for s in 0..segs {
-            let p0 = (s as f32 / segs as f32) * std::f32::consts::TAU;
-            let p1 = ((s + 1) as f32 / segs as f32) * std::f32::consts::TAU;
-            let pt = |t: f32, p: f32| -> CubeVertex {
-                let n = [t.sin() * p.cos(), t.cos(), t.sin() * p.sin()];
-                CubeVertex { pos: [n[0] * 0.5, n[1] * 0.5, n[2] * 0.5], normal: n }
-            };
-            let a = pt(t0, p0);
-            let b = pt(t0, p1);
-            let c = pt(t1, p1);
-            let d = pt(t1, p0);
-            v.push(a);
-            v.push(b);
-            v.push(c);
-            v.push(a);
-            v.push(c);
-            v.push(d);
-        }
-    }
-    v
-}
-
-fn build_ring_verts() -> Vec<CubeVertex> {
-    let mut v = Vec::new();
-    let major = 32usize;
-    let minor = 10usize;
-    let r_maj = 0.96_f32;
-    let r_min = 0.09_f32;
-    let pt = |u: f32, w: f32| -> CubeVertex {
-        let cu = u.cos();
-        let su = u.sin();
-        let cw = w.cos();
-        let sw = w.sin();
-        let rr = r_maj + r_min * cw;
-        CubeVertex {
-            pos: [rr * cu, r_min * sw, rr * su],
-            normal: [cw * cu, sw, cw * su],
-        }
-    };
-    for i in 0..major {
-        let u0 = (i as f32 / major as f32) * std::f32::consts::TAU;
-        let u1 = ((i + 1) as f32 / major as f32) * std::f32::consts::TAU;
-        for j in 0..minor {
-            let w0 = (j as f32 / minor as f32) * std::f32::consts::TAU;
-            let w1 = ((j + 1) as f32 / minor as f32) * std::f32::consts::TAU;
-            let a = pt(u0, w0);
-            let b = pt(u1, w0);
-            let c = pt(u1, w1);
-            let d = pt(u0, w1);
-            v.push(a);
-            v.push(b);
-            v.push(c);
-            v.push(a);
-            v.push(c);
-            v.push(d);
-        }
-    }
-    v
-}
-
-fn build_faceted_rock_verts() -> Vec<CubeVertex> {
-    let phi = (1.0 + 5.0_f32.sqrt()) * 0.5;
-    let raw: [[f32; 3]; 12] = [
-        [-1.0, phi, 0.0], [1.0, phi, 0.0], [-1.0, -phi, 0.0], [1.0, -phi, 0.0],
-        [0.0, -1.0, phi], [0.0, 1.0, phi], [0.0, -1.0, -phi], [0.0, 1.0, -phi],
-        [phi, 0.0, -1.0], [phi, 0.0, 1.0], [-phi, 0.0, -1.0], [-phi, 0.0, 1.0],
-    ];
-    let mut verts = [[0.0_f32; 3]; 12];
-    for (i, p) in raw.iter().enumerate() {
-        let n = normalize3(*p);
-        let jitter = 0.78 + ((i as f32 * 2.37).sin() * 0.5 + 0.5) * 0.34;
-        let y_flat = if n[1] < -0.2 { 0.72 } else { 1.0 };
-        verts[i] = [n[0] * 0.5 * jitter, n[1] * 0.5 * jitter * y_flat, n[2] * 0.5 * jitter];
-    }
-    let faces: [[usize; 3]; 20] = [
-        [0, 11, 5], [0, 5, 1], [0, 1, 7], [0, 7, 10], [0, 10, 11],
-        [1, 5, 9], [5, 11, 4], [11, 10, 2], [10, 7, 6], [7, 1, 8],
-        [3, 9, 4], [3, 4, 2], [3, 2, 6], [3, 6, 8], [3, 8, 9],
-        [4, 9, 5], [2, 4, 11], [6, 2, 10], [8, 6, 7], [9, 8, 1],
-    ];
-    let mut out = Vec::with_capacity(60);
-    for [ia, ib, ic] in faces {
-        let (a, b, c) = (verts[ia], verts[ib], verts[ic]);
-        let ab = [b[0] - a[0], b[1] - a[1], b[2] - a[2]];
-        let ac = [c[0] - a[0], c[1] - a[1], c[2] - a[2]];
-        let n = normalize3(cross3(ab, ac));
-        out.push(CubeVertex { pos: a, normal: n });
-        out.push(CubeVertex { pos: b, normal: n });
-        out.push(CubeVertex { pos: c, normal: n });
-    }
-    out
-}
-
-const TERRAIN_SHADER: &str = r#"
-struct Uniforms {
-    view_proj: mat4x4<f32>,
-    time_pad: vec4<f32>,
-    cam_pos: vec4<f32>,
-    rise_chunks: array<vec4<f32>, 4>,
-};
-@group(0) @binding(0) var<uniform> u: Uniforms;
-
-struct VsOut {
-    @builtin(position) clip_pos: vec4<f32>,
-    @location(0) color: vec3<f32>,
-    @location(1) normal: vec3<f32>,
-    @location(2) world_pos: vec3<f32>,
-    @location(3) rise_alpha: f32,
-};
-
-@vertex
-fn vs_main(@location(0) pos: vec3<f32>, @location(1) normal: vec3<f32>, @location(2) color: vec3<f32>) -> VsOut {
-    var wp = pos;
-    var r_alpha = 1.0;
-    for (var i = 0u; i < 4u; i = i + 1u) {
-        let rc = u.rise_chunks[i];
-        if (rc.w > 0.01) {
-            let dx = abs(pos.x - rc.x);
-            let dz = abs(pos.z - rc.y);
-            if (dx <= 6.1 && dz <= 6.1) {
-                let cell = floor(pos.xz * 0.5);
-                let h = fract(sin(dot(cell, vec2<f32>(12.9898, 78.233))) * 43758.5453);
-                let delay = h * 0.36;
-                let lt = clamp((rc.z - delay) / max(rc.w - delay, 0.2), 0.0, 1.0);
-                let inv = 1.0 - lt;
-                let ease = 1.0 - inv * inv * inv;
-                wp.y -= (1.0 - ease) * 5.8;
-                r_alpha = clamp(lt * 1.6, 0.0, 1.0);
-            }
-        }
-    }
-    var out: VsOut;
-    out.clip_pos = u.view_proj * vec4<f32>(wp, 1.0);
-    out.color = color;
-    out.normal = normal;
-    out.world_pos = pos;
-    out.rise_alpha = r_alpha;
-    return out;
-}
-
-fn hash21(p: vec2<f32>) -> f32 {
-    let q = fract(p * vec2<f32>(123.34, 456.21));
-    let r = q + dot(q, q + 45.32);
-    return fract(r.x * r.y);
-}
-
-fn vnoise(p: vec2<f32>) -> f32 {
-    let i = floor(p);
-    let f = fract(p);
-    let u = f * f * (3.0 - 2.0 * f);
-    let a = hash21(i);
-    let b = hash21(i + vec2<f32>(1.0, 0.0));
-    let c = hash21(i + vec2<f32>(0.0, 1.0));
-    let d = hash21(i + vec2<f32>(1.0, 1.0));
-    return mix(mix(a, b, u.x), mix(c, d, u.x), u.y);
-}
-
-@fragment
-fn fs_main(in: VsOut) -> @location(0) vec4<f32> {
-    let sun = normalize(vec3<f32>(0.55, 0.80, 0.35));
-    let rim = normalize(vec3<f32>(-0.55, 0.45, -0.50));
-    let n = normalize(in.normal);
-    let ndl = max(dot(n, sun), 0.0);
-    let ndr = max(dot(n, rim), 0.0);
-    let wp = in.world_pos;
-
-    var base = in.color;
-    let is_top = smoothstep(0.55, 0.80, n.y);
-    let is_grass = smoothstep(0.02, 0.14, in.color.g - in.color.r) * is_top;
-
-    if (is_grass > 0.05) {
-        let macro_n = vnoise(wp.xz * 0.24);
-        let mid_n = vnoise(wp.xz * 1.15);
-        let fine_n = vnoise(wp.xz * 4.6 + vec2<f32>(mid_n * 0.8, -mid_n * 0.6));
-        let wdir = normalize(u.time_pad.yz + vec2<f32>(0.001, 0.0));
-        let wspd = u.time_pad.w;
-        let proj = dot(wp.xz, wdir);
-        let wave = sin(proj * 0.32 - u.time_pad.x * (1.7 + wspd * 0.95) + macro_n * 2.2) * 0.5 + 0.5;
-        let lush_warm = base * vec3<f32>(1.12, 1.06, 0.86);
-        let lush_cool = base * vec3<f32>(0.84, 0.98, 0.88);
-        var meadow = mix(lush_cool, lush_warm, macro_n * 0.72 + mid_n * 0.28);
-        meadow = meadow * (0.88 + fine_n * 0.22);
-        meadow = meadow * (0.94 + wave * 0.13);
-        base = mix(base, meadow, is_grass);
-    } else if (is_top > 0.5) {
-        let grain = vnoise(wp.xz * 3.4) * 0.6 + vnoise(wp.xz * 8.5) * 0.4;
-        base = base * (0.91 + grain * 0.16);
-    } else {
-        let strata = sin(wp.y * 4.2 + vnoise(wp.xz * 0.55) * 2.4) * 0.5 + 0.5;
-        base = base * (0.84 + strata * 0.24);
-    }
-
-    let lit = base * (0.44 + ndl * 0.72) + vec3<f32>(0.10, 0.14, 0.20) * ndr;
-    if (in.rise_alpha < 0.02) {
-        discard;
-    }
-    return vec4<f32>(lit, in.rise_alpha);
-}
-"#;
-
-const BOX_SHADER: &str = r#"
-struct Uniforms {
-    view_proj: mat4x4<f32>,
-    time_pad: vec4<f32>,
-    cam_pos: vec4<f32>,
-    rise_chunks: array<vec4<f32>, 4>,
-};
-@group(0) @binding(0) var<uniform> u: Uniforms;
-
-struct VsOut {
-    @builtin(position) clip_pos: vec4<f32>,
-    @location(0) color: vec4<f32>,
-    @location(1) normal: vec3<f32>,
-    @location(2) emissive: f32,
-    @location(3) local_pos: vec3<f32>,
-    @location(4) style_id: f32,
-    @location(5) world_pos: vec3<f32>,
-};
-
-fn rot_x(v: vec3<f32>, a: f32) -> vec3<f32> {
-    let c = cos(a);
-    let s = sin(a);
-    return vec3<f32>(v.x, v.y * c - v.z * s, v.y * s + v.z * c);
-}
-
-fn rot_y(v: vec3<f32>, a: f32) -> vec3<f32> {
-    let c = cos(a);
-    let s = sin(a);
-    return vec3<f32>(v.x * c + v.z * s, v.y, -v.x * s + v.z * c);
-}
-
-fn rot_z(v: vec3<f32>, a: f32) -> vec3<f32> {
-    let c = cos(a);
-    let s = sin(a);
-    return vec3<f32>(v.x * c - v.y * s, v.x * s + v.y * c, v.z);
-}
-
-@vertex
-fn vs_main(
-    @location(0) pos: vec3<f32>,
-    @location(1) normal: vec3<f32>,
-    @location(2) inst_pos: vec4<f32>,
-    @location(3) inst_scale_yaw: vec4<f32>,
-    @location(4) inst_rot_xz: vec4<f32>,
-    @location(5) inst_col: vec4<f32>,
-) -> VsOut {
-    let scaled = pos * inst_scale_yaw.xyz;
-    let pitched = rot_x(scaled, inst_rot_xz.x);
-    let rolled = rot_z(pitched, inst_rot_xz.y);
-    let rotated = rot_y(rolled, inst_scale_yaw.w);
-    let n_rot = rot_y(rot_z(rot_x(normal, inst_rot_xz.x), inst_rot_xz.y), inst_scale_yaw.w);
-    let wp = rotated + inst_pos.xyz;
-
-    var out: VsOut;
-    out.clip_pos = u.view_proj * vec4<f32>(wp, 1.0);
-    out.color = inst_col;
-    out.normal = n_rot;
-    out.emissive = inst_rot_xz.z;
-    out.local_pos = pos;
-    out.style_id = inst_rot_xz.w;
-    out.world_pos = wp;
-    return out;
-}
-
-@fragment
-fn fs_main(in: VsOut) -> @location(0) vec4<f32> {
-    let sun = normalize(vec3<f32>(0.55, 0.80, 0.35));
-    let n = normalize(in.normal);
-    let v = normalize(u.cam_pos.xyz - in.world_pos);
-    let h = normalize(sun + v);
-    let ndl = max(dot(n, sun), 0.0);
-    let ndh = max(dot(n, h), 0.0);
-    let fres = pow(1.0 - max(dot(n, v), 0.0), 3.2);
-    let hemi = 0.34 + 0.22 * (n.y * 0.5 + 0.5);
-
-    var base = in.color.rgb;
-    var extra_em = in.emissive;
-    var spec_pow = 18.0;
-    var spec_str = 0.08;
-    var metalness = 0.0;
-
-    if (in.style_id > 0.5 && in.style_id < 1.5) {
-        let lp = in.local_pos;
-        let grain = sin(lp.x * 58.0 + lp.y * 44.0) * cos(lp.z * 52.0 - lp.y * 36.0) * 0.07;
-        base = base * (0.93 + grain);
-        spec_pow = 26.0;
-        spec_str = 0.22;
-        if (lp.z > 0.46 || lp.z < -0.46) {
-            let rib = step(0.84, fract((lp.y + 0.5) * 5.0));
-            let title_box = step(abs(lp.y - 0.14), 0.13) * step(abs(lp.x), 0.32);
-            let stamp = step(0.75, sin(lp.y * 26.0) * cos(lp.x * 22.0)) * title_box;
-            let foil = max(rib, stamp);
-            if (foil > 0.5) {
-                base = mix(base, vec3<f32>(0.90, 0.68, 0.20), 0.80);
-                spec_pow = 48.0;
-                spec_str = 0.65;
-                metalness = 0.75;
-            }
-        } else if (abs(lp.x) > 0.46) {
-            let bx = abs(lp.z);
-            let by = abs(lp.y);
-            let border = (step(0.36, bx) * step(bx, 0.42) * step(by, 0.42))
-                       + (step(0.36, by) * step(by, 0.42) * step(bx, 0.42));
-            if (border > 0.5) {
-                base = mix(base, vec3<f32>(0.88, 0.66, 0.20), 0.72);
-                spec_str = 0.52;
-                metalness = 0.65;
-            }
-        }
-    } else if (in.style_id > 1.5 && in.style_id < 2.5) {
-        let pages = step(0.55, fract((in.local_pos.x + 0.5) * 18.0));
-        base = base * (0.86 + pages * 0.14);
-        spec_str = 0.04;
-    } else if (in.style_id > 2.5 && in.style_id < 3.5) {
-        let lp = in.local_pos;
-        if (lp.y > 0.45) {
-            let p = lp.xz * 2.0;
-            let r = length(p);
-            let ang = atan2(p.y, p.x);
-            let ring1 = 1.0 - smoothstep(0.015, 0.032, abs(r - 0.86));
-            let ring2 = 1.0 - smoothstep(0.015, 0.030, abs(r - 0.74));
-            let glyph_band = step(0.75, r) * step(r, 0.85) * step(0.45, sin(ang * 24.0) * cos(r * 45.0));
-            let rune = clamp(ring1 + ring2 * 0.8 + glyph_band, 0.0, 1.0);
-            if (rune > 0.2) {
-                let pulse = 0.65 + 0.35 * sin(u.time_pad.x * 2.6 + ang * 4.0);
-                base = mix(base, vec3<f32>(0.96, 0.74, 0.24), rune * 0.85);
-                extra_em += rune * (0.45 * pulse + in.emissive * 1.4);
-            }
-        }
-    } else if (in.style_id > 3.5 && in.style_id < 4.5) {
-        let p = in.local_pos.xy * 2.0;
-        let r = length(p);
-        let ang = atan2(p.y, p.x);
-        let swirl = sin(ang * 4.0 + r * 10.0 - u.time_pad.x * 5.2) * 0.5 + 0.5;
-        let spiral2 = cos(ang * 3.0 - r * 7.5 - u.time_pad.x * 3.4) * 0.5 + 0.5;
-        let core = exp(-r * 2.2);
-        base = mix(vec3<f32>(0.24, 0.08, 0.42), vec3<f32>(0.88, 0.48, 1.0), swirl * 0.65 + spiral2 * 0.35);
-        base = mix(base, vec3<f32>(1.0, 0.88, 0.55), core * 0.85);
-        extra_em += 0.55 + swirl * 0.45 + core * 0.65;
-    } else if (in.style_id > 4.5 && in.style_id < 5.5) {
-        let brush = sin(in.local_pos.y * 62.0 + in.local_pos.x * 14.0) * 0.05;
-        base = base * (0.95 + brush);
-        spec_pow = 42.0;
-        spec_str = 0.78;
-        metalness = 0.82;
-    } else if (in.style_id > 5.5) {
-        let shimmer = 0.5 + 0.5 * sin(u.time_pad.x * 3.6 + in.local_pos.y * 12.0);
-        base = mix(base, vec3<f32>(0.72, 0.94, 1.0), fres * 0.65 + shimmer * 0.12);
-        spec_pow = 64.0;
-        spec_str = 0.95;
-        extra_em += fres * 0.35;
-    }
-
-    let spec = pow(ndh, spec_pow) * spec_str;
-    let spec_col = mix(vec3<f32>(1.0, 0.96, 0.88), base * 1.4, metalness);
-    let env_rim = mix(vec3<f32>(0.55, 0.68, 0.85), base * 1.35, metalness) * fres * (0.18 + metalness * 0.35);
-    let lit = base * (hemi + ndl * 0.62 + extra_em) + spec_col * spec + env_rim;
-    return vec4<f32>(lit, in.color.a);
-}
-"#;
 
 fn dot3(a: [f32; 3], b: [f32; 3]) -> f32 {
     a[0] * b[0] + a[1] * b[1] + a[2] * b[2]
@@ -693,6 +226,7 @@ struct GpuState {
     swarm: GpuBookSwarm,
     combat: GpuCombat,
     towers_2d: Towers2DRenderer,
+    shadow_map: ShadowMap,
     terrain_pipeline: wgpu::RenderPipeline,
     terrain_vbuf: wgpu::Buffer,
     terrain_vert_count: u32,
@@ -771,6 +305,7 @@ impl GpuState {
         let swarm = GpuBookSwarm::new(&device, &queue, postfx.offscreen_format, &world_grid, &telemetry_buf);
         let combat = GpuCombat::new(&device, postfx.offscreen_format, &world_grid, &swarm, telemetry_buf);
         let towers_2d = Towers2DRenderer::new(&device, &queue, postfx.offscreen_format, &combat.towers_buf);
+        let shadow_map = ShadowMap::new(&device, towers_2d.bind_group_layout(), swarm.render_bgl());
 
         let uniform_buf = device.create_buffer_init(&wgpu::util::BufferInitDescriptor {
             label: Some("scene_ubuf"),
@@ -805,7 +340,7 @@ impl GpuState {
         });
         let pl = device.create_pipeline_layout(&wgpu::PipelineLayoutDescriptor {
             label: None,
-            bind_group_layouts: &[&bgl],
+            bind_group_layouts: &[&bgl, &shadow_map.recv_bgl],
             push_constant_ranges: &[],
         });
 
@@ -854,7 +389,7 @@ impl GpuState {
 
         let b_shader = device.create_shader_module(wgpu::ShaderModuleDescriptor {
             label: Some("box_shader"),
-            source: wgpu::ShaderSource::Wgsl(BOX_SHADER.into()),
+            source: wgpu::ShaderSource::Wgsl(DIORAMA_SHADER.into()),
         });
         let box_pipeline = device.create_render_pipeline(&wgpu::RenderPipelineDescriptor {
             label: Some("box_pipeline"),
@@ -979,6 +514,7 @@ impl GpuState {
             swarm,
             combat,
             towers_2d,
+            shadow_map,
             terrain_pipeline,
             terrain_vbuf,
             terrain_vert_count: 0,
@@ -1581,7 +1117,23 @@ impl App {
         }
         if tel.heart_damage_delta > 0 && !self.game_over {
             self.pages = self.pages.saturating_sub(tel.heart_damage_delta);
+            self.world.great_book.rumble_timer = 0.85;
             self.vfx.add_shake((tel.heart_damage_delta as f32 * 0.12).min(0.55));
+            if let Some(gpu) = &self.gpu {
+                let mut cursor = (self.rng.next_f32() * 8192.0) as u32;
+                let gy = self.world.get_height_at(self.world.heart_x, self.world.heart_z);
+                let burst_y = gy + 1.4 + (self.world.great_book.tier.max(1) as f32) * 1.4;
+                let burst_cnt = (tel.heart_damage_delta * 8).clamp(8, 32);
+                gpu.world_grid.spawn_page_burst(
+                    &gpu.queue,
+                    &mut cursor,
+                    self.world.heart_x,
+                    burst_y,
+                    self.world.heart_z,
+                    burst_cnt,
+                    (self.rng.next_f32() * 1_000_000.0) as u32,
+                );
+            }
             self.vfx.spawn_popup(
                 self.world.heart_x,
                 self.world.great_book.summit_y + 0.6,
@@ -3063,6 +2615,10 @@ impl ApplicationHandler for App {
                         self.world.great_book.rise_anim =
                             (self.world.great_book.rise_anim - scaled / 0.85).max(0.0);
                     }
+                    if self.world.great_book.rumble_timer > 0.0 {
+                        self.world.great_book.rumble_timer =
+                            (self.world.great_book.rumble_timer - scaled).max(0.0);
+                    }
                     if self.world.great_book.shelf_pulse_timer > 0.0 {
                         self.world.great_book.shelf_pulse_timer =
                             (self.world.great_book.shelf_pulse_timer - scaled).max(0.0);
@@ -3082,6 +2638,12 @@ impl ApplicationHandler for App {
                         }
                     }
                     if !self.spawn_scratch.is_empty() {
+                        for b in self.spawn_scratch.iter().take(4) {
+                            self.vfx.spawn_falling_orb(
+                                [b.pos_yaw[0], b.pos_yaw[1] + 1.2, b.pos_yaw[2]],
+                                hex_rgba(0xdca8ff, 1.0),
+                            );
+                        }
                         if let Some(gpu) = &mut self.gpu {
                             gpu.swarm.spawn_batch(&gpu.queue, &self.spawn_scratch);
                             self.waves.spawn_grace = self.waves.spawn_grace.max(0.45);
@@ -3113,35 +2675,12 @@ impl ApplicationHandler for App {
                 }
                 self.vfx.update(real_dt);
                 self.vfx.update_couriers(active_sim_dt, &mut self.world.great_book);
+                let courier_cap = (self.towers.towers.len() / 2).clamp(1, self.world.great_book.max_couriers);
                 if active_sim_dt > 0.0
                     && self.alive_books > 0
+                    && self.vfx.couriers.len() < courier_cap
                     && !self.towers.towers.is_empty()
-                    && self.frame_idx % 90 == 0
-                {
-                    // Trigger Bookshelf blackhole gravity distortion ripples during combat
-                    for tw in &self.towers.towers {
-                        if !tw.sold && tw.type_id == TowerTypeId::Bookshelf {
-                            self.vfx.screen_ripples.push(render::diorama::ScreenRipple {
-                                x: tw.wx,
-                                y: tw.wy + 1.0,
-                                z: tw.wz,
-                                life: 0.75,
-                                max_life: 0.75,
-                                strength: 0.85,
-                            });
-                            if self.vfx.screen_ripples.len() > 4 {
-                                self.vfx.screen_ripples.remove(0);
-                            }
-                            self.vfx.spawn_ring(tw.wx, tw.wy + 0.6, tw.wz, tw.stats.range, hex_rgba(0x9a6bff, 0.85), 0.55);
-                            break;
-                        }
-                    }
-                }
-                if active_sim_dt > 0.0
-                    && self.alive_books > 0
-                    && self.vfx.couriers.len() < self.world.great_book.max_couriers
-                    && !self.towers.towers.is_empty()
-                    && self.frame_idx % 45 == 0
+                    && self.frame_idx % 240 == 0
                 {
                     let t_len = self.towers.towers.len();
                     let ti = self.rng.range_usize(t_len);
@@ -3396,6 +2935,7 @@ impl ApplicationHandler for App {
                         eye_pos,
                         self.sim_time,
                     );
+                    gpu.shadow_map.update(&gpu.queue, shaken_target, 52.0);
                     let paint_jobs = self.egui_ctx.tessellate(full_output.shapes, full_output.pixels_per_point);
                     let screen_desc = ScreenDescriptor {
                         size_in_pixels: [gpu.config.width, gpu.config.height],
@@ -3425,6 +2965,85 @@ impl ApplicationHandler for App {
                             gpu.combat.copy_telemetry_to_staging(&mut enc);
                         }
 
+                        // Pass 0.5: Directional Sun Shadow Map Pass
+                        {
+                            let mut srp = enc.begin_render_pass(&wgpu::RenderPassDescriptor {
+                                label: Some("shadow_pass"),
+                                color_attachments: &[],
+                                depth_stencil_attachment: Some(wgpu::RenderPassDepthStencilAttachment {
+                                    view: &gpu.shadow_map.depth_view,
+                                    depth_ops: Some(wgpu::Operations { load: wgpu::LoadOp::Clear(1.0), store: wgpu::StoreOp::Store }),
+                                    stencil_ops: None,
+                                }),
+                                ..Default::default()
+                            });
+                            if gpu.terrain_vert_count > 0 {
+                                srp.set_pipeline(&gpu.shadow_map.terrain_pipeline);
+                                srp.set_bind_group(0, &gpu.shadow_map.pass_bg, &[]);
+                                srp.set_vertex_buffer(0, gpu.terrain_vbuf.slice(..));
+                                srp.draw(0..gpu.terrain_vert_count, 0..1);
+                            }
+                            srp.set_pipeline(&gpu.shadow_map.diorama_pipeline);
+                            srp.set_bind_group(0, &gpu.shadow_map.pass_bg, &[]);
+                            if gpu.static_decor_box_count > 0 {
+                                srp.set_vertex_buffer(0, gpu.cube_vbuf.slice(..));
+                                srp.set_vertex_buffer(1, gpu.static_decor_box_buf.slice(..));
+                                srp.draw(0..CUBE_VERTS.len() as u32, 0..gpu.static_decor_box_count);
+                            }
+                            if gpu.static_decor_cyl_count > 0 {
+                                srp.set_vertex_buffer(0, gpu.cyl_vbuf.slice(..));
+                                srp.set_vertex_buffer(1, gpu.static_decor_cyl_buf.slice(..));
+                                srp.draw(0..gpu.cyl_vert_count, 0..gpu.static_decor_cyl_count);
+                            }
+                            if gpu.static_decor_sph_count > 0 {
+                                srp.set_vertex_buffer(0, gpu.sphere_vbuf.slice(..));
+                                srp.set_vertex_buffer(1, gpu.static_decor_sph_buf.slice(..));
+                                srp.draw(0..gpu.sphere_vert_count, 0..gpu.static_decor_sph_count);
+                            }
+                            if gpu.static_decor_rock_count > 0 {
+                                srp.set_vertex_buffer(0, gpu.rock_vbuf.slice(..));
+                                srp.set_vertex_buffer(1, gpu.static_decor_rock_buf.slice(..));
+                                srp.draw(0..gpu.rock_vert_count, 0..gpu.static_decor_rock_count);
+                            }
+                            if box_count > 0 {
+                                srp.set_vertex_buffer(0, gpu.cube_vbuf.slice(..));
+                                srp.set_vertex_buffer(1, gpu.dyn_box_buf.slice(..));
+                                srp.draw(0..CUBE_VERTS.len() as u32, 0..box_count);
+                            }
+                            if cyl_count > 0 {
+                                srp.set_vertex_buffer(0, gpu.cyl_vbuf.slice(..));
+                                srp.set_vertex_buffer(1, gpu.dyn_cyl_buf.slice(..));
+                                srp.draw(0..gpu.cyl_vert_count, 0..cyl_count);
+                            }
+                            if cone_count > 0 {
+                                srp.set_vertex_buffer(0, gpu.cone_vbuf.slice(..));
+                                srp.set_vertex_buffer(1, gpu.dyn_cone_buf.slice(..));
+                                srp.draw(0..gpu.cone_vert_count, 0..cone_count);
+                            }
+                            if sph_count > 0 {
+                                srp.set_vertex_buffer(0, gpu.sphere_vbuf.slice(..));
+                                srp.set_vertex_buffer(1, gpu.dyn_sph_buf.slice(..));
+                                srp.draw(0..gpu.sphere_vert_count, 0..sph_count);
+                            }
+                            if ring_count > 0 {
+                                srp.set_vertex_buffer(0, gpu.ring_vbuf.slice(..));
+                                srp.set_vertex_buffer(1, gpu.dyn_ring_buf.slice(..));
+                                srp.draw(0..gpu.ring_vert_count, 0..ring_count);
+                            }
+                            if gpu.towers_2d.count() > 0 {
+                                srp.set_pipeline(&gpu.shadow_map.towers_pipeline);
+                                srp.set_bind_group(0, &gpu.shadow_map.pass_bg, &[]);
+                                srp.set_bind_group(1, gpu.towers_2d.bind_group(), &[]);
+                                srp.set_vertex_buffer(0, gpu.towers_2d.vertex_buf().slice(..));
+                                srp.draw(0..6, 0..gpu.towers_2d.count());
+                            }
+                            srp.set_pipeline(&gpu.shadow_map.books_pipeline);
+                            srp.set_bind_group(0, &gpu.shadow_map.pass_bg, &[]);
+                            srp.set_bind_group(1, gpu.swarm.render_bg(), &[]);
+                            srp.set_vertex_buffer(0, gpu.swarm.vertex_buf().slice(..));
+                            srp.draw_indirect(gpu.swarm.draw_indirect_buf(), 0);
+                        }
+
                         // Pass 1: 3D Scene -> Offscreen Post-FX Target
                         {
                             let mut rp = enc.begin_render_pass(&wgpu::RenderPassDescriptor {
@@ -3449,15 +3068,16 @@ impl ApplicationHandler for App {
                             if gpu.terrain_vert_count > 0 {
                                 rp.set_pipeline(&gpu.terrain_pipeline);
                                 rp.set_bind_group(0, &gpu.bind_group, &[]);
+                                rp.set_bind_group(1, &gpu.shadow_map.recv_bg, &[]);
                                 rp.set_vertex_buffer(0, gpu.terrain_vbuf.slice(..));
                                 rp.draw(0..gpu.terrain_vert_count, 0..1);
                             }
 
-                            gpu.grass.draw(&mut rp);
                             gpu.trees.draw(&mut rp);
 
                             rp.set_pipeline(&gpu.box_pipeline);
                             rp.set_bind_group(0, &gpu.bind_group, &[]);
+                            rp.set_bind_group(1, &gpu.shadow_map.recv_bg, &[]);
                             if gpu.static_decor_box_count > 0 {
                                 rp.set_vertex_buffer(0, gpu.cube_vbuf.slice(..));
                                 rp.set_vertex_buffer(1, gpu.static_decor_box_buf.slice(..));

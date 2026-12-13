@@ -163,12 +163,6 @@ fn fs_main(in: VsOut) -> @location(0) vec4<f32> {
                 }
             }
         }
-        // Shape-matched silhouette shadow
-        let sh_uv = in.atlas_uv + vec2<f32>(-0.10 / 24.0, -0.06 / 8.0);
-        let sh_tex = textureSample(atlas_tex, atlas_samp, sh_uv, i32(in.seed_info.x));
-        if (sh_tex.a >= 0.35) {
-            return vec4<f32>(0.05, 0.05, 0.04, 1.0);
-        }
         discard;
     }
 

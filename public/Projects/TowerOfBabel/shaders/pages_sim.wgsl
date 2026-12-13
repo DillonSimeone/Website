@@ -112,9 +112,10 @@ fn step_pages(@builtin(global_invocation_id) gid: vec3<u32>) {
     let wind_vz = wdir.y * wspd;
 
     let g_pre = sample_ground(p.pos_scale.x, p.pos_scale.z);
+    let is_harvested = p.rot_meta.w >= 999.0;
     let is_airborne = (!g_pre.on_island) || (p.pos_scale.y > g_pre.height + 0.06);
 
-    if (is_airborne) {
+    if (is_airborne && !is_harvested) {
         // Gravity + light paper aerodynamic flutter lift
         let flutter_lift = sin(params.time * 6.5 + seed) * 1.85 + 1.35;
         p.vel_life.y += (-5.8 + flutter_lift) * dt;
@@ -136,22 +137,13 @@ fn step_pages(@builtin(global_invocation_id) gid: vec3<u32>) {
     p.pos_scale.y += p.vel_life.y * dt;
     p.pos_scale.z += p.vel_life.z * dt;
 
-    // Terrain grounding & gust skittering
+    // Terrain grounding: pages stay fixed in place once settled on the ground
     let g_post = sample_ground(p.pos_scale.x, p.pos_scale.z);
-    if (g_post.on_island && p.pos_scale.y <= g_post.height + 0.045) {
+    if (!is_harvested && g_post.on_island && p.pos_scale.y <= g_post.height + 0.045) {
         p.pos_scale.y = g_post.height + 0.045;
-        if (p.vel_life.y < 0.0) {
-            p.vel_life.y = 0.0;
-        }
-        let damp = exp(-6.5 * dt);
-        let gust_push = max(0.0, wspd - 1.55);
-        p.vel_life.x = p.vel_life.x * damp + wind_vx * gust_push * 0.45 * dt;
-        p.vel_life.z = p.vel_life.z * damp + wind_vz * gust_push * 0.45 * dt;
-
-        // Occasional strong gust lifts grounded page slightly
-        if (gust_push > 0.65 && sin(params.time * 5.0 + seed * 2.3) > 0.92) {
-            p.vel_life.y = 1.4 + gust_push * 0.5;
-        }
+        p.vel_life.x = 0.0;
+        p.vel_life.y = 0.0;
+        p.vel_life.z = 0.0;
 
         // Flatten pitch/roll gently onto ground while keeping yaw
         let rot_damp = exp(-7.5 * dt);

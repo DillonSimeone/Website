@@ -123,14 +123,6 @@ fn fs_main(in: VsOut) -> @location(0) vec4<f32> {
     let selected = (in.flags & 1u) != 0u;
 
     if (texel.a < 0.35) {
-        // Silhouette-matched ground shadow near the base
-        if (in.local_uv.y < 0.05) {
-            let sh_uv = in.atlas_uv + vec2<f32>(-0.08 / 24.0, -0.04 / 8.0);
-            let sh_tex = textureSample(atlas_tex, atlas_samp, sh_uv, i32(in.kind));
-            if (sh_tex.a >= 0.35) {
-                return vec4<f32>(0.05, 0.05, 0.04, 1.0);
-            }
-        }
         discard;
     }
 

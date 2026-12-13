@@ -676,6 +676,40 @@ impl GpuWorldGrid {
         queue.write_buffer(&self.page_cursor_buf, 0, bytemuck::bytes_of(&0u32));
     }
 
+    /// Scatters a burst of loose parchment pages into the GPU page ring-buffer.
+    pub fn spawn_page_burst(
+        &self,
+        queue: &wgpu::Queue,
+        cursor: &mut u32,
+        x: f32,
+        y: f32,
+        z: f32,
+        count: u32,
+        seed: u32,
+    ) {
+        let mut s = seed.wrapping_add(0x9e3779b9);
+        let mut next_f32 = || -> f32 {
+            s ^= s << 13;
+            s ^= s >> 17;
+            s ^= s << 5;
+            (s & 0x00ff_ffff) as f32 / 16_777_216.0
+        };
+        let stride = std::mem::size_of::<GpuPage>() as u64;
+        for i in 0..count {
+            let ang = (i as f32 / count.max(1) as f32) * std::f32::consts::TAU + next_f32() * 0.7;
+            let spd = 2.6 + next_f32() * 3.2;
+            let page = GpuPage {
+                pos_scale: [x + ang.cos() * 1.4, y + next_f32() * 0.9, z + ang.sin() * 1.4, 1.0],
+                vel_life: [ang.cos() * spd, 3.2 + next_f32() * 3.0, ang.sin() * spd, 22.0],
+                rot_meta: [next_f32() * 6.28, next_f32() * 6.28, next_f32() * 6.28, (i % 6) as f32],
+            };
+            let idx = *cursor % MAX_GPU_PAGES;
+            *cursor = cursor.wrapping_add(1);
+            queue.write_buffer(&self.pages_buf, idx as u64 * stride, bytemuck::bytes_of(&page));
+        }
+        queue.write_buffer(&self.page_cursor_buf, 0, bytemuck::bytes_of(cursor));
+    }
+
     pub fn update_sim_params(&self, queue: &wgpu::Queue, params: &SimParams) {
         queue.write_buffer(&self.sim_params_buf, 0, bytemuck::bytes_of(params));
     }
