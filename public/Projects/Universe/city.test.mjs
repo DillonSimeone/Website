@@ -1,5 +1,5 @@
-// Node 24. Set THREE_MODULE to a local r160 three.module.js outside the project.
-import {registerHooks} from 'node:module';
+// Node 24. Run npm install --prefix .universe-tests once.
+import {registerHooks,createRequire} from 'node:module';
 import {pathToFileURL} from 'node:url';
 import {readFileSync,writeFileSync} from 'node:fs';
 import {execFileSync} from 'node:child_process';
@@ -8,12 +8,13 @@ import {join} from 'node:path';
 import assert from 'node:assert/strict';
 import test from 'node:test';
 import {normalize} from './data.mjs';
+import {diagnostics} from './diagnostics.mjs';
 
 
 registerHooks({
     resolve(specifier,context,next){
         if(['./glass.js','./interiors.js','./ghosts.js','./weather.js','./hud.js','./city.js','./tower.js','./lighting.js','./facade.js','./surfaces.js','./celestial.js','./render.js','./post.js'].includes(specifier)) return {...next(specifier,context),format:'module'};
-        return specifier==='three' && process.env.THREE_MODULE?{url:pathToFileURL(process.env.THREE_MODULE).href,shortCircuit:true}:next(specifier,context);
+        return specifier==='three'?{url:process.env.THREE_MODULE?pathToFileURL(process.env.THREE_MODULE).href:new URL('./.universe-tests/node_modules/three/build/three.module.js',import.meta.url).href,shortCircuit:true}:next(specifier,context);
     }
 });
 const {link}=await import('./hud.js');
@@ -22,7 +23,7 @@ const D=await import('./directory.mjs');
 const I=await import('./interiors.js'),Glass=await import('./glass.js');
 const {City}=await import('./city.js');
 const {uniforms,fields,deform,vertexShader,fragmentShader}=await import('./tower.js');
-assert.equal(T.REVISION,'160');
+assert.equal(T.REVISION,'187');
 const data=normalize(JSON.parse(readFileSync('universe-data.json','utf8').replace(/^\uFEFF/,'')));
 import {procession} from './procession.mjs';
 import {climate} from './atmosphere.mjs';
@@ -32,6 +33,43 @@ const city=new City(data,uniforms());
 const camera=new T.PerspectiveCamera(60,16/9,.08,8000);
 const ray=new T.Raycaster();
 const matrix=new T.Matrix4();
+
+test('only the hem has open edges on the connected ghost shell',()=>{
+    const u=uniforms(),mesh=G.processionMesh(data.procession.routes,u);
+    const g=mesh.geometry,edges=new Map();
+    g.index.array.forEach((a,i,index)=>{
+        const b=index[i%3===2?i-2:i+1];
+        const key=Math.min(a,b)*g.attributes.position.count+Math.max(a,b);
+        edges.set(key,(edges.get(key)??0)+1);
+    });
+    let open=0;
+    for(const [key,count] of edges){
+        if(count===2)continue;
+        assert.equal(count,1);
+        assert.equal(g.attributes.position.getY(key%g.attributes.position.count),0);
+        open++;
+    }
+    assert.equal(open,24);
+    assert.equal(mesh.material.side,T.FrontSide);
+    mesh.dispose();
+    g.dispose();
+    mesh.material.dispose();
+    u.uRoutes.value.dispose();
+});
+
+test('frame reports ignore suspended tabs and adaptive scale waits for sustained load',()=>{
+    const reports=[],changes=[];
+    const sample=diagnostics(new URLSearchParams('scale=auto'),r=>reports.push(r),d=>changes.push(d));
+    sample(60,false);
+    for(let i=0;i<160;i++)sample(1/32,true);
+    assert.equal(reports[0].p95Ms,31.25);
+    assert.equal(reports[0].fps,32);
+    assert.deepEqual(changes,[]);
+    for(let i=0;i<160;i++)sample(1/32,true);
+    assert.deepEqual(changes,[-.1]);
+    for(let i=0;i<1920;i++)sample(1/64,true);
+    assert.deepEqual(changes,[-.1,.1]);
+});
 
 test('catalog IDs, both indexed shells, normals, portals and lot bounds',()=>{
     assert.equal(city.total,7078);
@@ -103,7 +141,7 @@ test('fixed aerial and street submission counts, hysteresis and frustum',()=>{
         assert.ok(city.draws>0 && city.visible<=city.total);
     }
     const c=city.chunks[0],center=c.bounds.getCenter(new T.Vector3());
-    for(const [distance,near] of [[200,false],[150,false],[130,true],[150,true],[170,false]]){
+    for(const [distance,near] of [[200,false],[110,false],[90,true],[110,true],[130,false]]){
         camera.position.copy(center);
         camera.position.y=c.bounds.max.y+distance;
         camera.lookAt(center);
@@ -144,7 +182,7 @@ test('compact prefix, reappearance, filtering, recency and links',()=>{
     filter.seek(4);
     assert.equal(filter.total,1);
     assert.equal(filter.records[1].slot,0);
-    assert.equal(link(local,local.files[1]),'https://dillonsimeone.com/A/index.html');
+    assert.equal(link(local,local.files[1]),'https://dillonsimeone.com/A/sub/b.png');
     filter.dispose();
 });
 
@@ -209,7 +247,9 @@ test('closed routes have uniform spacing, continuous tangents and swept clearanc
     }
 });
 
-test('offline GLSL ES 3 link with r160 built-ins',{skip:!process.env.GLSLANG},()=>{
+const validator=process.env.GLSLANG??(process.platform==='win32'&&process.arch==='x64'?
+    createRequire(new URL('./.universe-tests/package.json',import.meta.url))('glslang-validator-prebuilt-predownloaded').path:null);
+test('offline GLSL ES 3 link with r187 built-ins',{skip:!validator},()=>{
     const common='#version 300 es\nprecision highp float;\nprecision highp int;\n';
     const vert=join(tmpdir(),'universe.vert'),frag=join(tmpdir(),'universe.frag');
     for(const [vs,fs] of [[vertexShader,fragmentShader],[vertexShader,R.transmission],
@@ -222,7 +262,7 @@ test('offline GLSL ES 3 link with r160 built-ins',{skip:!process.env.GLSLANG},()
     writeFileSync(vert,common+'in vec3 position,normal,instanceColor; uniform vec3 cameraPosition; in vec2 uv; in mat4 instanceMatrix; uniform mat4 projectionMatrix,viewMatrix,modelMatrix;\n'+vs);
     writeFileSync(frag,common+'uniform vec3 cameraPosition;\n'+T.ShaderChunk.colorspace_pars_fragment+
         '\nvec4 linearToOutputTexel(vec4 v){return sRGBTransferOETF(v);}\n'+fs);
-    execFileSync(process.env.GLSLANG,['-l',vert,frag],{stdio:'inherit'});
+    execFileSync(validator,['-l',vert,frag],{stdio:'inherit'});
     }
 });
 
@@ -279,6 +319,7 @@ test('grid ownership, radius coverage, opposing pairs and timeline changes',()=>
     }
     console.log({candidates:g.count,overflow:g.overflow,opposingCells:count});
     assert.ok(count>0&&g.count>=256&&g.overflow>0);
+    assert.ok(g.crowded>0&&g.crowded<=g.overflow&&g.crowded<g.lit);
     g.dispose();
     const small=new City(normalize({version:1,asOf:3,files:[{path:'a',size:7,history:[[1,7,1,0],[2,null,null,null]]}]}),u);
     const h=grid(small,u);
@@ -300,7 +341,7 @@ test('grid ownership, radius coverage, opposing pairs and timeline changes',()=>
     small.dispose();
 });
 
-test('r160 cube cameras, mip schedule, passes and resize without a GPU',()=>{
+test('r187 cube cameras, mip schedule, passes and resize without a GPU',()=>{
     const u=uniforms(), scene=new T.Scene();
     const model=new City(data,u);
     scene.add(model.group);
@@ -372,6 +413,19 @@ test('r160 cube cameras, mip schedule, passes and resize without a GPU',()=>{
     calls.length=0;
     passes.render(camera);
     assert.equal(calls.length,11);
+    passes.stats();
+    for(let i=0;i<2;i++)passes.render(camera,null,.05);
+    // Switching from undefined to null invalidates the previous room key.
+    assert.equal(passes.stats().reflections,1);
+    passes.render(camera,null,.05);
+    camera.position.x+=6;
+    passes.render(camera,null,.05);
+    const moved=passes.stats();
+    assert.equal(moved.reflections,2);
+    assert.equal(moved.mid,1);
+    assert.equal(moved.near,0);
+    passes.render(camera,null,.05);
+    assert.equal(passes.stats().near,1);
     calls.length=0;
     C.phaseAt(u,.5);
     camera.position.set(0,600,600);
@@ -442,7 +496,7 @@ test('directory paging, file inspection, up, toggle and resource cleanup',t=>{
     const mesh=room.group.children[0];
     for(const item of [mesh.geometry,mesh.material,mesh.material.map])item.addEventListener('dispose',()=>disposed++);
     const click=(x,y)=>board.pick({intersectObject:()=>[{uv:{x,y:1-y/768}}]});
-    click(.5,140);
+    assert.equal(board.folder,'/app/src/');
     click(.9,725);
     click(.5,140);
     assert.equal(picked,7);
@@ -450,8 +504,10 @@ test('directory paging, file inspection, up, toggle and resource cleanup',t=>{
     click(.5,140);
     assert.equal(picked,0);
     click(.1,45);
+    assert.equal(board.folder,'/app/');
+    click(.5,140);
     click(.5,220);
-    assert.equal(picked,0);
+    assert.equal(picked,1);
     board.toggle();
     assert.equal(click(.5,140),false);
     board.dispose();
@@ -475,6 +531,15 @@ test('baked Git catalog loads, scrubs and restores the committed tree',()=>{
         assert.ok(count>0);
     }
     assert.ok(u.uLights.value.image.height<=2048);
+    const opening=new T.PerspectiveCamera(60,1528/732,.08,8000);
+    model.startView(opening);
+    model.update(opening);
+    assert.ok(model.visible>0&&model.visible<model.total);
+    for(const r of model.records){
+        if(r.state)assert.ok(Math.abs(r.z-opening.position.z)>r.width*Math.SQRT1_2);
+    }
+    console.log('Opening view',model.visible,'of',model.total,'towers,',model.draws,'draws.',
+        lighting.crowded,'of',lighting.lit,'lit cells exceed four lamps.',lighting.overflow,'discarded assignments.');
     lighting.dispose();
     model.dispose();
 });

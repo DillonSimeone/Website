@@ -73,7 +73,7 @@
 
         <div id="controls-hint" class="panel">
             <div class="panel-content">
-                <p><strong>W/A/S/D:</strong> Move Camera</p>
+                <p><strong>W/A/S/D:</strong> Move Camera <span class="boost-hint">· Shift to sprint</span></p>
                 <p><strong>Q/E:</strong> Rotate</p>
                 <p><strong>F/R:</strong> Down/Up</p>
                 <p><strong>R-CLICK (Hold):</strong> Look Around</p>
@@ -108,8 +108,17 @@
     <script type="importmap">
         {
             "imports": {
-                "three": "https://unpkg.com/three@0.160.0/build/three.module.js",
-                "three/addons/": "https://unpkg.com/three@0.160.0/examples/jsm/"
+                "three": "https://unpkg.com/three@0.187.0/build/three.module.js",
+                "three/addons/": "https://unpkg.com/three@0.187.0/examples/jsm/"
+            },
+            "scopes": {
+                "./legacy.js": {
+                    "three": "https://unpkg.com/three@0.160.0/build/three.module.js",
+                    "three/addons/": "https://unpkg.com/three@0.160.0/examples/jsm/"
+                },
+                "https://unpkg.com/three@0.160.0/": {
+                    "three": "https://unpkg.com/three@0.160.0/build/three.module.js"
+                }
             }
         }
     </script>

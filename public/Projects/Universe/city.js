@@ -209,6 +209,13 @@ export class City {
         }
     }
 
+    startView(camera) {
+        // Keep the initial sightline over the central avenue on every snapshot.
+        const span=this.extent.max.x-this.extent.min.x;
+        camera.position.set(-Math.min(96,span*.25),12,this.avenue);
+        camera.lookAt(55,5,this.avenue);
+    }
+
     update(camera) {
         camera.updateMatrixWorld();
         this.frustum.setFromProjectionMatrix(this.projection.multiplyMatrices(camera.projectionMatrix,camera.matrixWorldInverse));
@@ -216,7 +223,7 @@ export class City {
         for(const c of this.chunks){
             c.mesh.visible=c.mesh.count>0 && this.frustum.intersectsBox(c.bounds);
             if(!c.mesh.visible) continue;
-            c.near=c.bounds.distanceToPoint(camera.position)<(c.near?165:135);
+            c.near=c.bounds.distanceToPoint(camera.position)<(c.near?125:95);
             c.mesh.geometry=c.levels[+c.near];
             this.visible+=c.mesh.count;
             this.draws++;

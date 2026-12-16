@@ -34,6 +34,10 @@ export function directory(city,room,camera,inspect){
     room.group.add(board);
     const rows=7,stack=[];
     let folder=root,page=0,list=[],time,selected=file.id;
+    for(const part of file.path.slice(root.length).split('/').slice(0,-1)){
+        stack.push({folder,page:0});
+        folder+=part+'/';
+    }
     function label(value,x,y,color,limit=915){
         ctx.fillStyle=color;
         if(ctx.measureText(value).width>limit){
@@ -49,7 +53,7 @@ export function directory(city,room,camera,inspect){
         ctx.lineWidth=5;
         ctx.strokeRect(5,5,1014,758);
         ctx.font='bold 36px monospace';
-        label(stack.length?'‹  '+folder.slice(root.length-1):'PROJECT FILES  '+(root==='/'?city.data.repo??'/':root.split('/').at(-2)),42,73,gold);
+        label(stack.length?'‹  '+folder:'PROJECT FILES  '+(root==='/'?city.data.repo??'/':root.split('/').at(-2)),42,73,gold);
         for(let i=0;i<rows;i++){
             const item=list[page*rows+i];
             if(!item)break;
@@ -65,8 +69,10 @@ export function directory(city,room,camera,inspect){
         map.needsUpdate=true;
     }
     function refresh(){
+        const initial=time===undefined;
         time=city.time;
         list=entries(city,folder);
+        if(initial)page=Math.max(0,Math.floor(list.findIndex(item=>item.id===selected)/rows));
         page=Math.min(page,Math.max(0,Math.ceil(list.length/rows)-1));
         paint();
     }
@@ -112,7 +118,7 @@ export function directory(city,room,camera,inspect){
         }
         return true;
     }
-    return {update,pick,get visible(){return board.visible;},
+    return {update,pick,get folder(){return folder;},get visible(){return board.visible;},
         toggle(){board.visible=!board.visible;},
         dispose(){board.removeFromParent();board.geometry.dispose();board.material.dispose();map.dispose();}};
 }
