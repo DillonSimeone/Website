@@ -5,11 +5,21 @@
 
 export const PERK_POOL = [
   {
+    id: 'cartographer', name: 'Cartographer', category: 'Exploration', rarity: 'common',
+    desc: 'Chart walls 50% farther away and earn double XP for every five new rooms surveyed.',
+    apply: player => { player.cartographer = true; }
+  },
+  {
+    id: 'linked_drills', name: 'Survey Relay', category: 'Exploration', rarity: 'rare',
+    desc: 'Every five new rooms boost your mining and all rover drills by 50% for 20 seconds.',
+    apply: player => { player.linkedDrills = true; }
+  },
+  {
     id: 'heavy_strike',
     name: 'Sledgehammer Cleave',
     category: 'Structural Demolition',
     rarity: 'common',
-    desc: '+50% Harvest damage against all walls and structural fixtures.',
+    desc: 'Deal 50% more mining damage.',
     apply: (player) => {
       player.harvestPower *= 1.5;
     }
@@ -19,7 +29,7 @@ export const PERK_POOL = [
     name: 'Electrical Salvager',
     category: 'Structural Demolition',
     rarity: 'rare',
-    desc: 'Fluorescent ballasts yield double copper wiring and rare capacitors.',
+    desc: 'Recover double copper and extra ballasts from electrical salvage.',
     apply: (player) => {
       player.doubleElectrical = true;
     }
@@ -29,7 +39,7 @@ export const PERK_POOL = [
     name: 'Kinetic Leech',
     category: 'Combat Adaptation',
     rarity: 'rare',
-    desc: 'Slaying any entity restores +5 Integrity HP and permanently increases all weapon & melee damage by +15%.',
+    desc: 'Deal 15% more damage in combat. Each kill restores 5 health.',
     apply: (player) => {
       player.lifestealOnKill = (player.lifestealOnKill || 0) + 5;
       player.weaponDamageBonus = (player.weaponDamageBonus || 1.0) * 1.15;
@@ -40,7 +50,7 @@ export const PERK_POOL = [
     name: 'Void Stalker',
     category: 'Spatial Glitching',
     rarity: 'rare',
-    desc: 'Moving through unlit, dark areas increases sprint speed by +40%.',
+    desc: 'Move 25% faster.',
     apply: (player) => {
       player.speedMultiplier *= 1.25;
     }
@@ -50,7 +60,7 @@ export const PERK_POOL = [
     name: 'Noclip Phase',
     category: 'Spatial Glitching',
     rarity: 'glitched',
-    desc: 'Press [Q] to warp-phase 4.2 meters forward directly through unbroken walls.',
+    desc: 'Press Q to slip 4.2 m forward through walls.',
     apply: (player) => {
       player.hasPhase = true;
     }
@@ -60,7 +70,7 @@ export const PERK_POOL = [
     name: 'Crawlspace Climber',
     category: 'Spatial Glitching',
     rarity: 'rare',
-    desc: 'Enhanced vertical thrust enables leaping through ceiling breaches into the crawlspace rafters.',
+    desc: 'Jump high enough to reach openings in the ceiling.',
     apply: (player) => {
       player.jumpSpeed = 11.5;
     }
@@ -70,7 +80,7 @@ export const PERK_POOL = [
     name: 'Efficient Fabrication',
     category: 'Improvised Engineering',
     rarity: 'common',
-    desc: 'Reduces all workbench crafting resource costs by 30%.',
+    desc: 'Spend 30% fewer materials on crafting and upgrades, rounded up per material.',
     apply: (player, crafting) => {
       crafting.costDiscount = 0.7;
     }
@@ -80,7 +90,7 @@ export const PERK_POOL = [
     name: 'Ballast Dynamo',
     category: 'Improvised Engineering',
     rarity: 'rare',
-    desc: 'Conduit Lantern projects a 2x wider high-intensity luminescent beam.',
+    desc: 'Brighten your shoulder lamp and extend its reach to 28 m.',
     apply: (player) => {
       player.lanternIntensity = 4.0;
       player.lanternRange = 28;
@@ -95,7 +105,7 @@ export const PERK_POOL = [
     name: 'Ambient Siphon',
     category: 'Improvised Engineering',
     rarity: 'rare',
-    desc: 'Passively absorbs stray electromagnetic voltage from buzzing fluorescent ballasts (+XP near lights).',
+    desc: 'Gain XP near working lights.',
     apply: (player) => {
       player.ambientSiphon = true;
     }
@@ -105,7 +115,7 @@ export const PERK_POOL = [
     name: 'Entropic Graviton',
     category: 'Resource Magnetism',
     rarity: 'common',
-    desc: 'Triples raw material vacuum range and pulls items across rooms.',
+    desc: 'Collect salvage from 2.6 times farther away. Items travel 80% faster.',
     apply: (player) => {
       player.magnetRange *= 2.6;
       player.magnetSpeed *= 1.8;
@@ -116,7 +126,7 @@ export const PERK_POOL = [
     name: 'Salvage Reconstitution',
     category: 'Resource Magnetism',
     rarity: 'glitched',
-    desc: '+50% bonus XP gain from all demolition and crafting actions.',
+    desc: 'Earn 50% more XP.',
     apply: (player, crafting, prog) => {
       prog.xpMultiplier *= 1.5;
     }
@@ -126,7 +136,7 @@ export const PERK_POOL = [
     name: 'Kinetic Shockwave',
     category: 'Structural Demolition',
     rarity: 'glitched',
-    desc: 'Breaking any structure deals 35% splash demolition damage to adjacent blocks within 2.2m.',
+    desc: 'Breaking a structure hits nearby blocks for 35% of your mining power.',
     apply: (player) => {
       player.splashDamageRatio += 0.35;
     }
@@ -136,7 +146,7 @@ export const PERK_POOL = [
     name: 'Shaped Blast Matrix',
     category: 'Structural Demolition',
     rarity: 'rare',
-    desc: 'Breaching Charges gain +45% blast radius and deal +50% explosive damage to nearby entities.',
+    desc: 'Increase charge radius and blast damage by 45%.',
     apply: (player) => {
       player.blastRadiusBonus = (player.blastRadiusBonus || 1.0) * 1.45;
     }
@@ -146,7 +156,7 @@ export const PERK_POOL = [
     name: 'Low-Gravity Anomaly',
     category: 'Spatial Glitching',
     rarity: 'glitched',
-    desc: 'Reduces local gravity by 28% for extended air-time and effortless vertical leaps.',
+    desc: 'Reduce gravity by 28% for longer jumps.',
     apply: (player) => {
       player.gravityScale *= 0.72;
     }
@@ -156,7 +166,7 @@ export const PERK_POOL = [
     name: 'Blink Echo',
     category: 'Spatial Glitching',
     rarity: 'rare',
-    desc: 'Unlocks/upgrades Noclip Phase [Q] to warp 7.0 meters forward through unbroken walls.',
+    desc: 'Press Q to slip 7 m forward through walls.',
     apply: (player) => {
       player.hasPhase = true;
       player.phaseDistance = Math.max(player.phaseDistance, 7.0);
@@ -167,7 +177,7 @@ export const PERK_POOL = [
     name: 'Kinetic Overdrive',
     category: 'Spatial Glitching',
     rarity: 'common',
-    desc: '+20% Base movement speed and +25% jump velocity.',
+    desc: 'Move 20% faster and jump with 25% more lift.',
     apply: (player) => {
       player.speedMultiplier *= 1.2;
       player.jumpSpeed *= 1.25;
@@ -178,7 +188,7 @@ export const PERK_POOL = [
     name: 'Fortified Architecture',
     category: 'Improvised Engineering',
     rarity: 'common',
-    desc: 'Deployed Barricades have 2.5x durability and crafting yields +15% extra XP.',
+    desc: 'Barricades last 2.5 times as long under attack. Earn 15% more XP.',
     apply: (player, crafting, prog) => {
       player.barricadeMaxHp *= 2.5;
       prog.xpMultiplier *= 1.15;
@@ -189,7 +199,7 @@ export const PERK_POOL = [
     name: 'Thermal Overclock',
     category: 'Improvised Engineering',
     rarity: 'rare',
-    desc: '+30% Harvest speed whenever your Conduit Lantern [F] is active.',
+    desc: 'Deal 30% more mining damage while your lantern is on.',
     apply: (player) => {
       player.thermalOverclock = true;
     }
@@ -199,7 +209,7 @@ export const PERK_POOL = [
     name: 'Quantum Recycler',
     category: 'Resource Magnetism',
     rarity: 'glitched',
-    desc: '25% chance on any block break to instantly duplicate all dropped resources.',
+    desc: 'Each block has a 25% chance to drop double salvage.',
     apply: (player) => {
       player.quantumRecycler = true;
     }
@@ -209,7 +219,7 @@ export const PERK_POOL = [
     name: 'Singularity Pull',
     category: 'Resource Magnetism',
     rarity: 'rare',
-    desc: '+100% Vacuum magnet range and +60% pull velocity.',
+    desc: 'Double pickup range. Salvage travels 60% faster.',
     apply: (player) => {
       player.magnetRange *= 2.0;
       player.magnetSpeed *= 1.6;
@@ -220,7 +230,7 @@ export const PERK_POOL = [
     name: 'Swarm Telemetry',
     category: 'Autonomous Robotics',
     rarity: 'rare',
-    desc: 'All Salvage Mining Rovers move +60% faster and drill +75% faster.',
+    desc: 'Rovers move 60% faster and drill 75% faster.',
     apply: (player) => {
       player.roverSpeedBonus *= 1.6;
       player.roverHarvestBonus *= 1.75;
@@ -231,7 +241,7 @@ export const PERK_POOL = [
     name: 'Twin-Core Fabricator',
     category: 'Autonomous Robotics',
     rarity: 'glitched',
-    desc: 'Immediately deploys a free Salvage Mining Rover Bot and boosts rover drill speed +35%.',
+    desc: 'Deploy a free rover. All rovers gain 35% drilling power.',
     apply: (player) => {
       player.roverHarvestBonus *= 1.35;
       if (player.spawnRover) player.spawnRover();
@@ -246,7 +256,7 @@ export const REPEATABLE_PERKS = [
     category: 'Infinite Overclock',
     rarity: 'rare',
     repeatable: true,
-    desc: '+18% Permanent Harvest Power across all tools.',
+    desc: 'Gain 18% mining power.',
     apply: (player) => {
       player.harvestPower *= 1.18;
     }
@@ -257,7 +267,7 @@ export const REPEATABLE_PERKS = [
     category: 'Infinite Overclock',
     rarity: 'common',
     repeatable: true,
-    desc: '+12% Permanent Movement Speed.',
+    desc: 'Move 12% faster.',
     apply: (player) => {
       player.speedMultiplier *= 1.12;
     }
@@ -268,7 +278,7 @@ export const REPEATABLE_PERKS = [
     category: 'Infinite Overclock',
     rarity: 'glitched',
     repeatable: true,
-    desc: '+20% Permanent XP Gain Multiplier.',
+    desc: 'Earn 20% more XP.',
     apply: (player, crafting, prog) => {
       prog.xpMultiplier *= 1.20;
     }
@@ -281,7 +291,6 @@ export class LevelupSystem {
     this.unlockedPerks = new Set();
     this.modalEl = document.getElementById('levelup-modal');
     this.deckEl = document.getElementById('card-deck-el');
-    this.dockEl = document.getElementById('perks-dock');
     this.currentChoices = [];
     this.isOpen = false;
   }
@@ -293,8 +302,13 @@ export class LevelupSystem {
     }
     if (available.length === 0) return false;
 
-    const shuffled = [...available].sort(() => 0.5 - Math.random());
-    const choices = shuffled.slice(0, 3);
+    const shuffled = [...available];
+    for (let i = shuffled.length - 1; i > 0; i--) {
+      const j = Math.floor(Math.random() * (i + 1));
+      [shuffled[i], shuffled[j]] = [shuffled[j], shuffled[i]];
+    }
+    const field = shuffled.find(p => p.category === 'Exploration' || p.category === 'Structural Demolition');
+    const choices = field ? [field, ...shuffled.filter(p => p !== field).slice(0, 2)] : shuffled.slice(0, 3);
     this.currentChoices = choices;
     this.isOpen = true;
 
@@ -333,13 +347,6 @@ export class LevelupSystem {
       this.unlockedPerks.add(perk.id);
     }
     this.modalEl.classList.remove('visible');
-
-    if (this.dockEl) {
-      const pill = document.createElement('div');
-      pill.className = 'perk-pill';
-      pill.innerText = `⚡ ${perk.name}`;
-      this.dockEl.appendChild(pill);
-    }
 
     this.onPerkDrafted(perk);
   }

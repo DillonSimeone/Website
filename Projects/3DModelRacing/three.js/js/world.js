@@ -1,3 +1,4 @@
+import { attachGrassGround } from '../../shared/grass/grass_ground.js';
 import * as THREE from 'three';
 import { getTerrainHeight, GLSL_TERRAIN_HEIGHT } from './terrain.js';
 import { GrassField } from './grass.js';
@@ -291,31 +292,10 @@ export class WorldView {
         const cx = this.trackCenter.x;
         const cz = this.trackCenter.z;
 
-        const canvas = document.createElement('canvas');
-        canvas.width = 256; canvas.height = 256;
-        const ctx = canvas.getContext('2d');
-        ctx.fillStyle = '#3f6e2b';
-        ctx.fillRect(0, 0, 256, 256);
-        for (let i = 0; i < 400; i++) {
-            const px = Math.random() * 256;
-            const py = Math.random() * 256;
-            const pr = 6 + Math.random() * 20;
-            const cols = ['#4f8536', '#5c963f', '#345e22', '#6ba84b', '#44762d', '#7cbd58'];
-            ctx.fillStyle = cols[Math.floor(Math.random() * cols.length)];
-            ctx.beginPath();
-            ctx.arc(px, py, pr, 0, Math.PI * 2);
-            ctx.fill();
-        }
-        const turfTex = new THREE.CanvasTexture(canvas);
-        turfTex.wrapS = THREE.RepeatWrapping;
-        turfTex.wrapT = THREE.RepeatWrapping;
-        turfTex.repeat.set(16, 16);
-
         const groundGeom = new THREE.PlaneGeometry(2400, 2400, 140, 140);
         groundGeom.rotateX(-Math.PI / 2);
 
         const groundMat = new THREE.MeshStandardMaterial({
-            map: turfTex,
             color: new THREE.Color(0x325c20),
             roughness: 0.92,
             metalness: 0.02
@@ -358,14 +338,7 @@ export class WorldView {
                 vTerrainWorldPos = wP.xz;
                 `
             );
-            shader.vertexShader = shader.vertexShader.replace(
-                '#include <uv_vertex>',
-                `
-                #include <uv_vertex>
-                vec4 wUvPos = modelMatrix * vec4(position, 1.0);
-                vMapUv = wUvPos.xz * 0.035;
-                `
-            );
+
 
             shader.fragmentShader = `
                 uniform vec2 uCloudOffset;
@@ -388,6 +361,7 @@ export class WorldView {
         };
 
         this.ground = new THREE.Mesh(groundGeom, groundMat);
+        attachGrassGround(this.ground, () => this.grass);
         this.ground.position.set(cx, 0.0, cz);
         this.ground.receiveShadow = true;
         this.ground.frustumCulled = false;

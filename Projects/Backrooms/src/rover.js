@@ -1,3 +1,4 @@
+import { distance, firstHit } from './navigation.js';
 import * as THREE from 'three';
 
 /**
@@ -23,7 +24,9 @@ export class Rover {
     this.searchTimer = 0;
     this.beaconTimer = 0;
     this.miningTimer = 0;
-    this.stuckTimer = 0;
+    this.replan = 0;
+    this.route = null;
+    this.cursor = 0;
 
     this.speed = 2.6; // Movement speed in m/s
     this.harvestRate = 9.0; // Damage per second
@@ -157,6 +160,7 @@ export class Rover {
     const isLit = (Math.floor(this.beaconTimer * 4) % 2 === 0);
     this.beaconMat.emissiveIntensity = isLit ? 1.4 : 0.1;
 
+    this.replan -= dt;
     switch (this.state) {
       case 'SEARCH':
         this.updateSearch(dt);
@@ -174,71 +178,56 @@ export class Rover {
         this.updateFollow(dt);
         break;
     }
-
-    // Keep on floor elevation smoothly
-    this.mesh.position.y = this.getFloorYAt(this.mesh.position.x, this.mesh.position.z);
   }
 
-  getFloorYAt(x, z) {
-    // Current stratum baseline
-    const fl = Math.floor(this.player.camera.position.y / 20.0) * 20.0;
-    return fl + 0.05;
+  layer() {
+    return this.worldManager.navigation.layer(this.mesh.position, 0.32, 0.55);
+  }
+
+  visible(p, goal, ignore) {
+    const y = this.layer().y;
+    return !firstHit(this.worldManager.collisions, {x:p.x,y:y+0.25,z:p.z},
+      {x:goal.x,y:Math.min(y+1,goal.y),z:goal.z}, 0, 0, ignore);
   }
 
   updateSearch(dt) {
     this.searchTimer += dt;
     if (this.searchTimer < 0.6) return;
     this.searchTimer = 0;
-
-    const destructibles = this.worldManager.getNearbyDestructibles(this.mesh.position, 1, 0);
-    let bestDistSq = 196.0; // 14.0^2
-    let bestMesh = null;
-    let bestObj = null;
-    const myPos = this.mesh.position;
-
-    for (let i = 0; i < destructibles.length; i++) {
-      const mesh = destructibles[i];
-      if (!mesh) continue;
-
-      if (mesh.isInstancedMesh && mesh.userData?.instances) {
-        const instArr = mesh.userData.instances;
-        for (let j = 0; j < instArr.length; j++) {
-          const obj = instArr[j];
-          if (!obj || obj.destroyed || obj.hp <= 0) continue;
-          if (obj.type === 'floor' || obj.type === 'subfloor' || obj.type === 'ceiling' || obj.type === 'subceiling') continue;
-          if (Math.abs(obj.position.y - myPos.y) >= 3.5) continue;
-          const dSq = myPos.distanceToSquared(obj.position);
-          if (dSq < bestDistSq) {
-            bestDistSq = dSq;
-            bestMesh = mesh;
-            bestObj = obj;
-          }
-        }
-        continue;
-      }
-
-      const root = mesh.userData?.rootMesh || mesh;
-      const obj = mesh.userData?.worldObject || root.userData?.worldObject || mesh.userData;
-
-      if (!obj || obj.hp <= 0 || obj.destroyed) continue;
-      if (mesh.userData?.isScaffolding || root.userData?.isScaffolding || mesh.userData?.isJumpPad) continue;
-
-      const dSq = myPos.distanceToSquared(root.position);
-      if (dSq < bestDistSq && Math.abs(root.position.y - myPos.y) < 3.5) {
-        bestDistSq = dSq;
-        bestMesh = root;
-        bestObj = obj;
-      }
-    }
-
-    if (bestObj) {
-      this.currentTarget = bestMesh;
-      this.currentTargetObj = bestObj;
-      this.state = 'NAVIGATE';
-      this.stuckTimer = 0;
-    } else {
+    const p = this.mesh.position, layer = this.layer();
+    if (!layer.clear(p,p)) {
       this.state = 'FOLLOW';
+      return;
     }
+    const candidates = new Map();
+    for (const mesh of this.worldManager.getNearbyDestructibles(p,1,0)) {
+      const root = mesh.userData.rootMesh || mesh;
+      if (root.userData.isBarricade || root.userData.isScaffolding || root.userData.isJumpPad) continue;
+      const objects = mesh.userData.instances || [mesh.userData.worldObject || root.userData.worldObject || root.userData];
+      for (const obj of objects) {
+        if (!obj || obj.destroyed || !(obj.hp>0) || candidates.has(obj)) continue;
+        if (['floor','subfloor','ceiling','subceiling','fixture','stair'].includes(obj.type)) continue;
+        const goal = obj.position || root.position;
+        const d = distance(p,goal);
+        if (d < 14 && Math.abs(goal.y-p.y)<3.5)
+          candidates.set(obj,{root,obj,goal,d});
+      }
+    }
+    const sorted = [...candidates.values()].sort((a,b)=>a.d-b.d);
+    // Bound work on a sealed room and rotate past failed selections next scan.
+    for (let i=0; i<Math.min(4,sorted.length); i++) {
+      const {root,obj,goal} = sorted[(this.cursor+i)%sorted.length];
+      const path = layer.path(p,goal,1.4,q=>this.visible(q,goal,obj),450);
+      if (!path) continue;
+      this.currentTarget = root;
+      this.currentTargetObj = obj;
+      this.route = { layer,path };
+      this.cursor = 0;
+      this.state = 'NAVIGATE';
+      return;
+    }
+    this.cursor += 4;
+    this.state = 'FOLLOW';
   }
 
   _getTargetPosition() {
@@ -255,48 +244,44 @@ export class Rover {
     return true;
   }
 
-  updateNavigate(dt) {
-    if (!this._isTargetValid()) {
-      this.currentTarget = null;
-      this.currentTargetObj = null;
-      this.state = 'SEARCH';
-      return;
+  walk(dt) {
+    const {layer,path} = this.route;
+    const p = this.mesh.position;
+    while (path.length && distance(p,path[0])<0.01) path.shift();
+    if (!path.length) return false;
+    for (let i=Math.min(8,path.length-1); i>0; i--) {
+      if (layer.clear(p,path[i])) { path.splice(0,i); break; }
     }
+    const next = path[0];
+    if (!layer.clear(p,next)) return false;
+    this._scratchTargetPos.set(next.x,p.y,next.z);
+    this.mesh.lookAt(this._scratchTargetPos);
+    this._scratchVec.subVectors(this._scratchTargetPos,p).normalize();
+    p.addScaledVector(this._scratchVec,Math.min(distance(p,next),this.speed*(this.player.roverSpeedBonus || 1)*dt));
+    for (const wheel of this.wheels) wheel.rotation.x += dt*8;
+    return true;
+  }
 
-    const rawTarget = this._getTargetPosition();
-    this._scratchTargetPos.set(rawTarget.x, this.mesh.position.y, rawTarget.z);
+  canMine() {
+    const p = this.mesh.position, goal = this._getTargetPosition();
+    return this._isTargetValid() && distance(p,goal)<=1.4 && this.visible(p,goal,this.currentTargetObj);
+  }
 
-    this._scratchVec.subVectors(this._scratchTargetPos, this.mesh.position);
-    const dist = this._scratchVec.length();
-
-    if (dist <= 1.4) {
+  updateNavigate(dt) {
+    if (this.canMine()) {
       this.state = 'MINING';
       this.miningTimer = 0;
-      return;
-    }
-
-    this._scratchVec.normalize();
-    const moveDist = this.speed * (this.player.roverSpeedBonus || 1.0) * dt;
-    this.mesh.position.addScaledVector(this._scratchVec, moveDist);
-    this.mesh.lookAt(this._scratchTargetPos);
-
-    for (let i = 0; i < this.wheels.length; i++) {
-      this.wheels[i].rotation.x += dt * 8.0;
-    }
-
-    this.stuckTimer += dt;
-    if (this.stuckTimer > 7.0) {
-      this.currentTarget = null;
-      this.currentTargetObj = null;
+    } else if (!this._isTargetValid() || this.layer() !== this.route?.layer || !this.walk(dt)) {
+      this.currentTarget = this.currentTargetObj = this.route = null;
       this.state = 'SEARCH';
-      this.stuckTimer = 0;
     }
   }
 
   updateMining(dt, particleEmitter, debrisSystem) {
-    if (!this._isTargetValid()) {
+    if (!this.canMine()) {
       this.currentTarget = null;
       this.currentTargetObj = null;
+      this.route = null;
       this.state = Object.keys(this.cargo).length > 0 ? 'RETURN' : 'SEARCH';
       return;
     }
@@ -309,7 +294,8 @@ export class Rover {
       this.drillBit.rotation.z += dt * 32.0;
     }
 
-    const dmg = this.harvestRate * (this.player.roverHarvestBonus || 1.0) * dt;
+    const boost = this.player.entityManager?.director?.drillMultiplier(this.player) ?? 1;
+    const dmg = boost * this.harvestRate * (this.player.roverHarvestBonus || 1.0) * dt;
     let isDepleted = false;
 
     if (this.currentTargetObj && this.currentTargetObj.damage) {
@@ -356,30 +342,38 @@ export class Rover {
       this.currentTargetObj = null;
 
       if (this.audio) this.audio.playHitSound('ballast');
+      this.route = null;
       this.state = 'RETURN';
     }
   }
 
+  approachPlayer(dt, reach) {
+    const goal = this.player.camera.position, p = this.mesh.position;
+    const layer = this.layer(), nav = layer.nav;
+    const same = nav.floor(goal) === layer.y;
+    if (same && distance(p,goal)<=reach && this.visible(p,goal)) {
+      this.route = null;
+      return true;
+    }
+    if (this.replan<=0 || this.route?.layer !== layer) {
+      this.replan = 0.65;
+      const link = same ? null : nav.traversal(layer,p,goal);
+      if (link?.exit) {
+        p.set(link.exit.x,nav.floor(link.exit)+0.05,link.exit.z);
+        this.route = null;
+        return false;
+      }
+      const path = same ? layer.path(p,goal,reach,q=>this.visible(q,goal)) : link?.path;
+      this.route = { layer,path };
+    }
+    if (this.route.path) this.walk(dt);
+    return false;
+  }
+
   updateReturn(dt, particleEmitter) {
-    const pCam = this.player.camera.position;
-    this._scratchTargetPos.set(pCam.x, this.mesh.position.y, pCam.z);
-
-    this._scratchVec.subVectors(this._scratchTargetPos, this.mesh.position);
-    const dist = this._scratchVec.length();
-
-    if (dist <= 2.2) {
+    if (this.approachPlayer(dt,2.2)) {
       this.depositCargo(particleEmitter);
       this.state = 'SEARCH';
-      return;
-    }
-
-    this._scratchVec.normalize();
-    const moveDist = this.speed * (this.player.roverSpeedBonus || 1.0) * dt;
-    this.mesh.position.addScaledVector(this._scratchVec, moveDist);
-    this.mesh.lookAt(this._scratchTargetPos);
-
-    for (let i = 0; i < this.wheels.length; i++) {
-      this.wheels[i].rotation.x += dt * 8.0;
     }
   }
 
@@ -397,7 +391,7 @@ export class Rover {
 
     if (totalItems > 0) {
       // Award XP for autonomous drone harvesting
-      const xpEarned = totalItems * 5 + 15;
+      const xpEarned = totalItems * 2 + 8;
       this.player.progression.addXp(xpEarned);
 
       if (this.player.onNotification) {
@@ -418,20 +412,7 @@ export class Rover {
   }
 
   updateFollow(dt) {
-    const playerPos = this.player.camera.position.clone();
-    playerPos.y = this.mesh.position.y;
-
-    const toPlayer = new THREE.Vector3().subVectors(playerPos, this.mesh.position);
-    const dist = toPlayer.length();
-
-    if (dist > 3.5) {
-      toPlayer.normalize();
-      this.mesh.position.addScaledVector(toPlayer, this.speed * 0.8 * dt);
-      this.mesh.lookAt(playerPos);
-      for (const w of this.wheels) {
-        w.rotation.x += dt * 6.0;
-      }
-    }
+    this.approachPlayer(dt,3.5);
 
     // Periodically re-check for harvestable objects
     this.searchTimer += dt;
@@ -459,10 +440,11 @@ export class RoverManager {
   }
 
   spawnRover(position, player, audio) {
-    // Spawn rover 1.5m in front of player on the floor
     const spawnPos = position.clone();
-    const fl = Math.floor(position.y / 20.0) * 20.0;
-    spawnPos.y = fl + 0.1;
+    const layer = this.worldManager.navigation.layer(position,0.32,0.55);
+    spawnPos.y = layer.y + 0.05;
+    const start = layer.anchor(spawnPos);
+    if (start) spawnPos.set(start.x,spawnPos.y,start.z);
 
     const rover = new Rover(spawnPos, this.scene, this.worldManager, player, audio);
     this.rovers.push(rover);

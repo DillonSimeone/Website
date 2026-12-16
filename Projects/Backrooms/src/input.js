@@ -43,22 +43,42 @@ export class InputManager {
       if (this.callbacks.onLock) this.callbacks.onLock();
     });
 
-    this.controls.addEventListener('unlock', () => {
+    const pause = () => {
       const levelupOpen = levelupModal && levelupModal.classList.contains('visible');
       const buildOpen = buildModal && buildModal.classList.contains('visible');
       const invOpen = invModal && invModal.classList.contains('visible');
       const wlvOpen = wlvModal && wlvModal.classList.contains('visible');
       const overOpen = gameoverModal && gameoverModal.style.display === 'flex';
       if (!levelupOpen && !buildOpen && !invOpen && !wlvOpen && !overOpen) {
-        if (startScreen) startScreen.style.display = 'flex';
+        if (startScreen) {
+          startScreen.style.display = 'flex';
+          startScreen.querySelector('.pulse-btn').textContent = 'PAUSED · CLICK TO RESUME';
+        }
       }
       this.clearMovement();
       if (this.callbacks.onUnlock) this.callbacks.onUnlock();
+    };
+    this.controls.addEventListener('unlock', pause);
+    document.addEventListener('pointerlockerror', pause);
+    const loseFocus = () => {
+      if (!this.controls.isLocked) return;
+      pause();
+      this.controls.unlock();
+    };
+    window.addEventListener('blur', loseFocus);
+    document.addEventListener('visibilitychange', () => {
+      if (document.hidden) loseFocus();
     });
 
     // Keyboard Navigation
     window.addEventListener('keydown', (e) => {
       if (gameoverModal && gameoverModal.style.display === 'flex') return;
+
+      if (e.repeat && ['Tab', 'KeyE'].includes(e.code)) {
+        e.preventDefault();
+        return;
+      }
+      if (buildModal?.classList.contains('visible') && this.callbacks.onTerminalKey?.(e)) return;
 
       // E toggles Inventory & Loadout Modal
       if (e.code === 'KeyE') {
@@ -116,12 +136,13 @@ export class InputManager {
           case 'Enter':
           case 'Space':
             e.preventDefault();
-            if (this.callbacks.onBuildMenuCraft) this.callbacks.onBuildMenuCraft();
+            if (!e.repeat && this.callbacks.onBuildMenuCraft) this.callbacks.onBuildMenuCraft();
             break;
         }
         return;
       }
 
+      if (!this.controls.isLocked) return;
       switch (e.code) {
         case 'KeyW': this.moveForward = true; break;
         case 'KeyS': this.moveBackward = true; break;
@@ -221,10 +242,8 @@ export class InputManager {
   }
 
   clearMovement() {
-    this.moveForward = false;
-    this.moveBackward = false;
-    this.moveLeft = false;
-    this.moveRight = false;
+    this.moveForward = this.moveBackward = this.moveLeft = this.moveRight = false;
+    this.canJump = true;
     this.isSprinting = false;
     this.isMining = false;
     const cross = document.getElementById('crosshair');

@@ -11,6 +11,7 @@
  *   we threshold rawFade against a deterministic per-blade spatial hash so blades
  *   thin out stochastically at full height as the next ring grows between them.
  */
+import { GRASS_GROUND_BLEND } from './grass_ground.js';
 import { GLSL_TERRAIN_HEIGHT } from '../terrain.js';
 
 export function createGrassVertexShader() {
@@ -84,6 +85,8 @@ export function createGrassVertexShader() {
         varying vec3 vColor;
         varying float vFogDepth;
 
+        uniform float uGroundBlendEnabled;
+        ${GRASS_GROUND_BLEND}
         ${GLSL_TERRAIN_HEIGHT}
 
         void main() {
@@ -107,36 +110,39 @@ export function createGrassVertexShader() {
                 effFadeOutMin = min(uFadeOutMin, effFadeOutMax - 8.0);
             }
 
-            // Continuous multi-frequency organic wave scaled to ring radius (clamped safely inside patch margin)
-            float ringJitterScale = max(uRadialJitterAmp, effFadeOutMax * 0.13);
+            // Both sides of a transition sample the same world-space offset.
             float wave = sin(worldXZ.x * 0.055 + worldXZ.y * 0.042) * 0.58
                        + cos(worldXZ.x * 0.024 - worldXZ.y * 0.036) * 0.42;
-            float radialJitter = wave * ringJitterScale;
+            float distFromCam = length(originXZ);
+            float fadeDistance = distFromCam + wave * uRadialJitterAmp;
+            float fadeIn = (uFadeInMax > 0.0)
+                ? smoothstep(min(uFadeInMin, uFadeInMax - 0.001), uFadeInMax, fadeDistance)
+                : 1.0;
+            // Only constrain the outgoing edge for undersized custom patches.
+            float outerDistance = fadeDistance;
             if (uCoordMode == 1) {
-                float safeMaxFade = uPatchSize * 0.5 - uBoundaryMargin;
-                float negLimit = max(0.0, safeMaxFade - effFadeOutMax - 2.0);
-                radialJitter = clamp(radialJitter, -negLimit, ringJitterScale);
+                float spare = uPatchSize * 0.5 - uBoundaryMargin - effFadeOutMax;
+                outerDistance = max(outerDistance, distFromCam - spare);
             }
-            float distFromCam = max(0.0, length(originXZ) + radialJitter);
-
-            float fadeIn = (uFadeInMax > 0.0) ? smoothstep(uFadeInMin, uFadeInMax, distFromCam) : 1.0;
-            float fadeOut = 1.0 - smoothstep(effFadeOutMin, effFadeOutMax, distFromCam);
+            float fadeOut = 1.0 - smoothstep(effFadeOutMin, effFadeOutMax, outerDistance);
             float rawFade = fadeIn * fadeOut;
 
-            if (rawFade <= 0.002) {
+            if (rawFade <= 0.0) {
                 gl_Position = vec4(2.0, 2.0, 2.0, 1.0);
                 return;
             }
 
-            // Stochastic staggered thinning: keeps surviving blades full-height & lush across ring seams
-            float spatialHash = fract(sin(dot(floor(aInstOrigin.xy * 1.7), vec2(12.9898, 78.233))) * 43758.5453);
-            float thresh = fract(aInstShape.w * 0.6180339887 + spatialHash * 0.3819660113);
-            float densityProb = pow(rawFade, uDensityDropoff);
-            float rampW = 0.28;
-            float edgeLow = thresh * (1.0 - rampW);
-            float bladeFade = smoothstep(edgeLow, edgeLow + rampW, densityProb);
+            // A uniform threshold and symmetric ramp preserve expected blade width.
+            // Keep road masking separate so only the shoulder shortens the blades.
+            float thresh = fract(aInstShape.w + aInstFlora.w);
+            // Mirror the Lab's falloff curve so paired weights still sum to one.
+            float tail = 0.5 * pow(2.0 * min(rawFade, 1.0 - rawFade), uDensityDropoff);
+            float densityProb = rawFade < 0.5 ? tail : 1.0 - tail;
+            float ramp = max(0.0001, 0.56 * densityProb * (1.0 - densityProb));
+            float lodWidth = smoothstep(thresh - ramp, thresh + ramp, densityProb);
+            float bladeFade = 1.0;
 
-            if (bladeFade <= 0.002) {
+            if (lodWidth <= 0.002) {
                 gl_Position = vec4(2.0, 2.0, 2.0, 1.0);
                 return;
             }
@@ -153,6 +159,13 @@ export function createGrassVertexShader() {
             }
             float bladeCamDist = length(toBlade);
             if (bladeCamDist > 28.0 && fwdDot < bladeCamDist * uFrustumCosCutoff) {
+                gl_Position = vec4(2.0, 2.0, 2.0, 1.0);
+                return;
+            }
+
+            // Retire geometric detail by view distance and height, independent of ring.
+            lodWidth *= 1.0 - uGroundBlendEnabled * grassGroundBlend(toBlade);
+            if (lodWidth <= 0.002) {
                 gl_Position = vec4(2.0, 2.0, 2.0, 1.0);
                 return;
             }
@@ -239,7 +252,7 @@ export function createGrassVertexShader() {
                 origSide.z * cosTw - aDir.z * sinTw
             );
 
-            // Species Width Profiling + coverage-conserving width boost across sparse seams
+            // Species width profiles
             float widthMult = aWidthTaper;
             if (plantType >= 2.5) {
                 float blossom = smoothstep(0.78, 0.95, t);
@@ -254,9 +267,8 @@ export function createGrassVertexShader() {
                 widthMult *= 2.30;
             }
 
-            float seamWidthComp = mix(1.26, 1.0, smoothstep(0.15, 0.85, densityProb));
             float distWComp = 1.0 + smoothstep(22.0, 260.0, distFromCam) * 0.32;
-            float finalWidth = uBladeWidth * uGlobalWidthMult * uDensityWidthComp * seamWidthComp * distWComp * widthMult * 0.5 * fadeH;
+            float finalWidth = uBladeWidth * uGlobalWidthMult * uDensityWidthComp * lodWidth * distWComp * widthMult * 0.5 * fadeH;
 
             pos += sideDir * (side * finalWidth);
             pos.y += t * bladeH;
