@@ -1,0 +1,161 @@
+*,
+*::before,
+*::after {
+  box-sizing: border-box;
+}
+
+html,
+body {
+  margin: 0;
+  min-height: 100%;
+  background: #06070a;
+  color: #edf2fa;
+  font-family: "Inter", -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
+  overflow-x: hidden;
+}
+
+#gl-canvas {
+  position: fixed;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  display: block;
+  z-index: 0;
+  pointer-events: none;
+}
+
+body.css-fallback #gl-canvas {
+  opacity: 0;
+}
+
+body.css-fallback {
+  background: radial-gradient(circle at 50% 60%, #1c222e, #050608 68%);
+}
+
+.ferro-stage {
+  position: relative;
+  z-index: 1;
+  max-width: 980px;
+  min-height: 100vh;
+  margin: 0 auto;
+  padding: 96px 24px 120px;
+  display: flex;
+  flex-direction: column;
+  justify-content: space-between;
+  gap: 32px;
+}
+
+.ferro-head {
+  max-width: 620px;
+}
+
+.eyebrow {
+  margin: 0 0 10px;
+  font-size: 11.5px;
+  font-weight: 700;
+  letter-spacing: 0.14em;
+  text-transform: uppercase;
+  color: #8fd3ff;
+}
+
+.ferro-head h1 {
+  margin: 0 0 12px;
+  font-size: clamp(2.1rem, 4.5vw, 3.4rem);
+  letter-spacing: -0.03em;
+  color: #ffffff;
+}
+
+.lede {
+  margin: 0;
+  font-size: 15.5px;
+  line-height: 1.6;
+  color: #a9b4c7;
+}
+
+.ferro-cards {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 22px;
+}
+
+@media (max-width: 720px) {
+  .ferro-cards {
+    grid-template-columns: 1fr;
+  }
+}
+
+.ferro-card {
+  padding: 26px 24px;
+  border-radius: 22px;
+  background: rgba(8, 10, 14, 0.56);
+  border: 1px solid rgba(255, 255, 255, 0.15);
+  backdrop-filter: blur(8px);
+  box-shadow: 0 20px 50px rgba(0, 0, 0, 0.55);
+}
+
+.meta {
+  display: inline-block;
+  font-family: "JetBrains Mono", ui-monospace, monospace;
+  font-size: 11px;
+  font-weight: 700;
+  color: #8fd3ff;
+  margin-bottom: 10px;
+}
+
+.ferro-card h2 {
+  margin: 0 0 8px;
+  font-size: 21px;
+  color: #ffffff;
+}
+
+.ferro-card p {
+  margin: 0;
+  font-size: 14px;
+  line-height: 1.55;
+  color: #b7c2d6;
+}
+
+.ferro-dock {
+  align-self: center;
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 10px;
+  padding: 12px 16px;
+  border-radius: 999px;
+  background: rgba(9, 11, 16, 0.72);
+  border: 1px solid rgba(255, 255, 255, 0.18);
+  backdrop-filter: blur(14px);
+  box-shadow: 0 18px 46px rgba(0, 0, 0, 0.65);
+}
+
+.dock-btn {
+  appearance: none;
+  border: 1px solid rgba(255, 255, 255, 0.16);
+  background: rgba(255, 255, 255, 0.06);
+  color: #e4ecf8;
+  padding: 9px 16px;
+  border-radius: 999px;
+  font-size: 13px;
+  font-weight: 600;
+  cursor: pointer;
+  transition: background 0.18s ease, border-color 0.18s ease, transform 0.14s ease;
+}
+
+.dock-btn:hover {
+  background: rgba(255, 255, 255, 0.14);
+  transform: translateY(-1px);
+}
+
+.dock-btn.is-active {
+  background: rgba(143, 211, 255, 0.2);
+  border-color: rgba(143, 211, 255, 0.65);
+  color: #ffffff;
+}
+
+.flux-readout {
+  font-family: "JetBrains Mono", ui-monospace, monospace;
+  font-size: 12px;
+  color: #9cb2cf;
+  padding: 0 10px;
+}

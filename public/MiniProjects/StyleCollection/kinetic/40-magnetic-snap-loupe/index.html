@@ -1,0 +1,30 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Magnetic Snap Loupe</title>
+  <link rel="stylesheet" href="../shared/kinetic-demo-ui.css">
+  <link rel="stylesheet" href="./style.css">
+</head>
+<body>
+  <main class="loupe-stage" id="loupeStage">
+    <header class="stage-head">
+      <p class="eyebrow">Draggable Optical Inspector</p>
+      <h1>Magnetic Snap Loupe</h1>
+      <p class="subcopy">Drag the inspection ring over any telemetry card to snap magnetically into lock and expand its live metrics, or click a card to summon the loupe.</p>
+    </header>
+
+    <section class="metric-grid" id="metricGrid" aria-label="Telemetry data cards"></section>
+
+    <div class="loupe-ring" id="loupeRing" role="slider" tabindex="0" aria-label="Draggable magnetic magnifier loupe">
+      <div class="loupe-glass">
+        <span class="loupe-crosshair" aria-hidden="true"></span>
+        <span class="loupe-label" id="loupeLabel">FREE</span>
+      </div>
+    </div>
+  </main>
+
+  <script type="module" src="./script.js"></script>
+</body>
+</html>

@@ -1,3 +1,5 @@
+import { FieldTerminal } from './terminal.js';
+import { stratum } from './world/layout.js';
 import * as THREE from 'three';
 import { EffectComposer } from 'three/addons/postprocessing/EffectComposer.js';
 import { RenderPass } from 'three/addons/postprocessing/RenderPass.js';
@@ -32,6 +34,9 @@ class AudioEngine {
     if (this.initialized) return;
     const AudioContext = window.AudioContext || window.webkitAudioContext;
     this.ctx = new AudioContext();
+    this.master = this.ctx.createGain();
+    this.master.gain.value = this.volume;
+    this.master.connect(this.ctx.destination);
 
     // 60Hz Fluorescent Ballast Buzz with harmonic filter
     this.humOsc = this.ctx.createOscillator();
@@ -47,38 +52,71 @@ class AudioEngine {
 
     this.humOsc.connect(filter);
     filter.connect(this.humGain);
-    this.humGain.connect(this.ctx.destination);
+    this.humGain.connect(this.master);
 
     this.humOsc.start();
     this.initialized = true;
 
     // Ballast flicker fluctuation
     setInterval(() => {
-      if (!this.ctx || this.humGain.gain.value === 0) return;
+      if (!this.ctx || this.silent || this.humGain.gain.value === 0) return;
       const jitter = (Math.random() * 0.02 - 0.01);
       const current = Math.max(0.005, 0.035 + jitter);
       this.humGain.gain.setTargetAtTime(current, this.ctx.currentTime, 0.05);
     }, 120);
   }
 
-  updateHum(normalizedProximity, frequency = 60) {
+  updateHum(normalizedProximity, frequency = 60, silent = false) {
+    this.silent = silent;
     if (!this.initialized || !this.humGain) return;
     if (this.humOsc && this.humOsc.frequency.value !== frequency) {
       this.humOsc.frequency.setTargetAtTime(frequency, this.ctx.currentTime, 0.2);
     }
-    const target = Math.max(0.002, 0.045 * (1.0 - Math.min(1.0, normalizedProximity)));
+    const target = silent ? 0 : Math.max(0.002, 0.045 * (1.0 - Math.min(1.0, normalizedProximity)));
     this.humGain.gain.setTargetAtTime(target, this.ctx.currentTime, 0.1);
   }
 
-  playHitSound(materialType) {
+  spatialOutput(point) {
+    if (!point || !this.camera) return this.master;
+    const local = this.camera.worldToLocal(point.clone());
+    const pan = this.ctx.createStereoPanner();
+    pan.pan.value = THREE.MathUtils.clamp(local.x / Math.max(1, local.length()), -1, 1);
+    const volume = this.ctx.createGain();
+    volume.gain.value = 1 / (1 + local.length() * 0.12);
+    pan.connect(volume);
+    volume.connect(this.master);
+    return pan;
+  }
+
+  playHitSound(materialType, point) {
     if (!this.ctx) return;
     const now = this.ctx.currentTime;
     const osc = this.ctx.createOscillator();
     const gain = this.ctx.createGain();
     osc.connect(gain);
-    gain.connect(this.ctx.destination);
+    const output = this.spatialOutput(point);
+    gain.connect(output);
 
-    if (materialType === 'drywall') {
+    // Short contact transient above the longer body tone.
+    const tick = this.ctx.createOscillator();
+    const envelope = this.ctx.createGain();
+    tick.frequency.value = ({wood: 480, drywall: 310, wall: 310, floor: 185,
+      ceiling: 620, metal: 1700, fixture: 2100, flesh: 95, warning: 780})[materialType] || 240;
+    envelope.gain.setValueAtTime(0.12, now);
+    envelope.gain.exponentialRampToValueAtTime(0.001, now + 0.04);
+    tick.connect(envelope);
+    envelope.connect(output);
+    tick.start(now);
+    tick.stop(now + 0.05);
+
+    if (materialType === 'warning') {
+      osc.frequency.setValueAtTime(140, now);
+      osc.frequency.exponentialRampToValueAtTime(620, now + 0.32);
+      gain.gain.setValueAtTime(0.15, now);
+      gain.gain.exponentialRampToValueAtTime(0.001, now + 0.36);
+      osc.start(now);
+      osc.stop(now + 0.37);
+    } else if (['drywall', 'wall', 'wood', 'flesh'].includes(materialType)) {
       osc.type = 'triangle';
       osc.frequency.setValueAtTime(110 + Math.random() * 30, now);
       osc.frequency.exponentialRampToValueAtTime(45, now + 0.08);
@@ -105,13 +143,13 @@ class AudioEngine {
     }
   }
 
-  playBreakSound(materialType) {
+  playBreakSound(materialType, point) {
     if (!this.ctx) return;
     const now = this.ctx.currentTime;
     const osc = this.ctx.createOscillator();
     const gain = this.ctx.createGain();
     osc.connect(gain);
-    gain.connect(this.ctx.destination);
+    gain.connect(this.spatialOutput(point));
 
     osc.type = materialType === 'fixture' ? 'sawtooth' : 'triangle';
     osc.frequency.setValueAtTime(materialType === 'fixture' ? 440 : 160, now);
@@ -128,7 +166,7 @@ class AudioEngine {
     const osc = this.ctx.createOscillator();
     const gain = this.ctx.createGain();
     osc.connect(gain);
-    gain.connect(this.ctx.destination);
+    gain.connect(this.master);
 
     osc.type = 'sine';
     osc.frequency.setValueAtTime(880, now);
@@ -151,7 +189,7 @@ class AudioEngine {
       gain.gain.setValueAtTime(0.25, t);
       gain.gain.exponentialRampToValueAtTime(0.001, t + 0.45);
       osc.connect(gain);
-      gain.connect(this.ctx.destination);
+      gain.connect(this.master);
       osc.start(t);
       osc.stop(t + 0.5);
     });
@@ -168,7 +206,7 @@ class AudioEngine {
     gain.gain.setValueAtTime(0.28, now);
     gain.gain.exponentialRampToValueAtTime(0.001, now + 0.22);
     osc.connect(gain);
-    gain.connect(this.ctx.destination);
+    gain.connect(this.master);
     osc.start(now);
     osc.stop(now + 0.24);
   }
@@ -184,7 +222,7 @@ class AudioEngine {
     gain.gain.setValueAtTime(0.24, now);
     gain.gain.exponentialRampToValueAtTime(0.001, now + 0.16);
     osc.connect(gain);
-    gain.connect(this.ctx.destination);
+    gain.connect(this.master);
     osc.start(now);
     osc.stop(now + 0.17);
   }
@@ -217,7 +255,7 @@ class AudioEngine {
       gain.gain.exponentialRampToValueAtTime(0.001, now + 0.06);
     }
     osc.connect(gain);
-    gain.connect(this.ctx.destination);
+    gain.connect(this.master);
     osc.start(now);
     osc.stop(now + 0.1);
   }
@@ -298,10 +336,11 @@ class GameEngine {
 
     // World Manager (Canonical Multi-Strata Backrooms)
     this.worldManager = new WorldManager(this.scene, {
+      seed: new URLSearchParams(location.search).get('seed') ?? 'backrooms',
       voxelSize: 1.5,
       gridWidth: 8,
-      layerHeight: 20.0,
       radiusH: 2,
+      actors: () => [...this.entityManager.entities, ...this.roverManager.rovers].map(a=>a.mesh.position),
       radiusV: 1
     });
 
@@ -320,10 +359,10 @@ class GameEngine {
 
     // Level-Up 3-Card Benefit Draft
     this.levelups = new LevelupSystem((perk) => {
+      this.terminal.perks.push(perk);
       perk.apply(this.player, this.crafting, this.progression);
-      this.isPaused = false;
       this.input.lock();
-      this.showNotification(`Anomalous perk locked: [${perk.name}]`, 'green');
+      this.showNotification(`Perk gained · ${perk.name}`, 'green');
     });
 
     // Player Entity
@@ -370,9 +409,18 @@ class GameEngine {
       this.crafting.craft(recipeKey, this.player, this.progression);
     };
 
+    this.audio.camera = this.camera;
+    this.terminal = this.player.feedback = new FieldTerminal(this);
+
     // Input Controller
     this.input = new InputManager(this.camera, document.body, {
+      onUnlock: () => { this.isPaused = true; },
+      onLock: () => {
+        this.clock.getDelta();
+        this.isPaused = false;
+      },
       onStart: () => this.audio.init(),
+      onTerminalKey: e => this.terminal.key(e),
       onJump: () => this.player.jump(),
       onLantern: () => this.player.toggleLantern(),
       onBarricade: () => this.player.placeBarricade(),
@@ -382,7 +430,8 @@ class GameEngine {
       onPhase: () => this.player.triggerPhaseGlitch(),
       onToggleBloom: () => {
         this.bloomEnabled = !this.bloomEnabled;
-        this.showNotification(`Unreal Bloom: ${this.bloomEnabled ? 'ON' : 'OFF'}`, 'cyan');
+        this.renderDirty = true;
+        this.showNotification(`Bloom: ${this.bloomEnabled ? 'ON' : 'OFF'}`, 'cyan');
       },
       onCraftHotkey: (key) => this.crafting.craft(key, this.player, this.progression),
       onHotbarSelect: (idx) => this.inventoryManager.selectHotbar(idx, this.player, this.audio),
@@ -399,7 +448,6 @@ class GameEngine {
 
     // Particle Burst System
     this._scratchColor = new THREE.Color();
-    this._particlesNeedClear = false;
     this.initParticlePool();
     this._lastStepHalf = 0;
     this.scene.add(this.camera);
@@ -407,7 +455,7 @@ class GameEngine {
 
     // Loop state
     this.clock = new THREE.Clock();
-    this.isPaused = false;
+    this.isPaused = true;
     this.frameCount = 0;
     this.lastFpsUpdate = 0;
     this.lastSiphonTime = 0;
@@ -422,11 +470,24 @@ class GameEngine {
       harvest: 0,
       pickups: 0,
       rovers: 0,
+      enemies: 0,
+      radar: 0,
+      intervals: [],
       particles: 0,
       lighting: 0,
       render: 0,
       total: 0
     };
+
+    this.renderer.info.autoReset = false;
+    this.renderDirty = true;
+    this.frameCallback = () => this.animate();
+    if (new URLSearchParams(location.search).has('perf')) {
+      document.body.classList.add('profiling');
+      this.perfPanel = document.createElement('pre');
+      this.perfPanel.style.cssText = 'position:fixed;top:65px;left:10px;background:#06110de6;color:#afffbb;padding:10px;font:12px monospace;pointer-events:none;z-index:999';
+      document.body.appendChild(this.perfPanel);
+    }
 
     // Window Resize listener
     window.addEventListener('resize', () => this.onResize());
@@ -469,7 +530,7 @@ class GameEngine {
 
     this.scene.add(warmupGroup);
     this.renderer.compile(this.scene, this.camera);
-    if (this.composer) {
+    if (this.bloomEnabled && this.composer) {
       this.composer.render();
     }
     this.scene.remove(warmupGroup);
@@ -488,13 +549,15 @@ class GameEngine {
   toggleBuildMenu() {
     if (this.levelups.isOpen || this.inventoryManager.isOpen || this.player.isDead) return;
 
+    if (!this.crafting.isBuildMenuOpen && !this.input.isLocked()) return;
+    this.terminal.transition();
     if (this.crafting.isBuildMenuOpen) {
       this.crafting.closeBuildMenu();
-      this.isPaused = false;
       this.input.lock();
     } else if (this.input.isLocked()) {
       this.isPaused = true;
       this.crafting.openBuildMenu();
+      this.terminal.page(0);
       this.input.unlock();
     }
   }
@@ -504,11 +567,11 @@ class GameEngine {
 
     if (this.inventoryManager.isOpen) {
       this.inventoryManager.closeInventory();
-      this.isPaused = false;
       this.input.lock();
     } else if (this.input.isLocked()) {
       this.isPaused = true;
       this.inventoryManager.openInventory();
+      this.terminal.resources();
       this.input.unlock();
     }
   }
@@ -520,12 +583,12 @@ class GameEngine {
     const stats = document.getElementById('gameover-stats');
     const btn = document.getElementById('gameover-restart-btn');
     if (stats) {
-      const fl = Math.floor(this.player.camera.position.y / 20.0);
+      const fl = stratum(this.player.camera.position.y);
       stats.innerHTML =
         `PLAYER LEVEL: ${this.progression.level}<br>` +
-        `STRATA DEPTH: FL ${fl}<br>` +
+        `FLOOR: ${fl}<br>` +
         `WAVE REACHED: ${this.entityManager ? this.entityManager.wave : 1}<br>` +
-        `ENTITIES BANISHED: ${this.entityManager ? this.entityManager.kills : 0}`;
+        `ENEMIES DEFEATED: ${this.entityManager ? this.entityManager.kills : 0}`;
     }
     if (btn) {
       btn.onclick = () => window.location.reload();
@@ -549,13 +612,7 @@ class GameEngine {
     const positions = new Float32Array(count * 3);
     const colors = new Float32Array(count * 3);
 
-    for (let i = 0; i < count; i++) {
-      positions[i * 3 + 1] = -500;
-      colors[i * 3] = 0.9;
-      colors[i * 3 + 1] = 0.8;
-      colors[i * 3 + 2] = 0.5;
-    }
-
+    geom.setDrawRange(0, 0);
     geom.setAttribute('position', new THREE.BufferAttribute(positions, 3));
     geom.setAttribute('color', new THREE.BufferAttribute(colors, 3));
 
@@ -568,70 +625,52 @@ class GameEngine {
 
     this.particlePoints = new THREE.Points(geom, mat);
     this.scene.add(this.particlePoints);
-    this.activeParticles = [];
+    this.particlePoints.frustumCulled = false;
+    this.particlePool = Array.from({ length: count }, () => ({
+      x: 0, y: 0, z: 0, vx: 0, vy: 0, vz: 0, r: 0, g: 0, b: 0, life: 0
+    }));
+    this.particleCount = 0;
   }
 
   emitParticles(pos, count = 12, colorHex = 0xcbb763) {
     const c = this._scratchColor.setHex(colorHex);
-    for (let i = 0; i < count; i++) {
-      if (this.activeParticles.length >= 300) break;
-      this.activeParticles.push({
-        x: pos.x + (Math.random() - 0.5) * 0.4,
-        y: pos.y + (Math.random() - 0.5) * 0.4,
-        z: pos.z + (Math.random() - 0.5) * 0.4,
-        vx: (Math.random() - 0.5) * 4.0,
-        vy: (Math.random() * 3.0) + 1.0,
-        vz: (Math.random() - 0.5) * 4.0,
-        r: c.r,
-        g: c.g,
-        b: c.b,
-        life: 0.4 + Math.random() * 0.4
-      });
+    for (let i = 0; i < count && this.particleCount < this.particlePool.length; i++) {
+      const pt = this.particlePool[this.particleCount++];
+      pt.x = pos.x + (Math.random() - 0.5) * 0.4;
+      pt.y = pos.y + (Math.random() - 0.5) * 0.4;
+      pt.z = pos.z + (Math.random() - 0.5) * 0.4;
+      pt.vx = (Math.random() - 0.5) * 4;
+      pt.vy = Math.random() * 3 + 1;
+      pt.vz = (Math.random() - 0.5) * 4;
+      pt.r = c.r;
+      pt.g = c.g;
+      pt.b = c.b;
+      pt.life = 0.4 + Math.random() * 0.4;
     }
-    this._particlesNeedClear = true;
   }
 
   updateParticles(dt) {
-    const len = this.activeParticles.length;
-    if (len === 0 && !this._particlesNeedClear) return;
-
-    const positions = this.particlePoints.geometry.attributes.position.array;
-    const colors = this.particlePoints.geometry.attributes.color.array;
-
-    for (let i = len - 1; i >= 0; i--) {
-      const pt = this.activeParticles[i];
+    if (!this.particleCount) return;
+    const geom = this.particlePoints.geometry;
+    const { position, color } = geom.attributes;
+    for (let i = 0; i < this.particleCount;) {
+      const pt = this.particlePool[i];
       pt.life -= dt;
       if (pt.life <= 0) {
-        this.activeParticles.splice(i, 1);
+        this.particlePool[i] = this.particlePool[--this.particleCount];
+        this.particlePool[this.particleCount] = pt;
         continue;
       }
       pt.vy -= 9.8 * dt;
       pt.x += pt.vx * dt;
       pt.y += pt.vy * dt;
       pt.z += pt.vz * dt;
+      position.setXYZ(i, pt.x, pt.y, pt.z);
+      color.setXYZ(i, pt.r, pt.g, pt.b);
+      i++;
     }
-
-    const activeCount = this.activeParticles.length;
-    for (let i = 0; i < 300; i++) {
-      if (i < activeCount) {
-        const pt = this.activeParticles[i];
-        positions[i * 3] = pt.x;
-        positions[i * 3 + 1] = pt.y;
-        positions[i * 3 + 2] = pt.z;
-        colors[i * 3] = pt.r;
-        colors[i * 3 + 1] = pt.g;
-        colors[i * 3 + 2] = pt.b;
-      } else {
-        positions[i * 3 + 1] = -500;
-      }
-    }
-
-    this.particlePoints.geometry.attributes.position.needsUpdate = true;
-    this.particlePoints.geometry.attributes.color.needsUpdate = true;
-
-    if (activeCount === 0) {
-      this._particlesNeedClear = false;
-    }
+    geom.setDrawRange(0, this.particleCount);
+    position.needsUpdate = color.needsUpdate = true;
   }
 
   updateLightingAndAudio() {
@@ -672,7 +711,7 @@ class GameEngine {
       }
 
       // Distance + vertical stratum chunk visibility culling
-      const playerCy = Math.floor(playerPos.y / 20.0);
+      const playerCy = stratum(playerPos.y);
       for (const chunk of this.worldManager.loadedChunks.values()) {
         const dy = Math.abs(chunk.cy - playerCy);
         if (dy > 1) {
@@ -687,11 +726,26 @@ class GameEngine {
       }
     }
 
+    const director = this.entityManager.director;
+    if (director.dark && !this.dimmed) {
+      this.dimmed = new Map();
+      for (const biome of Object.values(this.worldManager.biomes)) {
+        const mat = biome.getFixtureMaterial();
+        this.dimmed.set(mat, mat.emissiveIntensity);
+        mat.emissiveIntensity = 0;
+      }
+    } else if (!director.dark && this.dimmed) {
+      for (const [mat, intensity] of this.dimmed) mat.emissiveIntensity = intensity;
+      this.dimmed = null;
+    }
+
     // Subtle flicker on active 6 pooled lights
     for (let i = 0; i < this.lightPool.length; i++) {
       const slot = this.lightPool[i];
       if (!slot.light.visible) continue;
-      if (Math.random() < 0.02) {
+      if (director.dark) {
+        slot.light.intensity = 0;
+      } else if (!this.player.reducedMotion && Math.random() < 0.02) {
         slot.light.intensity = slot.baseIntensity * (0.2 + Math.random() * 0.8);
       } else {
         slot.light.intensity = slot.baseIntensity;
@@ -699,7 +753,7 @@ class GameEngine {
     }
 
     // Ambient Siphon Perk
-    if (this.player.ambientSiphon && this._closestLightDist < 6.5) {
+    if (!director.dark && this.player.ambientSiphon && this._closestLightDist < 6.5) {
       if (now - this.lastSiphonTime > 2000) {
         this.lastSiphonTime = now;
         this.progression.addXp(1);
@@ -709,14 +763,15 @@ class GameEngine {
     // Biome sync for fog and audio hum
     const currentBiome = this.worldManager.getCurrentBiome(playerPos);
     if (currentBiome) {
-      this.scene.fog.color.setHex(currentBiome.fogColor);
+      this.scene.fog.color.setHex(director.echo ? 0x254d61 : currentBiome.fogColor);
       this.scene.fog.density = currentBiome.fogDensity;
       this.ambientLight.color.setHex(currentBiome.ambientColor);
 
       const normDist = this._closestLightDist === Infinity ? 1.0 : Math.min(1.0, this._closestLightDist / 14.0);
-      this.audio.updateHum(normDist, currentBiome.humFrequency);
+      this.audio.updateHum(normDist, currentBiome.humFrequency, director.silent);
 
-      const zoneText = `STRATA // ${currentBiome.name.toUpperCase()}`;
+      const relay = this.player.linkedDrills && director.survey > 0;
+      const zoneText = `STRATA // ${currentBiome.name.toUpperCase()}${relay ? " // RELAY " + Math.ceil(director.survey) + "s" : ""}`;
       if (this._zoneEl && zoneText !== this._lastZoneText) {
         this._zoneEl.innerText = zoneText;
         this._lastZoneText = zoneText;
@@ -733,8 +788,8 @@ class GameEngine {
     }
 
     // Telemetry coords (only update DOM if string changed)
-    if (this._coordEl) {
-      const fl = Math.floor(playerPos.y / 20.0);
+    if (this.perfPanel && this._coordEl) {
+      const fl = stratum(playerPos.y);
       const coordText = `X:${playerPos.x.toFixed(1)} | Y:${playerPos.y.toFixed(1)} (FL ${fl}) | Z:${playerPos.z.toFixed(1)}`;
       if (coordText !== this._lastCoordText) {
         this._coordEl.innerText = coordText;
@@ -763,6 +818,7 @@ class GameEngine {
   }
 
   onResize() {
+    this.renderDirty = true;
     this.width = window.innerWidth;
     this.height = window.innerHeight;
     this.camera.aspect = this.width / this.height;
@@ -772,23 +828,42 @@ class GameEngine {
   }
 
   animate() {
-    requestAnimationFrame(() => this.animate());
+    requestAnimationFrame(this.frameCallback);
 
     const frameStart = performance.now();
-    const dt = Math.min(this.clock.getDelta(), 0.1);
+    const dt = this.isPaused ? 0 : this.terminal.step(Math.min(this.clock.getDelta(), 0.1));
+
+    const p = this._perf;
+    if (this.isPaused && !this.renderDirty) {
+      this.lastFrameStart = undefined;
+      return;
+    }
+    this.renderDirty = false;
+    if (this.lastFrameStart === undefined) {
+      p.lastLog = this.lastFpsUpdate = frameStart;
+      this.worldManager.collisions.candidates = 0;
+      this.worldManager.buildCount = this.worldManager.maxBuildMs = 0;
+      this.frameCount = 0;
+      p.intervals.length = 0;
+      for (const key of Object.keys(p)) {
+        if (key !== 'intervals' && key !== 'lastLog') p[key] = 0;
+      }
+    } else {
+      p.intervals.push(frameStart - this.lastFrameStart);
+    }
+    this.lastFrameStart = frameStart;
 
     // FPS counter
     this.frameCount++;
     if (frameStart - this.lastFpsUpdate > 1000) {
-      if (this._fpsEl) this._fpsEl.innerText = `${this.frameCount} FPS`;
+      if (this.perfPanel && this._fpsEl) this._fpsEl.innerText = `${this.frameCount} FPS`;
       this.frameCount = 0;
       this.lastFpsUpdate = frameStart;
     }
 
-    const p = this._perf;
     let t0 = frameStart;
 
-    if (!this.isPaused) {
+    if (!this.isPaused && dt > 0) {
       // 1. Physics & Movement
       this.player.updatePhysics(dt, this.input);
       let t1 = performance.now();
@@ -828,14 +903,18 @@ class GameEngine {
       if (this.roverManager) {
         this.roverManager.update(dt, this.player, (pos, count, col) => this.emitParticles(pos, count, col), this.debrisSystem);
       }
+      t1 = performance.now();
+      p.rovers += t1 - t0; t0 = t1;
       if (this.entityManager) {
         this.entityManager.update(dt, this.player, (pos, count, col) => this.emitParticles(pos, count, col));
       }
+      t1 = performance.now();
+      p.enemies += t1 - t0; t0 = t1;
       if (this.radar) {
         this.radar.update(dt, this.player, this.worldManager, this.roverManager, this.entityManager);
       }
       t1 = performance.now();
-      p.rovers += (t1 - t0); t0 = t1;
+      p.radar += (t1 - t0); t0 = t1;
 
       // 6. Particles, Procedural 3D Debris & Atmospheric Dust
       this.updateParticles(dt);
@@ -845,18 +924,11 @@ class GameEngine {
       p.particles += (t1 - t0); t0 = t1;
 
       // 7. Dynamic Sprint FOV & Micro Camera Shake
-      const targetFov = this.input.isSprinting ? 80 : 75;
+      const targetFov = this.terminal.settings.fov + (this.input.isSprinting && !this.player.reducedMotion ? 5 : 0);
       if (Math.abs(this.camera.fov - targetFov) > 0.05) {
         this.camera.fov += (targetFov - this.camera.fov) * Math.min(1, dt * 10);
         this.camera.updateProjectionMatrix();
       }
-      if (this.cameraTrauma > 0.001) {
-        const shake = this.cameraTrauma * this.cameraTrauma * 0.04;
-        this.camera.position.x += (Math.random() - 0.5) * shake;
-        this.camera.position.y += (Math.random() - 0.5) * shake;
-        this.cameraTrauma = Math.max(0, this.cameraTrauma - dt * 2.2);
-      }
-
       // 8. Lighting & Audio
       this.updateLightingAndAudio();
       t1 = performance.now();
@@ -864,10 +936,24 @@ class GameEngine {
     }
 
     const renderStart = performance.now();
-    if (this.bloomEnabled && this.composer) {
-      this.composer.render();
-    } else {
-      this.renderer.render(this.scene, this.camera);
+    this.renderer.info.reset();
+    // Shake only during drawing, including attached tools. Restore raycast matrices too.
+    const { x, y } = this.camera.position;
+    const shake = this.isPaused || this.player.reducedMotion ? 0 : this.cameraTrauma ** 2 * 0.04;
+    if (shake) {
+      this.camera.position.x += (Math.random() - 0.5) * shake;
+      this.camera.position.y += (Math.random() - 0.5) * shake;
+      this.cameraTrauma = Math.max(0, this.cameraTrauma - dt * 2.2);
+    }
+    try {
+      if (this.bloomEnabled && this.composer) this.composer.render(dt);
+      else this.renderer.render(this.scene, this.camera);
+    } finally {
+      if (shake) {
+        this.camera.position.x = x;
+        this.camera.position.y = y;
+        this.camera.updateMatrixWorld(true);
+      }
     }
     const frameEnd = performance.now();
     p.render += (frameEnd - renderStart);
@@ -881,7 +967,7 @@ class GameEngine {
     if (frameEnd - p.lastLog >= 3000 && p.frames > 0) {
       const n = p.frames;
       const elapsedSec = (frameEnd - p.lastLog) / 1000;
-      const fps = Math.round(n / elapsedSec);
+      const fps = Math.round(p.intervals.length / elapsedSec);
       const avgMs = p.total / n;
       const breakdown = {
         physics: p.physics / n,
@@ -889,6 +975,8 @@ class GameEngine {
         harvest: p.harvest / n,
         pickups: p.pickups / n,
         rovers: p.rovers / n,
+        enemies: p.enemies / n,
+        radar: p.radar / n,
         particles: p.particles / n,
         lighting: p.lighting / n,
         render: p.render / n
@@ -903,16 +991,30 @@ class GameEngine {
         }
       }
       const topPct = avgMs > 0 ? Math.round((topMs / avgMs) * 100) : 0;
-      const info = this.renderer.info.render;
-
-      console.log(
-        `[PERF] ${fps} FPS | Frame: ${avgMs.toFixed(2)}ms avg (max ${p.maxFrameMs.toFixed(1)}ms) | ` +
-        `Draws: ${info.calls} | Tris: ${info.triangles} | Chunks: ${this.worldManager.loadedChunks.size} | ` +
-        `BOTTLENECK: ${topName} (${topMs.toFixed(2)}ms, ${topPct}%) | ` +
-        `Breakdown(ms): phys=${breakdown.physics.toFixed(2)} stream=${breakdown.stream.toFixed(2)} ` +
-        `harv=${breakdown.harvest.toFixed(2)} light=${breakdown.lighting.toFixed(2)} rend=${breakdown.render.toFixed(2)}`
-      );
-
+      const { render, memory } = this.renderer.info;
+      const world = this.worldManager;
+      const graph = p.intervals.slice(-48).map(ms =>
+        '▁▂▃▄▅▆▇█'[Math.min(7, Math.floor(ms / 5))]).join('');
+      const sorted = p.intervals.sort((a, b) => b - a);
+      const tail = sorted.slice(0, Math.ceil(sorted.length / 100));
+      const low = Math.round(1000 * tail.length / tail.reduce((a, b) => a + b, 0)) || 0;
+      let meshes = 0;
+      this.scene.traverseVisible(obj => { if (obj.isMesh) meshes++; });
+      const report = [
+        `[PERF] ${fps} FPS | 1% low ${low} | CPU ${avgMs.toFixed(2)} ms (max ${p.maxFrameMs.toFixed(1)})`,
+        `Frame intervals (5 ms/step) ${graph}`,
+        `Draws ${render.calls} | triangles ${render.triangles} | visible meshes ${meshes}`,
+        `Geometries ${memory.geometries} | textures ${memory.textures}`,
+        `Chunks ${world.loadedChunks.size} | queued ${world.buildQueue.length} | built ${world.buildCount} | max ${world.maxBuildMs.toFixed(2)} ms`,
+        `Enemies ${this.entityManager.entities.length} | particles ${this.particleCount} | collision candidates/frame ${Math.round(world.collisions.candidates / n)}`,
+        `Largest CPU section: ${topName} (${topPct}%) | mean ms`,
+        Object.entries(breakdown).map(([k, v], i) => (i === 5 ? '\n' : '') + k + '=' + v.toFixed(2)).join(' ')
+      ].join('\n');
+      console.log(report);
+      if (this.perfPanel) this.perfPanel.textContent = report;
+      world.collisions.candidates = world.buildCount = world.maxBuildMs = 0;
+      p.intervals.length = 0;
+      p.enemies = p.radar = 0;
       p.frames = 0;
       p.lastLog = frameEnd;
       p.maxFrameMs = 0;

@@ -306,6 +306,7 @@ fn supervisor_loop(
                     gen,
                     &config_gen,
                     &stop,
+                    &echo_gate,
                     &speech_activity,
                     &coeffs,
                 );
@@ -740,6 +741,7 @@ fn run_loopback_capture(
     my_gen: u64,
     config_gen: &Arc<AtomicU64>,
     stop: &Arc<AtomicBool>,
+    echo_gate: &Arc<TtsEchoGate>,
     speech_activity: &Arc<SpeechActivity>,
     coeffs: &[f32; BANDS],
 ) {
@@ -755,8 +757,10 @@ fn run_loopback_capture(
     let src_rate = out_cfg.sample_rate().0;
     let data_cb = Arc::clone(data);
     let tx_cb = Arc::clone(audio_tx);
+    let gate_cb = Arc::clone(echo_gate);
     let act_cb = Arc::clone(speech_activity);
     let coeffs_copy = *coeffs;
+    let silent_chunk: AudioFrame = [0i16; CHUNK_SAMPLES];
 
     let mut resampler = StreamResampler::new(channels, src_rate);
     let mut stat = MicSignalStats::new("System Loopback".to_string());
@@ -768,6 +772,7 @@ fn run_loopback_capture(
         &out_cfg.into(),
         move |input: &[f32], _| {
             resampler.push_f32(input, |chunk| {
+                let tts_gated = gate_cb.is_gated();
                 stat.analyze(chunk);
                 process_chunk(
                     chunk,
@@ -776,21 +781,22 @@ fn run_loopback_capture(
                     &mut smoothed,
                     &mut smoothed_peak,
                 );
+                let out_frame = if tts_gated { &silent_chunk } else { chunk };
                 let has_sink = tx_cb
                     .lock()
                     .map(|g| {
                         if let Some(ref tx) = *g {
-                            let _ = tx.try_send(*chunk);
+                            let _ = tx.try_send(*out_frame);
                             true
                         } else {
                             false
                         }
                     })
                     .unwrap_or(false);
-                if !has_sink {
+                if !tts_gated && !has_sink {
                     act_cb.mark_speech(stat.snr_db > 6.5 && smoothed_peak > 0.025);
                 }
-                let health = stat.classify_status(false);
+                let health = stat.classify_status(tts_gated);
                 publish_meter(
                     notify_hwnd,
                     &data_cb,
@@ -844,7 +850,19 @@ fn publish_meter(
         }
         guard.active_mic_count = active_mic_count;
     }
-    post_app_msg(notify_hwnd, WM_APP_METER_TICK, 0);
+    static LAST_POST_MS: AtomicU64 = AtomicU64::new(0);
+    let now_ms = std::time::SystemTime::now()
+        .duration_since(std::time::UNIX_EPOCH)
+        .map(|d| d.as_millis() as u64)
+        .unwrap_or(0);
+    let prev = LAST_POST_MS.load(Ordering::Relaxed);
+    if now_ms.saturating_sub(prev) >= 30
+        && LAST_POST_MS
+            .compare_exchange(prev, now_ms, Ordering::AcqRel, Ordering::Relaxed)
+            .is_ok()
+    {
+        post_app_msg(notify_hwnd, WM_APP_METER_TICK, 0);
+    }
 }
 
 fn forward_pcm(audio_tx: &Arc<Mutex<Option<SyncSender<AudioFrame>>>>, pcm: &AudioFrame) {

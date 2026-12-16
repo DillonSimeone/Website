@@ -1,0 +1,56 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>35 - Magnetic Field Lines | WebGL Shader Demo</title>
+  <link rel="stylesheet" href="../shared/shader-hud.css" />
+  <link rel="stylesheet" href="style.css" />
+</head>
+<body>
+  <canvas id="gl-canvas" aria-hidden="true"></canvas>
+  <div class="css-fallback-bg" aria-hidden="true"></div>
+
+  <main class="mag-page">
+    <header class="mag-hero">
+      <div class="lab-kicker">Electrodynamics // Shader 35</div>
+      <h1>Interactive Dipole Flux Lines</h1>
+      <p>
+        Each card acts as a live magnetic pole bending real-time flux lines across the viewport.
+        Click any pole card to invert its polarity (N/S), or sweep your pointer to inject a mobile dipole.
+      </p>
+    </header>
+
+    <section class="pole-grid" aria-label="Magnetic pole cards">
+      <button type="button" class="pole-card is-north" data-pole="0">
+        <div class="pole-top">
+          <span class="pole-id">COIL-01</span>
+          <span class="pole-badge">NORTH (+)</span>
+        </div>
+        <h2>Primary Emitter</h2>
+        <p>Outward positive flux source. Click to flip polarity and re-route field topology.</p>
+      </button>
+
+      <button type="button" class="pole-card is-south" data-pole="1">
+        <div class="pole-top">
+          <span class="pole-id">COIL-02</span>
+          <span class="pole-badge">SOUTH (-)</span>
+        </div>
+        <h2>Return Sink</h2>
+        <p>Inward negative magnetic sink pulling glowing stream contours from adjacent poles.</p>
+      </button>
+
+      <button type="button" class="pole-card is-north" data-pole="2">
+        <div class="pole-top">
+          <span class="pole-id">COIL-03</span>
+          <span class="pole-badge">NORTH (+)</span>
+        </div>
+        <h2>Harmonic Stabilizer</h2>
+        <p>Creates a saddle-point null zone between matching poles when paired with Coil-01.</p>
+      </button>
+    </section>
+  </main>
+
+  <script type="module" src="script.js"></script>
+</body>
+</html>

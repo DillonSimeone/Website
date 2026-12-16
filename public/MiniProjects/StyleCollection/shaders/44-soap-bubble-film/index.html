@@ -1,0 +1,59 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>44 - Soap Bubble Film | WebGL Shader</title>
+  <link rel="stylesheet" href="../shared/shader-hud.css" />
+  <link rel="stylesheet" href="./style.css" />
+</head>
+<body>
+  <canvas id="gl-canvas" aria-hidden="true"></canvas>
+
+  <main class="bubble-stage">
+    <header class="bubble-header">
+      <span class="bubble-kicker">THIN-FILM INTERFERENCE // 44</span>
+      <h1>Soap Bubble Film</h1>
+      <p>
+        Move the cursor across these translucent modal surfaces to stir their swirling nanometric
+        thickness maps. Constructive and destructive light interference creates real iridescent hues
+        framed by glossy Fresnel rims.
+      </p>
+    </header>
+
+    <section class="bubble-modals" aria-label="Iridescent Modal Cards">
+      <article class="bubble-card" data-bubble-card>
+        <span class="modal-pill">MEMBRANE 01</span>
+        <h2>Marangoni Flow</h2>
+        <p>Surface tension gradients advect soap film thickness into living iridescent ribbons.</p>
+        <div class="modal-foot">
+          <span>380nm - 740nm</span>
+          <span>n = 1.33</span>
+        </div>
+      </article>
+
+      <article class="bubble-card" data-bubble-card>
+        <span class="modal-pill">MEMBRANE 02</span>
+        <h2>Fresnel Grazing Rim</h2>
+        <p>Transparent core transitions to crisp mirror-like reflections near the rounded bevel.</p>
+        <div class="modal-foot">
+          <span>Schlick F0</span>
+          <span>Glossy Coat</span>
+        </div>
+      </article>
+
+      <article class="bubble-card" data-bubble-card>
+        <span class="modal-pill">MEMBRANE 03</span>
+        <h2>Spectral Phase Shift</h2>
+        <p>RGB optical path differences modulate cosine interference fringes per pixel.</p>
+        <div class="modal-foot">
+          <span>2nd Order</span>
+          <span>Live Stir</span>
+        </div>
+      </article>
+    </section>
+  </main>
+
+  <script type="module" src="./script.js"></script>
+</body>
+</html>

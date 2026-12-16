@@ -148,6 +148,9 @@ body {
   cursor: ew-resize;
   margin-top: 20px;
   position: relative;
+  user-select: none;
+  -webkit-user-select: none;
+  touch-action: none;
 }
 
 .pad-label {
@@ -156,6 +159,9 @@ body {
   border: 1px solid var(--neon-cyan);
   padding: 3px 10px;
   background: #000;
+  user-select: none;
+  -webkit-user-select: none;
+  pointer-events: none;
 }
 
 /* List details */

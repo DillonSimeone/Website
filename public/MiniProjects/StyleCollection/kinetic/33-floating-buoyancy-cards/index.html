@@ -1,0 +1,62 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Floating Buoyancy Cards</title>
+  <link rel="stylesheet" href="../shared/kinetic-demo-ui.css">
+  <link rel="stylesheet" href="./style.css">
+</head>
+<body>
+  <main class="buoyancy-stage" id="buoyancyStage">
+    <header class="stage-head">
+      <p class="eyebrow">1D Shallow-Water Surface</p>
+      <h1>Floating Buoyancy Cards</h1>
+      <p class="subcopy">Hover or press any card to sink it into the fluid surface. Displaced water propagates outward as traveling ripples that rock neighboring cards.</p>
+    </header>
+
+    <div class="ocean-deck" id="oceanDeck">
+      <canvas class="wave-canvas" id="waveCanvas" aria-hidden="true"></canvas>
+
+      <div class="card-row" id="cardRow">
+        <article class="buoy-card" data-card="0">
+          <span class="buoy-num">01</span>
+          <h2>Hull Draft</h2>
+          <p>Local fluid elevation drives vertical heave while neighboring columns set pitch angle.</p>
+          <div class="buoy-readout" data-readout>0.0 px</div>
+        </article>
+
+        <article class="buoy-card" data-card="1">
+          <span class="buoy-num">02</span>
+          <h2>Wave Coupling</h2>
+          <p>Each column exchanges height delta with left and right neighbors every sub-step.</p>
+          <div class="buoy-readout" data-readout>0.0 px</div>
+        </article>
+
+        <article class="buoy-card" data-card="2">
+          <span class="buoy-num">03</span>
+          <h2>Cursor Load</h2>
+          <p>Pointer proximity applies downward hydrostatic pressure; clicks inject a sharp impulse.</p>
+          <div class="buoy-readout" data-readout>0.0 px</div>
+        </article>
+
+        <article class="buoy-card" data-card="3">
+          <span class="buoy-num">04</span>
+          <h2>Slope Torque</h2>
+          <p>Surface gradient across the card span tilts each vessel organically as crests pass.</p>
+          <div class="buoy-readout" data-readout>0.0 px</div>
+        </article>
+
+        <article class="buoy-card" data-card="4">
+          <span class="buoy-num">05</span>
+          <h2>Viscous Decay</h2>
+          <p>Dial fluid damping down for long-traveling swells or up for heavy oil-bath stability.</p>
+          <div class="buoy-readout" data-readout>0.0 px</div>
+        </article>
+      </div>
+    </div>
+  </main>
+
+  <script type="module" src="./script.js"></script>
+</body>
+</html>

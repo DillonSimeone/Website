@@ -1,0 +1,62 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>28 - Dihedral Kaleidoscope Gallery Header | WebGL Shader Demo</title>
+  <link rel="stylesheet" href="../shared/shader-hud.css" />
+  <link rel="stylesheet" href="./style.css" />
+</head>
+<body>
+  <header class="kaleido-header" id="kaleido-header">
+    <canvas id="gl-canvas" aria-hidden="true"></canvas>
+
+    <div class="header-chrome">
+      <div class="header-top">
+        <span class="gallery-brand">DIHEDRAL GALLERY</span>
+        <div class="fold-picker" role="group" aria-label="Kaleidoscope symmetry folds">
+          <button type="button" class="fold-btn" data-folds="6">6-Fold</button>
+          <button type="button" class="fold-btn is-active" data-folds="8">8-Fold</button>
+          <button type="button" class="fold-btn" data-folds="12">12-Fold</button>
+          <button type="button" class="fold-btn" data-folds="16">16-Fold</button>
+        </div>
+      </div>
+
+      <div class="header-center">
+        <p class="eyebrow">Dihedral Polar Mirroring / Demo 28</p>
+        <h1>Interactive Kaleidoscope Header</h1>
+        <p class="hint">
+          Drag anywhere on the header canvas to pan and frame the mirrored pattern, or switch symmetry fold counts above.
+        </p>
+      </div>
+    </div>
+  </header>
+
+  <main class="gallery-body">
+    <section class="exhibit-grid" aria-label="Pattern study plates">
+      <article class="plate" data-theme="0">
+        <span class="plate-num">PLATE I</span>
+        <h2>Stained Glass</h2>
+        <p>Rich jewel-tone trigonometric facets folded cleanly across dihedral wedge mirrors.</p>
+        <button type="button" class="plate-btn" data-theme="0">Load Palette</button>
+      </article>
+
+      <article class="plate" data-theme="1">
+        <span class="plate-num">PLATE II</span>
+        <h2>Gilded Deco</h2>
+        <p>Warm brass, obsidian, and ivory interference rings inspired by architectural rose windows.</p>
+        <button type="button" class="plate-btn" data-theme="1">Load Palette</button>
+      </article>
+
+      <article class="plate" data-theme="2">
+        <span class="plate-num">PLATE III</span>
+        <h2>Cyber Prism</h2>
+        <p>Electric cyan and magenta laser harmonics with crisp anti-aliased symmetry seams.</p>
+        <button type="button" class="plate-btn" data-theme="2">Load Palette</button>
+      </article>
+    </section>
+  </main>
+
+  <script type="module" src="./script.js"></script>
+</body>
+</html>

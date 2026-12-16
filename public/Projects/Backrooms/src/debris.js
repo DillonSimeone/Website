@@ -1,3 +1,4 @@
+import { baseline } from './world/layout.js';
 import * as THREE from 'three';
 
 const DEBRIS_COLORS = {
@@ -67,7 +68,7 @@ export class DebrisSystem {
 
       // Slight per-piece shade variation
       const shade = 0.8 + Math.random() * 0.35;
-      const floorY = Math.floor(origin.y / 20.0) * 20.0 + 0.08;
+      const floorY = baseline(origin.y) + 0.08;
 
       this.active.push({
         x: origin.x + (Math.random() - 0.5) * spread,
@@ -210,7 +211,7 @@ export class DustSystem {
     const pos = this.points.geometry.attributes.position.array;
     const halfX = this.rangeX * 0.5;
     const halfZ = this.rangeZ * 0.5;
-    const baseFloor = Math.floor(playerPos.y / 20.0) * 20.0;
+    const baseFloor = baseline(playerPos.y);
 
     for (let i = 0; i < this.count; i++) {
       const idx = i * 3;

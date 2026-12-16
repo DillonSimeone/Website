@@ -1,0 +1,51 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>27 - Volumetric God-Rays & Depth Fog UI | WebGL Shader Demo</title>
+  <link rel="stylesheet" href="../shared/shader-hud.css" />
+  <link rel="stylesheet" href="./style.css" />
+</head>
+<body>
+  <canvas id="gl-canvas" aria-hidden="true"></canvas>
+
+  <main class="atmo-stage">
+    <header class="atmo-header">
+      <p class="eyebrow">Screen-Space Volumetric Scattering / Demo 27</p>
+      <h1>Atmospheric God-Rays UI</h1>
+      <p class="lede">
+        Move your pointer to reposition the volumetric light source behind the floating cards.
+        Each card acts as a real-time occluder casting soft crepuscular shadow shafts through drifting depth fog.
+      </p>
+      <div class="mood-bar" role="group" aria-label="Atmosphere lighting presets">
+        <button type="button" class="mood-btn is-active" data-mood="0">Amber Cathedral</button>
+        <button type="button" class="mood-btn" data-mood="1">Arctic Cyan</button>
+        <button type="button" class="mood-btn" data-mood="2">Neon Violet</button>
+      </div>
+    </header>
+
+    <section class="occluder-grid" aria-label="Floating UI cards casting volumetric shafts">
+      <article class="atmo-card" data-card="0">
+        <span class="tag">LAYER 01</span>
+        <h2>Raymarched Occlusion</h2>
+        <p>Radial step marching tests each pixel along the vector to the cursor light against live DOM card rectangles.</p>
+      </article>
+
+      <article class="atmo-card" data-card="1">
+        <span class="tag">LAYER 02</span>
+        <h2>Mie Scattering</h2>
+        <p>Forward-peaked scattering creates a luminous halo when the cursor light passes near a card edge.</p>
+      </article>
+
+      <article class="atmo-card" data-card="2">
+        <span class="tag">LAYER 03</span>
+        <h2>Drifting Haze</h2>
+        <p>Multi-octave animated FBM fog modulates beam density so shafts breathe organically across the viewport.</p>
+      </article>
+    </section>
+  </main>
+
+  <script type="module" src="./script.js"></script>
+</body>
+</html>

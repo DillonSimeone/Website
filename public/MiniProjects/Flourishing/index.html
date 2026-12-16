@@ -1,0 +1,65 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Flourishing - Self-Reflection Intake</title>
+  <link rel="stylesheet" href="./styles.css" />
+  <script type="importmap">
+    {
+      "imports": {
+        "three": "https://unpkg.com/three@0.170.0/build/three.module.js"
+      }
+    }
+  </script>
+</head>
+<body>
+  <div id="sanctuary-mount" class="sanctuary-mount" aria-hidden="true"></div>
+  <canvas id="material-canvas" class="material-canvas" aria-hidden="true"></canvas>
+
+  <div class="app-shell">
+    <header class="topbar">
+      <div class="brand">
+        <span class="brand-kicker">FLOURISHING INTAKE</span>
+        <span class="brand-sub">A Quiet Mirror for What Actually Needs to Change</span>
+      </div>
+
+      <nav id="stage-rail" class="stage-rail" aria-label="Intake progress">
+        <span class="rail-step" data-rail="threshold">Threshold</span>
+        <span class="rail-sep">/</span>
+        <span class="rail-step" data-rail="calibration">I. Calibration</span>
+        <span class="rail-sep">/</span>
+        <span class="rail-step" data-rail="excavation">II. Excavation</span>
+        <span class="rail-sep">/</span>
+        <span class="rail-step" data-rail="synthesis">III. Synthesis</span>
+      </nav>
+
+      <div class="topbar-actions">
+        <button type="button" id="btn-history" class="ghost-btn">History (<span id="history-count">0</span>)</button>
+        <button type="button" id="btn-reset" class="ghost-btn">Reset</button>
+      </div>
+    </header>
+
+    <main id="stage-root" class="stage-root" aria-live="polite"></main>
+  </div>
+
+  <!-- Past Sessions Drawer -->
+  <div id="history-modal" class="modal-backdrop" hidden>
+    <section class="modal-panel" role="dialog" aria-modal="true" aria-labelledby="history-title">
+      <header class="modal-header">
+        <div>
+          <span class="kicker">LOCAL ARCHIVE</span>
+          <h2 id="history-title">Past Reflections</h2>
+        </div>
+        <button type="button" id="btn-close-history" class="ghost-btn">Close</button>
+      </header>
+      <p class="modal-note">Stored locally in your browser. Nothing leaves this device.</p>
+      <div id="history-list" class="history-list"></div>
+    </section>
+  </div>
+
+  <div id="toast" class="toast" role="status" aria-live="polite" hidden></div>
+
+  <script type="module" src="./app.js"></script>
+</body>
+</html>

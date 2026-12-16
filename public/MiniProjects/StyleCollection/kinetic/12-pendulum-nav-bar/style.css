@@ -1,0 +1,204 @@
+*,
+*::before,
+*::after {
+  box-sizing: border-box;
+}
+
+:root {
+  --bg: #0c0d11;
+  --rail: linear-gradient(180deg, #94a3b8 0%, #475569 55%, #1e293b 100%);
+  --plaque-bg: linear-gradient(160deg, #1b2232 0%, #111622 100%);
+  --plaque-border: rgba(226, 232, 240, 0.16);
+  --brass: #f59e0b;
+  --text: #f8fafc;
+  --muted: #94a3b8;
+}
+
+html,
+body {
+  margin: 0;
+  min-height: 100%;
+  background: radial-gradient(circle at 50% 0%, #1a2234 0%, var(--bg) 62%);
+  color: var(--text);
+  font-family: 'Inter', -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif;
+  overflow-x: hidden;
+}
+
+.stage {
+  min-height: 100vh;
+  max-width: 1040px;
+  margin: 0 auto;
+  padding: 74px 24px 120px;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 72px;
+}
+
+.rail-wrap {
+  position: relative;
+  width: 100%;
+  max-width: 860px;
+  padding-top: 14px;
+}
+
+.rail-bar {
+  position: absolute;
+  top: 10px;
+  left: 0;
+  right: 0;
+  height: 8px;
+  border-radius: 999px;
+  background: var(--rail);
+  box-shadow: 0 6px 18px rgba(0, 0, 0, 0.55);
+}
+
+.pendulum-row {
+  display: grid;
+  grid-template-columns: repeat(5, minmax(0, 1fr));
+  gap: 16px;
+}
+
+.pendulum-mount {
+  position: relative;
+  display: flex;
+  justify-content: center;
+  height: 168px;
+}
+
+.pivot-pin {
+  position: absolute;
+  top: -5px;
+  width: 12px;
+  height: 12px;
+  border-radius: 50%;
+  background: radial-gradient(circle at 35% 35%, #fef3c7, var(--brass) 65%, #78350f);
+  box-shadow: 0 2px 6px rgba(0, 0, 0, 0.65);
+  z-index: 3;
+}
+
+.pendulum-arm {
+  position: relative;
+  appearance: none;
+  border: 0;
+  background: transparent;
+  padding: 0;
+  width: 100%;
+  max-width: 148px;
+  height: 158px;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  transform-origin: 50% 0px;
+  cursor: pointer;
+  color: var(--text);
+  will-change: transform;
+}
+
+.rod {
+  width: 2px;
+  height: 56px;
+  background: linear-gradient(180deg, #fbbf24 0%, #64748b 100%);
+  flex-shrink: 0;
+}
+
+.plaque {
+  width: 100%;
+  padding: 18px 14px;
+  border-radius: 14px;
+  background: var(--plaque-bg);
+  border: 1px solid var(--plaque-border);
+  box-shadow: 0 18px 34px rgba(0, 0, 0, 0.45), inset 0 1px 0 rgba(255, 255, 255, 0.08);
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 6px;
+  transition: border-color 0.2s ease, box-shadow 0.2s ease;
+}
+
+.pendulum-arm:hover .plaque {
+  border-color: rgba(245, 158, 11, 0.55);
+}
+
+.pendulum-arm.is-active .plaque {
+  border-color: var(--brass);
+  box-shadow: 0 20px 38px rgba(0, 0, 0, 0.55), 0 0 24px rgba(245, 158, 11, 0.22);
+}
+
+.plaque-num {
+  font-family: 'JetBrains Mono', ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+  font-size: 11px;
+  letter-spacing: 0.14em;
+  color: var(--brass);
+}
+
+.plaque-title {
+  font-size: 15px;
+  font-weight: 600;
+  letter-spacing: 0.01em;
+}
+
+.content-card {
+  width: 100%;
+  max-width: 680px;
+  padding: 36px 38px;
+  border-radius: 22px;
+  background: rgba(15, 23, 42, 0.62);
+  border: 1px solid rgba(148, 163, 184, 0.16);
+  backdrop-filter: blur(12px);
+  box-shadow: 0 24px 60px rgba(0, 0, 0, 0.45);
+}
+
+.eyebrow {
+  margin: 0 0 10px;
+  font-family: 'JetBrains Mono', ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+  font-size: 12px;
+  letter-spacing: 0.14em;
+  color: var(--brass);
+}
+
+.content-card h1 {
+  margin: 0 0 14px;
+  font-size: clamp(1.9rem, 4vw, 2.8rem);
+  letter-spacing: -0.02em;
+}
+
+.route-desc {
+  margin: 0 0 26px;
+  font-size: 15px;
+  line-height: 1.65;
+  color: var(--muted);
+}
+
+.torque-meter {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  padding-top: 18px;
+  border-top: 1px solid rgba(148, 163, 184, 0.16);
+}
+
+.meter-label {
+  font-size: 12px;
+  text-transform: uppercase;
+  letter-spacing: 0.09em;
+  color: var(--muted);
+}
+
+.meter-val {
+  font-family: 'JetBrains Mono', ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+  font-size: 14px;
+  color: #fde68a;
+}
+
+@media (max-width: 720px) {
+  .pendulum-row {
+    gap: 8px;
+  }
+  .plaque {
+    padding: 12px 6px;
+  }
+  .plaque-title {
+    font-size: 12px;
+  }
+}

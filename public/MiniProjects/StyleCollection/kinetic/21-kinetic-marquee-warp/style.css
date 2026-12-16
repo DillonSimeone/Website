@@ -1,0 +1,231 @@
+*,
+*::before,
+*::after {
+  box-sizing: border-box;
+}
+
+:root {
+  --bg: #08090d;
+  --surface: #11131b;
+  --ink: #f4f1ea;
+  --muted: #8a90a2;
+  --accent: #ff4d2e;
+  --accent-2: #d4ff3f;
+  --line: rgba(244, 241, 234, 0.12);
+}
+
+html,
+body {
+  margin: 0;
+  padding: 0;
+  width: 100%;
+  height: 100%;
+  overflow: hidden;
+  background: var(--bg);
+  color: var(--ink);
+  font-family: 'Inter', -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif;
+}
+
+.stage {
+  position: relative;
+  width: 100%;
+  height: 100%;
+  display: flex;
+  flex-direction: column;
+  justify-content: space-between;
+  padding: 72px 0 28px;
+  cursor: grab;
+  user-select: none;
+  touch-action: none;
+  background:
+    radial-gradient(circle at 18% 20%, rgba(255, 77, 46, 0.12), transparent 44%),
+    radial-gradient(circle at 82% 78%, rgba(212, 255, 63, 0.08), transparent 42%),
+    var(--bg);
+}
+
+.stage.is-dragging {
+  cursor: grabbing;
+}
+
+.stage-header {
+  display: flex;
+  align-items: flex-end;
+  justify-content: space-between;
+  gap: 24px;
+  padding: 0 36px;
+  flex-wrap: wrap;
+}
+
+.header-left h1 {
+  margin: 0 0 6px;
+  font-size: clamp(22px, 3vw, 34px);
+  font-weight: 700;
+  letter-spacing: -0.03em;
+}
+
+.header-left p {
+  margin: 0;
+  font-size: 14px;
+  color: var(--muted);
+  max-width: 520px;
+}
+
+.telemetry {
+  display: flex;
+  gap: 18px;
+  padding: 10px 16px;
+  border-radius: 12px;
+  border: 1px solid var(--line);
+  background: rgba(17, 19, 27, 0.72);
+  backdrop-filter: blur(10px);
+}
+
+.metric {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  min-width: 78px;
+}
+
+.metric-label {
+  font-size: 10px;
+  text-transform: uppercase;
+  letter-spacing: 0.12em;
+  color: var(--muted);
+}
+
+.metric-value {
+  font-family: 'JetBrains Mono', ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+  font-size: 13px;
+  font-weight: 600;
+  color: var(--ink);
+}
+
+.ribbons {
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
+  width: 100%;
+  overflow: hidden;
+  padding: 16px 0;
+}
+
+.ribbon {
+  position: relative;
+  width: 100%;
+  overflow: hidden;
+  border-top: 1px solid var(--line);
+  border-bottom: 1px solid var(--line);
+  padding: 10px 0;
+}
+
+.ribbon--accent {
+  background: var(--accent);
+  color: #0b0c10;
+  border-color: transparent;
+}
+
+.ribbon--muted {
+  background: rgba(255, 255, 255, 0.025);
+}
+
+.ribbon-track {
+  display: flex;
+  align-items: center;
+  width: max-content;
+  will-change: transform;
+}
+
+.ribbon-group {
+  display: flex;
+  align-items: center;
+  flex-shrink: 0;
+}
+
+.ribbon-item {
+  display: inline-flex;
+  align-items: center;
+  gap: 24px;
+  padding: 0 24px;
+  font-size: clamp(34px, 6.2vw, 76px);
+  font-weight: 800;
+  letter-spacing: -0.03em;
+  line-height: 1.05;
+  text-transform: uppercase;
+  white-space: nowrap;
+  cursor: pointer;
+  transition: color 0.18s ease, opacity 0.18s ease, transform 0.18s ease;
+}
+
+.ribbon-item:hover {
+  opacity: 0.85;
+}
+
+.ribbon--solid .ribbon-item {
+  color: var(--ink);
+}
+
+.ribbon--outline .ribbon-item {
+  color: transparent;
+  -webkit-text-stroke: 1.5px rgba(244, 241, 234, 0.78);
+}
+
+.ribbon--outline .ribbon-item:hover {
+  color: var(--accent-2);
+  -webkit-text-stroke-color: var(--accent-2);
+}
+
+.ribbon--accent .ribbon-item {
+  color: #090a0f;
+}
+
+.ribbon--muted .ribbon-item {
+  color: rgba(244, 241, 234, 0.42);
+}
+
+.ribbon--muted .ribbon-item:hover {
+  color: var(--ink);
+}
+
+.ribbon-dot {
+  width: 10px;
+  height: 10px;
+  border-radius: 50%;
+  background: currentColor;
+  opacity: 0.45;
+  flex-shrink: 0;
+}
+
+.ribbon--outline .ribbon-dot {
+  background: var(--accent-2);
+  opacity: 0.85;
+}
+
+.stage-hint {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  padding: 0 36px;
+  font-size: 12px;
+  color: var(--muted);
+  letter-spacing: 0.02em;
+}
+
+.hint-sep {
+  opacity: 0.35;
+}
+
+#activeWord {
+  color: var(--ink);
+}
+
+@media (max-width: 720px) {
+  .stage-header,
+  .stage-hint {
+    padding: 0 18px;
+  }
+  .telemetry {
+    width: 100%;
+    justify-content: space-between;
+  }
+}

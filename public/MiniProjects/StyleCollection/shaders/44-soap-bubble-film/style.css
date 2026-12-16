@@ -1,0 +1,142 @@
+* {
+  box-sizing: border-box;
+  margin: 0;
+  padding: 0;
+}
+
+html,
+body {
+  width: 100%;
+  min-height: 100%;
+  background: #080a12;
+  color: #f6f8ff;
+  font-family: "Inter", -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
+  overflow-x: hidden;
+}
+
+#gl-canvas {
+  position: fixed;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  display: block;
+  z-index: 0;
+}
+
+body.css-fallback #gl-canvas {
+  display: none;
+}
+
+body.css-fallback {
+  background:
+    radial-gradient(circle at 25% 30%, rgba(114, 232, 255, 0.2), transparent 45%),
+    radial-gradient(circle at 75% 65%, rgba(255, 120, 214, 0.18), transparent 45%),
+    #090b14;
+}
+
+.bubble-stage {
+  position: relative;
+  z-index: 1;
+  min-height: 100vh;
+  max-width: 1120px;
+  margin: 0 auto;
+  padding: 88px 24px 120px;
+  display: flex;
+  flex-direction: column;
+  justify-content: center;
+  gap: 44px;
+}
+
+.bubble-header {
+  max-width: 620px;
+}
+
+.bubble-kicker {
+  display: block;
+  font-family: "JetBrains Mono", ui-monospace, monospace;
+  font-size: 11px;
+  letter-spacing: 0.2em;
+  color: #9be7ff;
+  margin-bottom: 10px;
+}
+
+.bubble-header h1 {
+  font-size: clamp(2.1rem, 4.5vw, 3.3rem);
+  font-weight: 700;
+  letter-spacing: -0.03em;
+  margin-bottom: 12px;
+}
+
+.bubble-header p {
+  font-size: 15px;
+  line-height: 1.6;
+  color: rgba(230, 238, 255, 0.78);
+}
+
+.bubble-modals {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(260px, 1fr));
+  gap: 24px;
+}
+
+.bubble-card {
+  position: relative;
+  min-height: 240px;
+  padding: 26px;
+  border-radius: 26px;
+  background: rgba(255, 255, 255, 0.025);
+  border: 1px solid rgba(255, 255, 255, 0.18);
+  display: flex;
+  flex-direction: column;
+  justify-content: space-between;
+  gap: 14px;
+  box-shadow: 0 22px 54px rgba(0, 0, 0, 0.42);
+  transition: transform 0.22s ease, border-color 0.22s ease;
+}
+
+.bubble-card:hover {
+  transform: translateY(-4px);
+  border-color: rgba(255, 255, 255, 0.36);
+}
+
+body.css-fallback .bubble-card {
+  background: linear-gradient(135deg, rgba(130, 225, 255, 0.16), rgba(255, 130, 220, 0.16), rgba(160, 255, 195, 0.14));
+  backdrop-filter: blur(14px);
+  -webkit-backdrop-filter: blur(14px);
+}
+
+.modal-pill {
+  align-self: flex-start;
+  font-family: "JetBrains Mono", ui-monospace, monospace;
+  font-size: 10.5px;
+  letter-spacing: 0.14em;
+  padding: 5px 10px;
+  border-radius: 999px;
+  background: rgba(255, 255, 255, 0.1);
+  border: 1px solid rgba(255, 255, 255, 0.22);
+  color: #ffffff;
+}
+
+.bubble-card h2 {
+  font-size: 21px;
+  font-weight: 600;
+  color: #ffffff;
+  text-shadow: 0 2px 12px rgba(0, 0, 0, 0.45);
+}
+
+.bubble-card p {
+  font-size: 14px;
+  line-height: 1.55;
+  color: rgba(242, 247, 255, 0.88);
+  text-shadow: 0 1px 10px rgba(0, 0, 0, 0.45);
+}
+
+.modal-foot {
+  display: flex;
+  justify-content: space-between;
+  font-family: "JetBrains Mono", ui-monospace, monospace;
+  font-size: 11px;
+  color: rgba(235, 245, 255, 0.78);
+  border-top: 1px solid rgba(255, 255, 255, 0.16);
+  padding-top: 12px;
+}

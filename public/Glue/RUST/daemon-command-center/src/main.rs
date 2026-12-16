@@ -19,7 +19,8 @@ use supervisor::Supervisor;
 use tray::{
     show_tray_context_menu, toggle_startup, TrayManager, IDM_EXIT, IDM_NUDGE, IDM_OPEN_TUNING,
     IDM_RESTART_ALL, IDM_RETRIGGER, IDM_STARTUP, IDM_TOGGLE_ENERGY, IDM_TOGGLE_HAPTICS,
-    IDM_TOGGLE_TETHER, IDM_TOGGLE_WATCHDOG, IDM_TOGGLE_WIFI, WM_TRAYICON,
+    IDM_TOGGLE_TETHER, IDM_TOGGLE_TOKEN_TRACKER, IDM_TOGGLE_WATCHDOG, IDM_TOGGLE_WIFI,
+    WM_TRAYICON,
 };
 use windows_sys::Win32::Foundation::{HWND, LPARAM, LRESULT, WPARAM};
 use windows_sys::Win32::Graphics::Gdi::InvalidateRect;
@@ -274,6 +275,9 @@ unsafe extern "system" fn tray_wndproc(
                         }
                         IDM_TOGGLE_HAPTICS => {
                             state.supervisor.toggle_daemon("audio_haptics");
+                        }
+                        IDM_TOGGLE_TOKEN_TRACKER => {
+                            state.supervisor.toggle_daemon("token_tracker");
                         }
                         IDM_TOGGLE_WATCHDOG => {
                             state.supervisor.config.auto_restart_crashed =

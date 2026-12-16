@@ -1,0 +1,90 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Magnetic Cursor Trail</title>
+  <link rel="stylesheet" href="../shared/kinetic-demo-ui.css" />
+  <link rel="stylesheet" href="style.css" />
+</head>
+<body>
+  <canvas id="trail-canvas" aria-hidden="true"></canvas>
+
+  <main class="stage">
+    <header class="hero">
+      <p class="eyebrow">Kinetic Study 11</p>
+      <h1>Magnetic Cursor Trail</h1>
+      <p class="subtitle">
+        Move across the canvas to whip the spring-chained ribbon. Approach any button to feel its magnetic field pull both the shell and inner typography.
+      </p>
+    </header>
+
+    <section class="magnet-grid" aria-label="Magnetic action buttons">
+      <button type="button" class="magnet-btn" data-label="Launch Field">
+        <span class="magnet-field" aria-hidden="true"></span>
+        <span class="magnet-inner">
+          <span class="magnet-index">01</span>
+          <span class="magnet-text">Launch Field</span>
+        </span>
+      </button>
+
+      <button type="button" class="magnet-btn" data-label="Orbit Lock">
+        <span class="magnet-field" aria-hidden="true"></span>
+        <span class="magnet-inner">
+          <span class="magnet-index">02</span>
+          <span class="magnet-text">Orbit Lock</span>
+        </span>
+      </button>
+
+      <button type="button" class="magnet-btn" data-label="Pulse Core">
+        <span class="magnet-field" aria-hidden="true"></span>
+        <span class="magnet-inner">
+          <span class="magnet-index">03</span>
+          <span class="magnet-text">Pulse Core</span>
+        </span>
+      </button>
+
+      <button type="button" class="magnet-btn" data-label="Phase Shift">
+        <span class="magnet-field" aria-hidden="true"></span>
+        <span class="magnet-inner">
+          <span class="magnet-index">04</span>
+          <span class="magnet-text">Phase Shift</span>
+        </span>
+      </button>
+
+      <button type="button" class="magnet-btn" data-label="Vector Snap">
+        <span class="magnet-field" aria-hidden="true"></span>
+        <span class="magnet-inner">
+          <span class="magnet-index">05</span>
+          <span class="magnet-text">Vector Snap</span>
+        </span>
+      </button>
+
+      <button type="button" class="magnet-btn" data-label="Zero Drift">
+        <span class="magnet-field" aria-hidden="true"></span>
+        <span class="magnet-inner">
+          <span class="magnet-index">06</span>
+          <span class="magnet-text">Zero Drift</span>
+        </span>
+      </button>
+    </section>
+
+    <footer class="telemetry" aria-live="polite">
+      <div class="metric">
+        <span class="metric-label">Pointer Speed</span>
+        <span class="metric-val" id="stat-speed">0 px/s</span>
+      </div>
+      <div class="metric">
+        <span class="metric-label">Magnetic Target</span>
+        <span class="metric-val" id="stat-target">None</span>
+      </div>
+      <div class="metric">
+        <span class="metric-label">Last Impulse</span>
+        <span class="metric-val" id="stat-click">Idle</span>
+      </div>
+    </footer>
+  </main>
+
+  <script type="module" src="script.js"></script>
+</body>
+</html>

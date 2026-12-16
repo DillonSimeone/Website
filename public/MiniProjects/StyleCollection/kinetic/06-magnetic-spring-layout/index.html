@@ -1,0 +1,66 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>06 - Magnetic Spring Layout | Kinetic Kit</title>
+  <link rel="stylesheet" href="../shared/kinetic-demo-ui.css" />
+  <link rel="stylesheet" href="./style.css" />
+</head>
+<body>
+  <main class="arena" id="mag-arena">
+    <header class="arena-header">
+      <h1>Magnetic Spring Layout</h1>
+      <p>Hover to bend the magnetic field, or grab and throw any card or pill to watch soft collisions and damped spring settling.</p>
+      <div class="arena-bar">
+        <button type="button" class="mode-pill is-active" id="mode-attract">Field: Attract</button>
+        <button type="button" class="mode-pill" id="mode-repel">Field: Repel</button>
+        <button type="button" class="mode-pill" id="scatter-btn">Scatter Impulse</button>
+        <span class="energy-badge">KINETIC ENERGY <strong id="energy-val">0</strong></span>
+      </div>
+    </header>
+
+    <section class="spring-grid" aria-label="Spring physics cards">
+      <article class="mag-card" data-mag-body>
+        <span class="mag-tag">BODY 01</span>
+        <h2>Hooke Anchor</h2>
+        <p>Every element stays tethered to its CSS grid home while responding freely to impulses.</p>
+      </article>
+      <article class="mag-card" data-mag-body>
+        <span class="mag-tag">BODY 02</span>
+        <h2>Cursor Field</h2>
+        <p>Switch between magnetic attraction and radial repulsion to test tactile micro-layouts.</p>
+      </article>
+      <article class="mag-card" data-mag-body>
+        <span class="mag-tag">BODY 03</span>
+        <h2>Throw Inertia</h2>
+        <p>Drag and flick this card into its neighbors to trigger elastic pairwise separation.</p>
+      </article>
+      <article class="mag-card" data-mag-body>
+        <span class="mag-tag">BODY 04</span>
+        <h2>Soft Collisions</h2>
+        <p>Overlap resolution prevents cards from stacking flat while preserving smooth rebound.</p>
+      </article>
+      <article class="mag-card" data-mag-body>
+        <span class="mag-tag">BODY 05</span>
+        <h2>Velocity Tilt</h2>
+        <p>Horizontal velocity subtly rotates each body to convey weight and aerodynamic drag.</p>
+      </article>
+      <article class="mag-card" data-mag-body>
+        <span class="mag-tag">BODY 06</span>
+        <h2>Zero Reflow</h2>
+        <p>Pure GPU translate3d transforms run at 60fps without disturbing document layout flow.</p>
+      </article>
+    </section>
+
+    <div class="pill-row">
+      <button type="button" class="mag-pill" data-mag-body>Spring Action A</button>
+      <button type="button" class="mag-pill" data-mag-body>Spring Action B</button>
+      <button type="button" class="mag-pill" data-mag-body>Spring Action C</button>
+      <button type="button" class="mag-pill" data-mag-body>Spring Action D</button>
+    </div>
+  </main>
+
+  <script type="module" src="./script.js"></script>
+</body>
+</html>

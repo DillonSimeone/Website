@@ -1,0 +1,102 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>07 - Origami Fold UI | Kinetic Kit</title>
+  <link rel="stylesheet" href="../shared/kinetic-demo-ui.css" />
+  <link rel="stylesheet" href="./style.css" />
+</head>
+<body>
+  <main class="origami-page">
+    <header class="page-head">
+      <h1>Origami Fold UI</h1>
+      <p>Drag the pull handles or click to fold and unfold hinged 3D CSS panels with real-time trigonometric crease alignment and dynamic shadow darkening.</p>
+    </header>
+
+    <section class="origami-showcase">
+      <!-- Assembly 1: Vertical Bellows Drawer -->
+      <div class="origami-column">
+        <div class="col-meta">
+          <span>VERTICAL BELLOWS DRAWER</span>
+          <strong id="vert-readout">85% - 13 deg</strong>
+        </div>
+
+        <div class="origami-drawer" id="vertical-drawer">
+          <button type="button" class="drawer-cap" id="vert-cap">
+            <span>Spec Sheet Accordion</span>
+            <span class="cap-hint">Click or drag handle</span>
+          </button>
+
+          <div class="origami-viewport">
+            <div class="origami-body" data-origami-body>
+              <div class="origami-panel" data-origami-panel>
+                <span class="panel-num">FOLD 01</span>
+                <h3>Hinged Geometry</h3>
+                <p>Alternating mountain and valley creases lock edges via cosine/sine projection.</p>
+              </div>
+              <div class="origami-panel" data-origami-panel>
+                <span class="panel-num">FOLD 02</span>
+                <h3>Crease Shading</h3>
+                <p>Valley-facing panels darken smoothly in proportion to the live fold angle.</p>
+              </div>
+              <div class="origami-panel" data-origami-panel>
+                <span class="panel-num">FOLD 03</span>
+                <h3>Spring Release</h3>
+                <p>Pull halfway and release, or tap the handle for spring-damped snap motion.</p>
+              </div>
+              <div class="origami-panel" data-origami-panel>
+                <span class="panel-num">FOLD 04</span>
+                <h3>Zero Layout Thrash</h3>
+                <p>Hardware-accelerated 3D transforms keep every hinge razor sharp at 60fps.</p>
+              </div>
+            </div>
+          </div>
+
+          <div class="drag-handle" data-origami-handle role="slider" tabindex="0" aria-label="Drag to fold vertical origami drawer">
+            <span class="handle-grip"></span>
+            <span>Drag vertically or click</span>
+          </div>
+        </div>
+      </div>
+
+      <!-- Assembly 2: Horizontal Tri-Fold Wing -->
+      <div class="origami-column">
+        <div class="col-meta">
+          <span>TRI-FOLD WING PANEL</span>
+          <strong id="tri-readout">100% - 0 deg</strong>
+        </div>
+
+        <div class="trifold-shell" id="trifold-card">
+          <div class="trifold-viewport">
+            <div class="trifold-row" data-origami-body>
+              <div class="trifold-panel" data-origami-panel>
+                <span class="panel-num">LEFT WING</span>
+                <h3>Input Stage</h3>
+                <p>Pointer drag and spring stiffness drive synchronized wing angles.</p>
+              </div>
+              <div class="trifold-panel is-center" data-origami-panel>
+                <span class="panel-num">SPINE</span>
+                <h3>Central Core</h3>
+                <p>Holds steady at Z=0 while side wings fold inward across the crease.</p>
+              </div>
+              <div class="trifold-panel" data-origami-panel>
+                <span class="panel-num">RIGHT WING</span>
+                <h3>Output Stage</h3>
+                <p>Ambient crease occlusion darkens inner seams as wings close.</p>
+              </div>
+            </div>
+          </div>
+
+          <div class="drag-handle" data-origami-handle role="slider" tabindex="0" aria-label="Drag to fold tri-fold wings">
+            <span class="handle-grip"></span>
+            <span>Drag horizontally or click</span>
+          </div>
+        </div>
+      </div>
+    </section>
+  </main>
+
+  <script type="module" src="./script.js"></script>
+</body>
+</html>

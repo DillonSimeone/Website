@@ -1,0 +1,47 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>36 - Molten Lava Seams | WebGL Shader Demo</title>
+  <link rel="stylesheet" href="../shared/shader-hud.css" />
+  <link rel="stylesheet" href="style.css" />
+</head>
+<body>
+  <canvas id="gl-canvas" aria-hidden="true"></canvas>
+  <div class="css-fallback-bg" aria-hidden="true"></div>
+
+  <main class="forge-page">
+    <header class="forge-hero">
+      <span class="thermal-tag">GEOTHERMAL CORE // 1,180 C</span>
+      <h1>Cracked Obsidian &amp; Molten Seams</h1>
+      <p>
+        Move your cursor over the fractured basalt crust to inject localized thermal energy.
+        Fracture seams widen and brighten into convective white-hot magma beneath your pointer.
+      </p>
+    </header>
+
+    <section class="foundry-grid" aria-label="Geothermal forge specifications">
+      <article class="forge-card">
+        <span class="spec-idx">01 / CRUST</span>
+        <h2>Fractured Basalt Plates</h2>
+        <p>Domain-warped Voronoi polygons form jagged cooled obsidian slabs with matte mineral grain.</p>
+      </article>
+
+      <article class="forge-card">
+        <span class="spec-idx">02 / MANTLE</span>
+        <h2>Convective Magma Flow</h2>
+        <p>Advected fBm turbulence boils inside each fissure, shifting through blackbody ember hues.</p>
+      </article>
+
+      <article class="forge-card">
+        <span class="spec-idx">03 / THERMAL</span>
+        <h2>Interactive Heat Bloom</h2>
+        <p>Pointer proximity dilates seam apertures and heats nearby basalt edges to incandescence.</p>
+      </article>
+    </section>
+  </main>
+
+  <script type="module" src="script.js"></script>
+</body>
+</html>

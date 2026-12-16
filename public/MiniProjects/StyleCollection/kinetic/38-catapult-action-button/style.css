@@ -1,0 +1,180 @@
+:root {
+  --bg: #070a12;
+  --text: #f8fafc;
+  --muted: #94a3b8;
+  --accent: #38bdf8;
+  --hot: #fb7185;
+  --ok: #34d399;
+  --font: 'Inter', -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif;
+  --mono: 'JetBrains Mono', ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+}
+
+* {
+  box-sizing: border-box;
+  margin: 0;
+  padding: 0;
+}
+
+html,
+body {
+  height: 100%;
+  background: radial-gradient(circle at 50% 65%, #162038 0%, var(--bg) 65%);
+  color: var(--text);
+  font-family: var(--font);
+  overflow: hidden;
+}
+
+.catapult-stage {
+  position: relative;
+  width: 100vw;
+  height: 100vh;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: space-between;
+  padding: 82px 24px 120px;
+  user-select: none;
+  touch-action: none;
+}
+
+.receiver-hud {
+  position: relative;
+  z-index: 6;
+  min-width: 260px;
+  padding: 18px 28px;
+  border-radius: 18px;
+  background: rgba(15, 23, 42, 0.84);
+  border: 1px solid rgba(148, 163, 184, 0.24);
+  box-shadow: 0 18px 44px rgba(0, 0, 0, 0.45);
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 4px;
+  will-change: transform;
+}
+
+.receiver-label {
+  font-family: var(--mono);
+  font-size: 11px;
+  text-transform: uppercase;
+  letter-spacing: 0.14em;
+  color: var(--muted);
+}
+
+.receiver-count {
+  font-family: var(--mono);
+  font-size: 40px;
+  font-weight: 700;
+  color: var(--ok);
+  line-height: 1.1;
+}
+
+.receiver-status {
+  font-size: 12px;
+  color: var(--muted);
+}
+
+.slingshot-svg {
+  position: fixed;
+  inset: 0;
+  width: 100vw;
+  height: 100vh;
+  pointer-events: none;
+  z-index: 4;
+}
+
+.trajectory-path {
+  fill: none;
+  stroke: rgba(56, 189, 248, 0.45);
+  stroke-width: 2;
+  stroke-dasharray: 5 7;
+  stroke-linecap: round;
+}
+
+.cord-line {
+  fill: none;
+  stroke: var(--accent);
+  stroke-width: 4;
+  stroke-linecap: round;
+  filter: drop-shadow(0 0 8px rgba(56, 189, 248, 0.55));
+}
+
+.anchor-post {
+  fill: #e2e8f0;
+  stroke: var(--accent);
+  stroke-width: 3;
+}
+
+.launcher-zone {
+  position: relative;
+  z-index: 8;
+  display: grid;
+  place-items: center;
+}
+
+.catapult-puck {
+  appearance: none;
+  width: 196px;
+  height: 64px;
+  border-radius: 999px;
+  border: 1.5px solid rgba(56, 189, 248, 0.6);
+  background: linear-gradient(135deg, rgba(14, 165, 233, 0.25), rgba(30, 41, 59, 0.94));
+  color: var(--text);
+  font-family: var(--font);
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 2px;
+  cursor: grab;
+  box-shadow: 0 18px 38px rgba(0, 0, 0, 0.5), inset 0 1px 0 rgba(255, 255, 255, 0.18);
+  will-change: transform;
+  transition: border-color 0.16s ease;
+}
+
+.catapult-puck.is-dragging {
+  cursor: grabbing;
+}
+
+.catapult-puck.is-armed {
+  border-color: var(--hot);
+  background: linear-gradient(135deg, rgba(251, 113, 133, 0.3), rgba(30, 41, 59, 0.96));
+}
+
+.puck-title {
+  font-size: 14px;
+  font-weight: 700;
+  letter-spacing: 0.01em;
+}
+
+.puck-tension {
+  font-family: var(--mono);
+  font-size: 11px;
+  color: var(--accent);
+}
+
+.catapult-puck.is-armed .puck-tension {
+  color: var(--hot);
+}
+
+.projectile-layer {
+  position: fixed;
+  inset: 0;
+  pointer-events: none;
+  z-index: 9;
+}
+
+.token-shot {
+  position: fixed;
+  top: 0;
+  left: 0;
+  padding: 6px 12px;
+  border-radius: 999px;
+  background: #34d399;
+  color: #042f2e;
+  font-family: var(--mono);
+  font-size: 12px;
+  font-weight: 700;
+  box-shadow: 0 0 22px rgba(52, 211, 153, 0.7);
+  will-change: transform, opacity;
+}

@@ -1,0 +1,41 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Spring Tab Indicator</title>
+  <link rel="stylesheet" href="../shared/kinetic-demo-ui.css" />
+  <link rel="stylesheet" href="./style.css" />
+</head>
+<body>
+  <main class="pill-stage">
+    <section class="demo-shell">
+      <header class="demo-head">
+        <h1>Spring Tab Indicator</h1>
+        <p>Click tabs rapidly or jump across wide gaps to watch the liquid indicator stretch with velocity and overshoot smoothly into place.</p>
+      </header>
+
+      <div class="tab-rail style-pill" id="tabRail" role="tablist" aria-label="Kinetic tabs">
+        <div class="liquid-pill" id="liquidPill" aria-hidden="true"></div>
+        <button type="button" class="tab-btn is-active" role="tab" aria-selected="true" data-tab="0">Overview</button>
+        <button type="button" class="tab-btn" role="tab" aria-selected="false" data-tab="1">Kinematics</button>
+        <button type="button" class="tab-btn" role="tab" aria-selected="false" data-tab="2">Velocity Stretch</button>
+        <button type="button" class="tab-btn" role="tab" aria-selected="false" data-tab="3">Ergonomics</button>
+        <button type="button" class="tab-btn" role="tab" aria-selected="false" data-tab="4">Specs</button>
+      </div>
+
+      <article class="panel-card" id="panelCard" aria-live="polite">
+        <div class="panel-meta">
+          <span class="panel-index" id="panelIndex">TAB 01</span>
+          <span class="stretch-meter" id="stretchMeter">STRETCH: 1.00x</span>
+        </div>
+        <h2 id="panelTitle">Liquid Spring Continuity</h2>
+        <p id="panelCopy">Unlike fixed-duration CSS transitions, a physical spring preserves its velocity when you interrupt a tab switch mid-flight.</p>
+        <div class="panel-bars" id="panelBars"></div>
+      </article>
+    </section>
+  </main>
+
+  <script type="module" src="./script.js"></script>
+</body>
+</html>

@@ -1,0 +1,51 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>50 - Kintsugi Gold Repair | WebGL Shader</title>
+  <link rel="stylesheet" href="../shared/shader-hud.css" />
+  <link rel="stylesheet" href="./style.css" />
+</head>
+<body>
+  <canvas id="gl-canvas" aria-hidden="true"></canvas>
+
+  <main class="kintsugi-stage">
+    <header class="kintsugi-header">
+      <span class="kintsugi-kicker">WABI-SABI CERAMIC STUDIO // 50</span>
+      <h1>Kintsugi Gold Repair</h1>
+      <p>
+        Click anywhere on the stoneware vessels below to fracture the ceramic along unique seeded
+        fault lines. Each crack propagates outward and immediately fills with gleaming metallic
+        gold-lacquer seams that catch your pointer light.
+      </p>
+      <div class="kintsugi-actions">
+        <button type="button" id="reset-btn" class="kintsugi-btn">Reset Ceramic Vessels</button>
+        <span class="kintsugi-count" id="crack-count">FRACTURES: 0 / 6</span>
+      </div>
+    </header>
+
+    <section class="vessel-grid" aria-label="Ceramic Vessels">
+      <article class="vessel-card" data-vessel-card>
+        <span class="vessel-tag">VESSEL I // KURO-RAKU</span>
+        <h2>Obsidian Stoneware</h2>
+        <p>Click to shatter this matte volcanic glaze and mend it with 24k urushi gold seams.</p>
+      </article>
+
+      <article class="vessel-card" data-vessel-card>
+        <span class="vessel-tag">VESSEL II // SHINO</span>
+        <h2>Charcoal Porcelain</h2>
+        <p>Seeded branching fractures trace natural mineral tension lines across the clay body.</p>
+      </article>
+
+      <article class="vessel-card" data-vessel-card>
+        <span class="vessel-tag">VESSEL III // BIZEN</span>
+        <h2>Kiln-Fired Slate</h2>
+        <p>Move the pointer across mended seams to watch anisotropic gold reflections glide.</p>
+      </article>
+    </section>
+  </main>
+
+  <script type="module" src="./script.js"></script>
+</body>
+</html>

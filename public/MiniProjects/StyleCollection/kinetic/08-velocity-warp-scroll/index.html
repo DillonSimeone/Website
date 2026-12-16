@@ -1,0 +1,91 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>08 - Velocity Warp Scroll | Kinetic Kit</title>
+  <link rel="stylesheet" href="../shared/kinetic-demo-ui.css" />
+  <link rel="stylesheet" href="./style.css" />
+</head>
+<body>
+  <aside class="vel-hud" aria-live="polite">
+    <div class="vel-stat"><span>VELOCITY</span><strong id="vel-px">0 px/s</strong></div>
+    <div class="vel-stat"><span>SHEAR</span><strong id="vel-deg">0.0 deg</strong></div>
+    <div class="vel-stat"><span>STRETCH</span><strong id="vel-stretch">1.00x</strong></div>
+  </aside>
+
+  <div id="warp-viewport" class="warp-viewport">
+    <div id="warp-content" class="warp-content">
+      <section class="warp-hero">
+        <p class="hero-kicker">SCROLL OR DRAG VERTICALLY AT SPEED</p>
+        <h1 class="kinetic-headline" data-warp-headline>VELOCITY WARP</h1>
+        <p class="hero-sub">Scroll and drag momentum physically shears typography and stretches media strips, snapping back with a damped harmonic spring when motion stops.</p>
+      </section>
+
+      <section class="media-band" data-warp-strip>
+        <div class="media-card tone-cyan">
+          <span class="card-idx">01</span>
+          <h3>Kinetic Shear</h3>
+          <p>Alternating headlines shear in opposing directions proportional to instantaneous px/s velocity.</p>
+        </div>
+        <div class="media-card tone-indigo">
+          <span class="card-idx">02</span>
+          <h3>Elastic Stretch</h3>
+          <p>Vertical scale elongates under rapid scroll acceleration and compresses slightly along X.</p>
+        </div>
+        <div class="media-card tone-violet">
+          <span class="card-idx">03</span>
+          <h3>Spring Rebound</h3>
+          <p>A second-order spring oscillator produces crisp overshoot when scroll momentum halts.</p>
+        </div>
+      </section>
+
+      <section class="headline-break">
+        <h2 class="kinetic-headline" data-warp-headline>SHEAR &amp; REBOUND</h2>
+      </section>
+
+      <section class="media-band" data-warp-strip>
+        <div class="media-card tone-rose">
+          <span class="card-idx">04</span>
+          <h3>Chromatic Split</h3>
+          <p>High-speed motion splits cyan and magenta text shadows dynamically without canvas overhead.</p>
+        </div>
+        <div class="media-card tone-emerald">
+          <span class="card-idx">05</span>
+          <h3>Drag-to-Whip</h3>
+          <p>Grab anywhere on the page and whip upward or downward to feel direct tactile inertia.</p>
+        </div>
+        <div class="media-card tone-amber">
+          <span class="card-idx">06</span>
+          <h3>Damped Settling</h3>
+          <p>Tune spring stiffness and damping live to shift between rubbery bounce and taut steel.</p>
+        </div>
+      </section>
+
+      <section class="headline-break">
+        <h2 class="kinetic-headline" data-warp-headline>HARMONIC INERTIA</h2>
+      </section>
+
+      <section class="media-band" data-warp-strip>
+        <div class="media-card tone-cyan">
+          <span class="card-idx">07</span>
+          <h3>GPU Composited</h3>
+          <p>Every frame updates pure translate3d, skew, and scale transforms with zero DOM reflow.</p>
+        </div>
+        <div class="media-card tone-violet">
+          <span class="card-idx">08</span>
+          <h3>Bounded Travel</h3>
+          <p>Clamped virtual viewport bounds keep the rebound crisp at both ends of the editorial strip.</p>
+        </div>
+        <div class="media-card tone-emerald">
+          <span class="card-idx">09</span>
+          <h3>Terminal Stop</h3>
+          <p>Scroll back up or trigger a Whip Impulse from the Playground drawer.</p>
+        </div>
+      </section>
+    </div>
+  </div>
+
+  <script type="module" src="./script.js"></script>
+</body>
+</html>

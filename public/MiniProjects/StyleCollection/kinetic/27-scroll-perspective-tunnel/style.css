@@ -1,0 +1,231 @@
+*,
+*::before,
+*::after {
+  box-sizing: border-box;
+}
+
+:root {
+  --bg: #05070c;
+  --text: #f1f5f9;
+  --muted: #94a3b8;
+  --border: rgba(148, 163, 184, 0.2);
+}
+
+html,
+body {
+  margin: 0;
+  padding: 0;
+  width: 100%;
+  height: 100%;
+  overflow: hidden;
+  background: var(--bg);
+  color: var(--text);
+  font-family: 'Inter', -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif;
+}
+
+.tunnel-app {
+  position: relative;
+  width: 100%;
+  height: 100%;
+  background:
+    radial-gradient(circle at 50% 50%, rgba(56, 189, 248, 0.08), transparent 55%),
+    var(--bg);
+  user-select: none;
+  touch-action: none;
+}
+
+.depth-nav {
+  position: fixed;
+  left: 22px;
+  top: 50%;
+  transform: translateY(-50%);
+  z-index: 30;
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+
+.depth-dot {
+  appearance: none;
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  background: transparent;
+  border: 0;
+  padding: 4px 6px;
+  color: var(--muted);
+  font-family: 'JetBrains Mono', ui-monospace, monospace;
+  font-size: 11px;
+  cursor: pointer;
+  transition: color 0.16s ease;
+}
+
+.depth-dot::before {
+  content: '';
+  width: 8px;
+  height: 8px;
+  border-radius: 50%;
+  border: 1.5px solid currentColor;
+  transition: transform 0.18s ease, background 0.18s ease;
+}
+
+.depth-dot:hover,
+.depth-dot.is-active {
+  color: #fff;
+}
+
+.depth-dot.is-active::before {
+  background: var(--dot-color, #38bdf8);
+  border-color: var(--dot-color, #38bdf8);
+  transform: scale(1.25);
+}
+
+.viewport-3d {
+  position: relative;
+  width: 100%;
+  height: 100%;
+  perspective: 960px;
+  perspective-origin: 50% 50%;
+  overflow: hidden;
+}
+
+.corridor-guides {
+  position: absolute;
+  inset: 0;
+  pointer-events: none;
+  opacity: 0.28;
+}
+
+.guide {
+  position: absolute;
+  width: 55vmax;
+  height: 1px;
+  background: linear-gradient(90deg, rgba(148, 163, 184, 0.4), transparent);
+  top: 50%;
+  left: 50%;
+  transform-origin: 0 50%;
+}
+
+.guide-tl { transform: rotate(-145deg); }
+.guide-tr { transform: rotate(-35deg); }
+.guide-bl { transform: rotate(145deg); }
+.guide-br { transform: rotate(35deg); }
+
+.world-3d {
+  position: absolute;
+  inset: 0;
+  transform-style: preserve-3d;
+  will-change: transform;
+}
+
+.z-frame {
+  position: absolute;
+  top: 50%;
+  left: 50%;
+  width: min(640px, 82vw);
+  min-height: 360px;
+  padding: 30px 32px;
+  border-radius: 20px;
+  background: rgba(12, 17, 29, 0.9);
+  border: 1px solid var(--frame-accent, rgba(56, 189, 248, 0.45));
+  box-shadow:
+    0 24px 70px rgba(0, 0, 0, 0.65),
+    inset 0 1px 0 rgba(255, 255, 255, 0.1);
+  display: flex;
+  flex-direction: column;
+  justify-content: space-between;
+  gap: 18px;
+  will-change: transform, opacity;
+  backface-visibility: hidden;
+}
+
+.frame-top {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  font-family: 'JetBrains Mono', ui-monospace, monospace;
+  font-size: 11px;
+  letter-spacing: 0.14em;
+  color: var(--frame-accent, #38bdf8);
+}
+
+.z-frame h2 {
+  margin: 8px 0 10px;
+  font-size: clamp(24px, 3.6vw, 36px);
+  font-weight: 800;
+  letter-spacing: -0.03em;
+  line-height: 1.08;
+}
+
+.z-frame p {
+  margin: 0;
+  font-size: 15px;
+  line-height: 1.6;
+  color: #cbd5e1;
+}
+
+.frame-actions {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  padding-top: 16px;
+  border-top: 1px solid rgba(255, 255, 255, 0.08);
+  flex-wrap: wrap;
+}
+
+.frame-action-btn {
+  appearance: none;
+  border: 1px solid var(--frame-accent, #38bdf8);
+  background: rgba(255, 255, 255, 0.05);
+  color: #fff;
+  padding: 8px 16px;
+  border-radius: 9px;
+  font-family: inherit;
+  font-size: 13px;
+  font-weight: 600;
+  cursor: pointer;
+  transition: background 0.16s ease, transform 0.12s ease;
+}
+
+.frame-action-btn:hover {
+  background: rgba(255, 255, 255, 0.14);
+}
+
+.frame-action-btn:active {
+  transform: scale(0.97);
+}
+
+.frame-note {
+  font-family: 'JetBrains Mono', ui-monospace, monospace;
+  font-size: 11px;
+  color: var(--muted);
+}
+
+.tunnel-hud {
+  position: fixed;
+  left: 24px;
+  bottom: 22px;
+  z-index: 25;
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  font-family: 'JetBrains Mono', ui-monospace, monospace;
+  font-size: 11px;
+  color: var(--muted);
+}
+
+.hud-sep {
+  opacity: 0.35;
+}
+
+@media (max-width: 720px) {
+  .depth-nav {
+    display: none;
+  }
+  .z-frame {
+    padding: 22px;
+    min-height: 310px;
+  }
+}

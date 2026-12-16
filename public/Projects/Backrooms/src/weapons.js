@@ -1,5 +1,8 @@
+import { firstEnemy } from './targeting.js';
+import { baseline } from './world/layout.js';
 import * as THREE from 'three';
 
+export const SHOT_LIFE = 1.8;
 export const ITEM_DEFS = {
   prybar: {
     id: 'prybar',
@@ -7,7 +10,7 @@ export const ITEM_DEFS = {
     kind: 'weapon',
     weaponType: 'melee',
     icon: '⛏️',
-    desc: 'Heavy demolition prybar & melee striker. Left-click to mine walls or bash entities.',
+    desc: 'A length of cold steel for tight corners and stubborn walls.',
     baseDamage: 26,
     fireRate: 3.0,
     color: 0xffb000
@@ -18,7 +21,7 @@ export const ITEM_DEFS = {
     kind: 'weapon',
     weaponType: 'projectile',
     icon: '🔩',
-    desc: 'Pneumatic rapid-fire nail launcher. Mutates with ricochets, multi-shot & shrapnel at high levels.',
+    desc: 'A salvaged nailer with a hair trigger. Hold left click for rapid fire.',
     baseDamage: 24,
     fireRate: 7.5,
     speed: 44,
@@ -30,7 +33,7 @@ export const ITEM_DEFS = {
     kind: 'weapon',
     weaponType: 'beam',
     icon: '⚡',
-    desc: 'High-voltage ballast discharge rifle. Mutates with chain lightning, phase-pierce & gravity vortices.',
+    desc: 'Slow, heavy shots carry a charge stripped from the ceiling lights.',
     baseDamage: 48,
     fireRate: 2.8,
     speed: 65,
@@ -42,7 +45,7 @@ export const ITEM_DEFS = {
     kind: 'charge',
     icon: '💣',
     stackable: true,
-    desc: 'Shaped explosive. Click to plant/throw; detonates in 1.4s, blasting reinforced floors & ceilings.'
+    desc: 'Breaks reinforced floors and ceilings. Move clear before it detonates in 1.4 seconds.'
   },
   almond_water: {
     id: 'almond_water',
@@ -51,7 +54,7 @@ export const ITEM_DEFS = {
     icon: '🧴',
     stackable: true,
     heal: 35,
-    desc: 'Restores +35 HP and stabilizes sanity.'
+    desc: 'Restores up to 35 health.'
   },
   ration: {
     id: 'ration',
@@ -60,35 +63,29 @@ export const ITEM_DEFS = {
     icon: '🥫',
     stackable: true,
     heal: 20,
-    desc: 'Restores +20 HP and grants a brief sprint surge.'
+    desc: 'Restores up to 20 health and adds 5% of base movement speed.'
   }
 };
 
+const milestones = {
+  nailgun: [[3, 'Nails bounce up to twice'], [5, 'Three nails per shot']],
+  arc_rifle: [[8, 'Shots pass through walls and enemies']]
+};
+for (const levels of Object.values(milestones)) levels.push([12, 'Hits pull nearby enemies together']);
+
 export function getWeaponMutations(item) {
-  if (!item) return [];
-  const lv = item.level || 1;
-  const muts = [];
-  if (lv >= 3) {
-    muts.push(item.id === 'arc_rifle' ? 'Chain Arc (jumps to 2 targets)' : item.id === 'nailgun' ? 'Ricochet Rounds (2 bounces)' : 'Shockwave Swing (AoE cleave)');
-  }
-  if (lv >= 5) {
-    muts.push(item.id === 'arc_rifle' ? 'Overload Detonation' : item.id === 'nailgun' ? 'Twin-Barrel Spread (+2 nails)' : 'Ballast Arc Discharge');
-  }
-  if (lv >= 8) {
-    muts.push(item.id === 'arc_rifle' ? 'Phase-Piercing Beam (through walls)' : item.id === 'nailgun' ? 'Shrapnel Shatter' : 'Structural Rupture');
-  }
-  if (lv >= 12) {
-    muts.push('Anomaly Singularity (Vortex Pull + 2x Crit)');
-  }
-  if (lv >= 16) {
-    muts.push(`Hyper-Dimensional Tier ${lv - 14} (+${(lv - 15) * 25}% Strange Resonance)`);
-  }
-  return muts;
+  return (milestones[item?.id] || []).filter(([level]) => level <= item.level).map(([, effect]) => effect);
 }
 
 export function getWeaponStats(item, player) {
   const def = ITEM_DEFS[item.id] || ITEM_DEFS.prybar;
   const lv = item.level || 1;
+  if (item.id === 'prybar') {
+    return {
+      damage: ((player?.harvestPower ?? 26) * 0.85 + (lv - 1) * 8) * (player?.weaponDamageBonus || 1),
+      fireRate: 1 / 0.24, mutations: []
+    };
+  }
   const dmgMult = Math.pow(1.22, lv - 1);
   const rateMult = Math.pow(1.06, lv - 1);
   return {
@@ -97,6 +94,22 @@ export function getWeaponStats(item, player) {
     speed: def.speed || 40,
     mutations: getWeaponMutations(item)
   };
+}
+
+export function upgradePreview(item, player) {
+  const current = getWeaponStats(item, player);
+  const next = getWeaponStats({...item, level: item.level + 1}, player);
+  const rows = [statChange('Damage per hit', Math.round(current.damage), Math.round(next.damage))];
+  if (current.fireRate !== next.fireRate) {
+    rows.push(statChange('Shots per second', current.fireRate, next.fireRate));
+  }
+  const upcoming = milestones[item.id]?.find(([level]) => level > item.level);
+  if (upcoming) rows.push('<div>Level ' + upcoming[0] + ' · ' + upcoming[1] + '.</div>');
+  return rows.join('') + '<div>' + ITEM_DEFS[item.id].desc + '</div>';
+}
+
+export function statChange(label, before, after) {
+  return '<div class="stat-change">' + label + ' <strong>' + before + ' → ' + after + '</strong></div>';
 }
 
 export function getUpgradeCost(item) {
@@ -141,9 +154,21 @@ export class InventoryManager {
     this.render();
   }
 
+  findItem(id) {
+    return this.hotbar.find(item => item?.id === id) || this.backpack.find(item => item?.id === id);
+  }
+
+  destination(id) {
+    const item = this.findItem(id);
+    if (item && !ITEM_DEFS[id].stackable) return '';
+    const slot = this.hotbar.indexOf(item || null);
+    if (slot >= 0) return 'hotbar slot ' + (slot + 1);
+    return this.backpack.includes(item || null) ? 'backpack' : '';
+  }
+
   addItem(id, count = 1) {
     const def = ITEM_DEFS[id];
-    if (!def) return false;
+    if (!def || (!def.stackable && this.findItem(id))) return false;
 
     if (def.stackable) {
       for (let i = 0; i < this.hotbar.length; i++) {
@@ -166,6 +191,7 @@ export class InventoryManager {
     for (let i = 0; i < this.hotbar.length; i++) {
       if (!this.hotbar[i]) {
         this.hotbar[i] = newItem;
+        if (i === this.activeHotbarIndex) this.playerRef?.updateViewmodelForItem?.(newItem);
         this.render();
         return true;
       }
@@ -213,7 +239,7 @@ export class InventoryManager {
       player.speedMultiplier += 0.05;
     }
     if (audio) audio.playPickupSound();
-    this.onNotification(`Consumed ${def.name} (+${def.heal} HP)`, 'green');
+    this.onNotification(`Used ${def.name}`, 'green');
 
     item.count = (item.count || 1) - 1;
     if (item.count <= 0) {
@@ -243,6 +269,7 @@ export class InventoryManager {
     const temp = fromArr[fromIdx];
     fromArr[fromIdx] = toArr[toIdx];
     toArr[toIdx] = temp;
+    this.playerRef?.updateViewmodelForItem?.(this.getActiveItem());
     this.render();
   }
 
@@ -276,8 +303,7 @@ export class InventoryManager {
     if (!this._weaponModalBodyEl || !this.levelModalItem) return;
     const { item } = this.levelModalItem;
     const def = ITEM_DEFS[item.id];
-    const stats = getWeaponStats(item, null);
-    const nextStats = getWeaponStats({ ...item, level: item.level + 1 }, null);
+    const stats = getWeaponStats(item, this.playerRef);
     const cost = getUpgradeCost(item);
     const canAfford = this.crafting.hasResources(cost);
 
@@ -292,43 +318,32 @@ export class InventoryManager {
     }).join('');
 
     const mutsHtml = stats.mutations.length > 0
-      ? stats.mutations.map(m => `<div class="mut-tag">⚡ ${m}</div>`).join('')
-      : '<div style="color:#777; font-size:12px;">Reach Level 3+ for strange anomalous mutations...</div>';
+      ? stats.mutations.map(m => `<div class="wlv-mut-tag">⚡ ${m}</div>`).join('')
+      : '';
 
     this._weaponModalBodyEl.innerHTML = `
-      <div class="wl-header">
+      <div class="wlv-header">
         <span style="font-size:28px;">${def.icon}</span>
         <div>
-          <div class="wl-title">${def.name} <span style="color:var(--term-cyan);">LVL ${item.level}</span></div>
-          <div style="font-size:12px; color:#aaa;">UNCAPPED ANOMALOUS FORGE // RIGHT-CLICK WEAPON</div>
+          <div class="wlv-title">${def.name} <span style="color:var(--term-cyan);">Level ${item.level} → ${item.level + 1}</span></div>
         </div>
       </div>
-      <div class="wl-stats">
-        <div>DAMAGE: <b>${stats.damage}</b> → <span style="color:var(--term-green);">${nextStats.damage}</span></div>
-        <div>FIRE RATE: <b>${stats.fireRate}/s</b> → <span style="color:var(--term-green);">${nextStats.fireRate}/s</span></div>
-      </div>
-      <div class="wl-muts-header">ACTIVE ANOMALOUS MUTATIONS</div>
-      <div class="wl-muts">${mutsHtml}</div>
-      <div class="wl-muts-header">UPGRADE COST</div>
+      <div class="wlv-stats">${upgradePreview(item, this.playerRef)}</div>
+      ${mutsHtml ? '<div class="wl-muts-header">CURRENT EFFECTS</div><div class="wlv-muts">' + mutsHtml + '</div>' : ''}
+      <div class="wl-muts-header">MATERIALS · HAVE / NEED</div>
       <div class="insp-costs-list">${costHtml}</div>
       <div class="wl-actions">
-        <button id="wl-upgrade-btn" class="wl-btn ${canAfford ? 'ready' : 'blocked'}">
-          ${canAfford ? `UPGRADE TO LVL ${item.level + 1}` : 'INSUFFICIENT SALVAGE / CORES'}
+        <button id="wl-upgrade-btn" class="wlv-upgrade-btn" ${canAfford ? '' : 'disabled'}>
+          ${canAfford ? `UPGRADE TO LVL ${item.level + 1}` : 'Missing materials'}
         </button>
-        <button id="wl-close-btn" class="wl-btn close">CLOSE</button>
+        <button id="wl-close-btn" class="wlv-close">CLOSE</button>
       </div>
     `;
 
     const upBtn = document.getElementById('wl-upgrade-btn');
     if (upBtn) {
       upBtn.onclick = () => {
-        if (this.crafting.hasResources(cost)) {
-          this.crafting.consumeResources(cost);
-          item.level = (item.level || 1) + 1;
-          this.onNotification(`⚡ ${def.name} upgraded to LVL ${item.level}!`, 'cyan');
-          this.renderWeaponModal();
-          this.render();
-        }
+        if (this.crafting.craft('level_' + item.id, this.playerRef)) this.renderWeaponModal();
       };
     }
     const closeBtn = document.getElementById('wl-close-btn');
@@ -340,9 +355,9 @@ export class InventoryManager {
   _buildSlotEl(item, zone, idx, isHud = false) {
     const slot = document.createElement('div');
     slot.className = 'inv-slot' + (isHud && idx === this.activeHotbarIndex ? ' active' : '');
-    if (isHud) {
+    if (isHud || zone === 'hotbar') {
       const num = document.createElement('span');
-      num.className = 'slot-num';
+      num.className = 'inv-slot-key';
       num.innerText = `${idx + 1}`;
       slot.appendChild(num);
     }
@@ -353,16 +368,20 @@ export class InventoryManager {
       slot.title = `${def.name}${item.level ? ` (LVL ${item.level})` : ''}\n${def.desc}${def.kind === 'weapon' ? '\n[Right-Click to Level Up]' : ''}`;
 
       const icon = document.createElement('div');
-      icon.className = 'slot-icon';
+      icon.className = 'inv-slot-icon';
       icon.innerText = def.icon;
       slot.appendChild(icon);
 
       const label = document.createElement('div');
-      label.className = 'slot-badge';
+      label.className = def.kind === 'weapon' ? 'inv-slot-lvl' : 'inv-slot-count';
       label.innerText = def.kind === 'weapon' ? `L${item.level || 1}` : `x${item.count || 1}`;
       slot.appendChild(label);
 
       if (!isHud) {
+        const name = document.createElement('div');
+        name.className = 'inv-slot-name';
+        name.innerText = def.name;
+        slot.appendChild(name);
         slot.ondragstart = () => {
           this.dragSource = { zone, idx };
         };
@@ -397,10 +416,20 @@ export class InventoryManager {
 
   render() {
     if (this._hudHotbarEl) {
-      this._hudHotbarEl.innerHTML = '';
-      for (let i = 0; i < this.hotbar.length; i++) {
-        this._hudHotbarEl.appendChild(this._buildSlotEl(this.hotbar[i], 'hotbar', i, true));
-      }
+      this.hotbar.forEach((item, i) => {
+        const key = item ? [item.id, item.level, item.count].join('/') : '';
+        let slot = this._hudHotbarEl.children[i];
+        if (!slot) {
+          slot = this._buildSlotEl(item, 'hotbar', i, true);
+          this._hudHotbarEl.appendChild(slot);
+        } else if (slot.dataset.item !== key) {
+          const next = this._buildSlotEl(item, 'hotbar', i, true);
+          slot.replaceChildren(...next.childNodes);
+          slot.title = next.title;
+        }
+        slot.dataset.item = key;
+        slot.classList.toggle('active', i === this.activeHotbarIndex);
+      });
     }
     if (this._modalHotbarEl) {
       this._modalHotbarEl.innerHTML = '';
@@ -473,7 +502,7 @@ export class ProjectileManager {
         d.normalize();
       }
       this.projectiles.push({
-        pos: origin.clone().addScaledVector(d, 0.6),
+        pos: origin.clone(),
         vel: d.multiplyScalar(stats.speed),
         damage: stats.damage,
         bounces: (item.id === 'nailgun' && lv >= 3) ? 2 : 0,
@@ -482,7 +511,7 @@ export class ProjectileManager {
         shrapnel: (lv >= 8),
         vortex: (lv >= 12),
         color: isArc ? 0x00f0ff : 0xffb000,
-        life: 1.8
+        life: SHOT_LIFE
       });
     }
     if (this.audio) this.audio.playHitSound(isArc ? 'fixture' : 'metal');
@@ -547,7 +576,7 @@ export class ProjectileManager {
       c.vel.y -= 18.0 * dt;
       c.pos.addScaledVector(c.vel, dt);
 
-      const floorY = Math.floor(c.pos.y / 20.0) * 20.0 + 0.14;
+      const floorY = baseline(c.pos.y) + 0.14;
       if (c.pos.y < floorY) {
         c.pos.y = floorY;
         c.vel.set(0, 0, 0);
@@ -574,72 +603,58 @@ export class ProjectileManager {
     let writeIdx = 0;
     for (let i = len - 1; i >= 0; i--) {
       const p = this.projectiles[i];
+      const stepDist = p.vel.length() * Math.min(dt, p.life);
       p.life -= dt;
-      if (p.life <= 0) {
+      const dir = p.vel.clone().normalize();
+      let hit;
+      if (!p.pierceWalls) {
+        this._ray.set(p.pos, dir);
+        this._ray.far = stepDist;
+        hit = this._ray.intersectObjects(this.worldManager.getNearbyDestructibles(p.pos, 1, 1), false)[0];
+      }
+      const enemies = this.entityManager?.entities || [];
+      let target = firstEnemy(p.pos, dir, enemies, stepDist, hit?.distance, p.struck);
+      if (hit && !target) {
+        if (particleEmitter) particleEmitter(hit.point, 4, p.color);
+        const data = hit.object.userData;
+        const obj = data.instances?.[hit.instanceId] || data.worldObject || data;
+        this.audio?.playHitSound(obj.type || 'concrete', hit.point);
+        if (p.bounces > 0 && hit.face && p.life > 0) {
+          p.bounces--;
+          const n = hit.face.normal.clone().transformDirection(hit.object.matrixWorld);
+          p.vel.reflect(n).multiplyScalar(0.85);
+          p.pos.copy(hit.point).addScaledVector(n, 0.01);
+          continue;
+        }
         this.projectiles.splice(i, 1);
         continue;
       }
 
-      const stepDist = p.vel.length() * dt;
-      const dir = p.vel.clone().normalize();
-
-      // Check world collision
-      if (!p.pierceWalls) {
-        this._ray.set(p.pos, dir);
-        this._ray.far = stepDist + 0.15;
-        const hits = this._ray.intersectObjects(this.worldManager.getNearbyDestructibles(p.pos, 1, 0), false);
-        if (hits.length > 0) {
-          const hit = hits[0];
-          if (particleEmitter) particleEmitter(hit.point, 4, p.color);
-          if (p.bounces > 0 && hit.face) {
-            p.bounces--;
-            const n = hit.face.normal;
-            p.vel.reflect(n).multiplyScalar(0.85);
-            p.pos.copy(hit.point).addScaledVector(n, 0.1);
-          } else {
-            this.projectiles.splice(i, 1);
-            continue;
-          }
+      let travelled = 0;
+      while (target) {
+        const hitEnt = target.ent;
+        p.pos.addScaledVector(dir, target.distance);
+        travelled += target.distance;
+        this.entityManager.damageEntity(hitEnt, p.damage, player, particleEmitter);
+        if (p.chainCount > 0) {
+          this.entityManager.hitInSphere(p.pos, 4.5, p.damage * 0.55, player, particleEmitter);
         }
-      }
-
-      p.pos.addScaledVector(p.vel, dt);
-
-      // Check Entity Hits (scaled by physical rig bounds)
-      if (this.entityManager && this.entityManager.entities.length > 0) {
-        let hitEnt = null;
-        for (let e = 0; e < this.entityManager.entities.length; e++) {
-          const ent = this.entityManager.entities[e];
-          if (ent.dying) continue;
-          const ep = ent.mesh.position;
-          const hitR = (ent.halfW || 0.6) + 0.35;
-          const hitH = (ent.height || 1.8) + 0.25;
-          const dx = p.pos.x - ep.x;
-          const dz = p.pos.z - ep.z;
-          const dy = p.pos.y - ep.y;
-          if (dx * dx + dz * dz < hitR * hitR && dy >= -0.2 && dy <= hitH) {
-            hitEnt = ent;
-            break;
-          }
-        }
-        if (hitEnt) {
-          this.entityManager.damageEntity(hitEnt, p.damage, player, particleEmitter);
-          if (p.chainCount > 0) {
-            this.entityManager.hitInSphere(p.pos, 4.5, p.damage * 0.55, player, particleEmitter);
-          }
-          if (p.vortex) {
-            for (const other of this.entityManager.entities) {
-              if (other !== hitEnt && other.mesh.position.distanceTo(p.pos) < 6.0) {
-                other.mesh.position.lerp(p.pos, 0.35);
-              }
+        if (p.vortex) {
+          for (const other of this.entityManager.entities) {
+            if (other !== hitEnt && other.mesh.position.distanceTo(p.pos) < 6.0) {
+              other.mesh.position.lerp(p.pos, 0.35);
             }
           }
-          if (!p.pierceWalls) {
-            this.projectiles.splice(i, 1);
-            continue;
-          }
         }
+        if (!p.pierceWalls) break;
+        (p.struck ??= new Set()).add(hitEnt);
+        target = firstEnemy(p.pos, dir, enemies, stepDist - travelled, Infinity, p.struck);
       }
+      if (target || p.life <= 0) {
+        this.projectiles.splice(i, 1);
+        continue;
+      }
+      p.pos.addScaledVector(dir, stepDist - travelled);
 
       this._dummy.position.copy(p.pos);
       this._dummy.lookAt(p.pos.x + dir.x, p.pos.y + dir.y, p.pos.z + dir.z);

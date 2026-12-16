@@ -1,0 +1,50 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>30 - CRT Phosphor Grille | WebGL Shader Demo</title>
+  <link rel="stylesheet" href="../shared/shader-hud.css" />
+  <link rel="stylesheet" href="style.css" />
+</head>
+<body>
+  <canvas id="gl-canvas" aria-hidden="true"></canvas>
+  <div class="css-fallback-bg" aria-hidden="true"></div>
+
+  <main class="console">
+    <header class="crt-header">
+      <div class="status-line">
+        <span class="dot"></span>
+        <span>TRINITRONIX P22 // 15.734 KHZ HORIZONTAL SYNC</span>
+      </div>
+      <h1>CRT Phosphor Aperture Grille</h1>
+      <p class="subtitle">
+        Sub-pixel RGB phosphor triads, barrel glass curvature, bloom halation, and a persistent
+        electron-beam phosphor trail that follows your pointer.
+      </p>
+    </header>
+
+    <section class="channel-grid" aria-label="Broadcast signal channels">
+      <button type="button" class="channel-card is-active" data-channel="0">
+        <span class="ch-num">CH-01</span>
+        <h2>Vector Oscilloscope</h2>
+        <p>Dual-trace Lissajous harmonic waveform modulated by cursor beam excitation.</p>
+      </button>
+
+      <button type="button" class="channel-card" data-channel="1">
+        <span class="ch-num">CH-02</span>
+        <h2>Color Bar Calibration</h2>
+        <p>SMPTE-inspired phosphor emission bars revealing individual RGB grille sub-pixels.</p>
+      </button>
+
+      <button type="button" class="channel-card" data-channel="2">
+        <span class="ch-num">CH-03</span>
+        <h2>Radar Raster Grid</h2>
+        <p>P31 emerald phosphor telemetry sweep with glowing persistence trails.</p>
+      </button>
+    </section>
+  </main>
+
+  <script type="module" src="script.js"></script>
+</body>
+</html>

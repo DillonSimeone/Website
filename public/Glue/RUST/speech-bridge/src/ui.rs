@@ -22,7 +22,7 @@ use windows::Win32::Graphics::Gdi::{
     ScreenToClient, SelectObject, SetBkColor, SetBkMode, SetTextColor, CLEARTYPE_QUALITY,
     CLIP_DEFAULT_PRECIS, DEFAULT_CHARSET, DEFAULT_PITCH, DT_CALCRECT, DT_CENTER, DT_LEFT,
     DT_NOPREFIX, DT_RIGHT, DT_SINGLELINE, DT_VCENTER, DT_WORDBREAK, FF_MODERN, FW_BOLD, FW_NORMAL,
-    HBRUSH, HDC, HFONT, OUT_DEFAULT_PRECIS, PAINTSTRUCT, PS_SOLID, SRCCOPY, TRANSPARENT,
+    HBITMAP, HBRUSH, HDC, HFONT, OUT_DEFAULT_PRECIS, PAINTSTRUCT, PS_SOLID, SRCCOPY, TRANSPARENT,
 };
 use windows::Win32::System::DataExchange::{
     CloseClipboard, EmptyClipboard, OpenClipboard, SetClipboardData,
@@ -30,6 +30,7 @@ use windows::Win32::System::DataExchange::{
 use windows::Win32::System::LibraryLoader::GetModuleHandleW;
 use windows::Win32::System::Memory::{GlobalAlloc, GlobalLock, GlobalUnlock, GMEM_MOVEABLE};
 use windows::Win32::System::SystemInformation::GetLocalTime;
+use windows::Win32::UI::Controls::EM_SETSEL;
 use windows::Win32::UI::Input::KeyboardAndMouse::{
     EnableWindow, GetKeyState, SetFocus, VK_ADD, VK_CONTROL, VK_ESCAPE, VK_OEM_MINUS, VK_OEM_PLUS,
     VK_SHIFT, VK_SUBTRACT,
@@ -39,15 +40,15 @@ use windows::Win32::UI::WindowsAndMessaging::{
     DestroyWindow, DispatchMessageW, GetClientRect, GetCursorPos, GetMessageW, GetParent,
     GetWindowLongPtrW, GetWindowRect, GetWindowTextLengthW, GetWindowTextW, IsDialogMessageW,
     LoadCursorW, MoveWindow, PostMessageW, PostQuitMessage, RegisterClassW, SendMessageW,
-    SetCursor, SetForegroundWindow, SetWindowLongPtrW, SetWindowPos, SetWindowTextW,
-    TrackPopupMenu, TranslateMessage, BS_DEFPUSHBUTTON, BS_PUSHBUTTON, CS_HREDRAW, CS_VREDRAW,
+    SetCursor, SetForegroundWindow, SetTimer, SetWindowLongPtrW, SetWindowPos, SetWindowTextW,
+    TrackPopupMenu, TranslateMessage, KillTimer, BS_DEFPUSHBUTTON, BS_PUSHBUTTON, CS_HREDRAW, CS_VREDRAW,
     ES_AUTOHSCROLL, ES_AUTOVSCROLL, ES_MULTILINE, ES_WANTRETURN, GWLP_USERDATA, GWLP_WNDPROC,
     HMENU, HWND_NOTOPMOST, HWND_TOPMOST, IDC_ARROW, IDC_HAND, MF_CHECKED, MF_SEPARATOR, MF_STRING,
     MF_UNCHECKED, MSG, SWP_NOMOVE, SWP_NOSIZE, TPM_LEFTALIGN, TPM_RETURNCMD, TPM_TOPALIGN,
     WINDOW_EX_STYLE, WINDOW_STYLE, WM_APP, WM_CHAR, WM_CLOSE, WM_COMMAND, WM_CREATE,
     WM_CTLCOLOREDIT, WM_CTLCOLORSTATIC, WM_DESTROY, WM_ERASEBKGND, WM_KEYDOWN, WM_LBUTTONDOWN,
     WM_MOUSEMOVE, WM_MOUSEWHEEL, WM_NCDESTROY, WM_PAINT, WM_SETCURSOR, WM_SETFONT, WM_SIZE,
-    WNDCLASSW, WNDPROC, WS_BORDER, WS_CAPTION, WS_CHILD, WS_POPUP, WS_SYSMENU, WS_TABSTOP,
+    WM_TIMER, WNDCLASSW, WNDPROC, WS_BORDER, WS_CAPTION, WS_CHILD, WS_POPUP, WS_SYSMENU, WS_TABSTOP,
     WS_VISIBLE,
 };
 
@@ -55,7 +56,10 @@ use crate::llm_polish::{load_vibe_personas, save_vibe_persona, SharedLlmServer, 
 use crate::meter::{list_input_devices, AudioSource, MicMeter, SignalStatus, BANDS};
 use crate::stream_decoder::DenoiseMode;
 use crate::stt::{SttBackend, SttEngine, SttEvent, SttEventQueue};
-use crate::tts::{list_local_voices, list_output_devices, TtsEchoGate, TtsEngine, VoiceEntry};
+use crate::tts::{
+    default_output_device_name, is_virtual_cable_name, list_local_voices, list_output_devices,
+    TtsEchoGate, TtsEngine, VoiceEntry,
+};
 use crate::win_util::to_wide;
 
 pub const WM_APP_STT_EVENT: u32 = WM_APP + 1;
@@ -157,17 +161,24 @@ enum HitTarget {
     ReplyCard(usize),
 }
 
+const MAX_UI_CARDS: usize = 500;
+
 struct HeardItem {
     card_id: u64,
     time: String,
     text: String,
     speaker_id: Option<u8>,
     llm_polished: bool,
+    cached_h: i32,
+    cached_w: i32,
+    cached_font_px: i32,
 }
 
 struct ReplyItem {
     time: String,
     text: String,
+    cached_h: i32,
+    cached_w: i32,
 }
 
 pub struct AppState {
@@ -208,9 +219,15 @@ pub struct AppState {
     status_text: String,
     health_buf: String,
     heard_items: Vec<HeardItem>,
+    archived_heard: Vec<HeardItem>,
     stable_hypothesis: String,
     draft_hypothesis: String,
     reply_items: Vec<ReplyItem>,
+    archived_replies: Vec<ReplyItem>,
+    back_dc: HDC,
+    back_bmp: HBITMAP,
+    back_w: i32,
+    back_h: i32,
     left_scroll: i32,
     right_scroll: i32,
     left_max_scroll: i32,
@@ -435,6 +452,7 @@ impl AppState {
                 self.source = AudioSource::Loopback;
                 self.meter.set_source(AudioSource::Loopback);
                 self.status_text = ">> SRC: SYSTEM LOOPBACK".to_string();
+                self.check_echo_routing_warning();
                 self.redraw();
             } else if cmd.0 == 2 && !devices.is_empty() {
                 self.source = AudioSource::Mic;
@@ -692,10 +710,41 @@ impl AppState {
         self.redraw();
     }
 
+    fn default_output_is_virtual_cable(&self) -> bool {
+        default_output_device_name()
+            .as_deref()
+            .map(is_virtual_cable_name)
+            .unwrap_or(false)
+    }
+
     fn should_gate_stt(&self) -> bool {
-        // When piping TTS to a virtual cable (e.g. CABLE Input for Discord) while listening via
-        // System Loopback, our own TTS doesn't play on local speakers so keep captions live!
-        !(self.source == AudioSource::Loopback && self.output_device.is_some())
+        // Only keep loopback captions live while speaking if TTS is routed to a virtual cable
+        // AND Windows' own default playback device is NOT that virtual cable (which would echo).
+        let tts_to_cable = self
+            .output_device
+            .as_deref()
+            .map(is_virtual_cable_name)
+            .unwrap_or(false);
+        !(self.source == AudioSource::Loopback && tts_to_cable && !self.default_output_is_virtual_cable())
+    }
+
+    fn check_echo_routing_warning(&mut self) {
+        if self.default_output_is_virtual_cable() {
+            self.status_text =
+                "!! ECHO RISK: Windows Default Playback is VB-Cable! Set Windows output to Speakers/Headset."
+                    .to_string();
+        } else if self.source == AudioSource::Loopback
+            && !self
+                .output_device
+                .as_deref()
+                .map(is_virtual_cable_name)
+                .unwrap_or(false)
+            && self.preset == PresetMode::Online
+        {
+            self.status_text =
+                "!! ECHO RISK: ONLINE mode without VB-Cable (TTS routed to speakers; STT will gate)."
+                    .to_string();
+        }
     }
 
     fn speak_text(&mut self, text: String, card_idx: Option<usize>) {
@@ -761,7 +810,19 @@ impl AppState {
         self.reply_items.push(ReplyItem {
             time: now_hms(),
             text: owned.clone(),
+            cached_h: 0,
+            cached_w: 0,
         });
+        if self.reply_items.len() > MAX_UI_CARDS {
+            let excess = self.reply_items.len() - MAX_UI_CARDS;
+            self.archived_replies.extend(self.reply_items.drain(..excess));
+            self.active_reply_idx = self.active_reply_idx.and_then(|i| i.checked_sub(excess));
+            if let Some((qi, qtxt)) = self.queued_reply.take() {
+                if let Some(new_qi) = qi.checked_sub(excess) {
+                    self.queued_reply = Some((new_qi, qtxt));
+                }
+            }
+        }
         let idx = self.reply_items.len() - 1;
         set_window_text(self.edit_input, "");
         self.right_scroll = i32::MAX;
@@ -781,7 +842,11 @@ impl AppState {
     }
 
     fn export_transcript(&mut self) {
-        if self.heard_items.is_empty() && self.reply_items.is_empty() {
+        if self.archived_heard.is_empty()
+            && self.heard_items.is_empty()
+            && self.archived_replies.is_empty()
+            && self.reply_items.is_empty()
+        {
             self.status_text = ">> NOTHING TO EXPORT".to_string();
             self.redraw();
             return;
@@ -800,7 +865,7 @@ impl AppState {
         if let Ok(mut f) = File::create(&path) {
             let _ = writeln!(f, "=== SPEECH_BRIDGE TRANSCRIPT ===");
             let _ = writeln!(f, "\n[INBOUND :: HEARD]");
-            for item in &self.heard_items {
+            for item in self.archived_heard.iter().chain(self.heard_items.iter()) {
                 if let Some(spk) = item.speaker_id {
                     let _ = writeln!(f, "[{}] [SPK {}] {}", item.time, spk, item.text);
                 } else {
@@ -808,7 +873,7 @@ impl AppState {
                 }
             }
             let _ = writeln!(f, "\n[OUTBOUND :: REPLIES]");
-            for item in &self.reply_items {
+            for item in self.archived_replies.iter().chain(self.reply_items.iter()) {
                 let _ = writeln!(f, "[{}] {}", item.time, item.text);
             }
             self.status_text = format!(">> SAVED {fname}");
@@ -820,9 +885,11 @@ impl AppState {
 
     fn clear_all(&mut self) {
         self.heard_items.clear();
+        self.archived_heard.clear();
         self.stable_hypothesis.clear();
         self.draft_hypothesis.clear();
         self.reply_items.clear();
+        self.archived_replies.clear();
         self.active_reply_idx = None;
         self.queued_reply = None;
         self.left_scroll = 0;
@@ -892,6 +959,7 @@ impl AppState {
                         ">> PRESET: ONLINE (Loopback + Gap Wait; install VB-Cable for Virtual Mic)"
                             .to_string();
                 }
+                self.check_echo_routing_warning();
             }
         }
         self.redraw();
@@ -993,6 +1061,7 @@ impl AppState {
             if cmd.0 == 1 {
                 self.output_device = None;
                 self.status_text = ">> TTS OUT: Default Speakers".to_string();
+                self.check_echo_routing_warning();
                 self.redraw();
             } else if cmd.0 == 9999 {
                 let _ = copy_to_clipboard(self.hwnd, "https://vb-audio.com/Cable/");
@@ -1004,6 +1073,7 @@ impl AppState {
                     self.output_device = Some(dev.clone());
                     let short = short_mic_name(dev);
                     self.status_text = format!(">> TTS OUT: {short}");
+                    self.check_echo_routing_warning();
                     self.redraw();
                 }
             }
@@ -1059,11 +1129,16 @@ impl AppState {
 
     fn handle_stt_events(&mut self) {
         let events = self.stt_queue.drain_all();
+        if events.is_empty() {
+            return;
+        }
+        let mut full_redraw = false;
         for ev in events {
             match ev {
                 SttEvent::Started { backend } => {
                     self.mic_active = true;
                     self.status_text = format!(">> RX LIVE [{backend}]");
+                    full_redraw = true;
                 }
                 SttEvent::Partial { stable, draft } => {
                     self.stable_hypothesis = stable;
@@ -1083,7 +1158,14 @@ impl AppState {
                         text,
                         speaker_id,
                         llm_polished: false,
+                        cached_h: 0,
+                        cached_w: 0,
+                        cached_font_px: 0,
                     });
+                    if self.heard_items.len() > MAX_UI_CARDS {
+                        let excess = self.heard_items.len() - MAX_UI_CARDS;
+                        self.archived_heard.extend(self.heard_items.drain(..excess));
+                    }
                     self.left_scroll = i32::MAX;
                 }
                 SttEvent::Polished { card_id, text } => {
@@ -1095,6 +1177,7 @@ impl AppState {
                     {
                         item.text = text;
                         item.llm_polished = true;
+                        item.cached_h = 0;
                     }
                 }
                 SttEvent::Stopped => {
@@ -1102,16 +1185,24 @@ impl AppState {
                     self.stable_hypothesis.clear();
                     self.draft_hypothesis.clear();
                     self.status_text = ">> STANDBY".to_string();
+                    full_redraw = true;
                 }
                 SttEvent::Error(msg) => {
                     self.mic_active = false;
                     self.stable_hypothesis.clear();
                     self.draft_hypothesis.clear();
                     self.status_text = format!("!! {msg}");
+                    full_redraw = true;
                 }
             }
         }
-        self.redraw();
+        if full_redraw {
+            self.redraw();
+        } else {
+            unsafe {
+                let _ = InvalidateRect(self.hwnd, Some(&self.rect_left_feed), false);
+            }
+        }
     }
 
     fn layout(&mut self) {
@@ -1322,20 +1413,105 @@ impl AppState {
         HitTarget::None
     }
 
-    fn render(&mut self, hdc_screen: HDC) {
+    fn ensure_backbuffer(&mut self, hdc_screen: HDC, w: i32, h: i32) -> HDC {
+        unsafe {
+            if self.back_dc.0.is_null() {
+                self.back_dc = CreateCompatibleDC(hdc_screen);
+            }
+            if self.back_w != w || self.back_h != h || self.back_bmp.0.is_null() {
+                let new_bmp = CreateCompatibleBitmap(hdc_screen, w, h);
+                let old = SelectObject(self.back_dc, new_bmp);
+                if !self.back_bmp.0.is_null() {
+                    let _ = DeleteObject(self.back_bmp);
+                } else {
+                    let _ = old;
+                }
+                self.back_bmp = new_bmp;
+                self.back_w = w;
+                self.back_h = h;
+            }
+            self.back_dc
+        }
+    }
+
+    fn render(&mut self, hdc_screen: HDC, dirty: RECT) {
         let mut rc = RECT::default();
         unsafe {
             let _ = GetClientRect(self.hwnd, &mut rc);
         }
         let w = (rc.right - rc.left).max(1);
         let h = (rc.bottom - rc.top).max(1);
+        let size_changed = self.back_w != w || self.back_h != h || self.back_bmp.0.is_null();
+        let mem_dc = self.ensure_backbuffer(hdc_screen, w, h);
 
         unsafe {
-            let mem_dc = CreateCompatibleDC(hdc_screen);
-            let bmp = CreateCompatibleBitmap(hdc_screen, w, h);
-            let old_bmp = SelectObject(mem_dc, bmp);
             let old_font = SelectObject(mem_dc, self.font_mono);
             SetBkMode(mem_dc, TRANSPARENT);
+
+            // Fast dirty-rect paths: avoid re-measuring/re-painting feeds on 30 Hz meter ticks or STT partials
+            if !size_changed && self.hover == HitTarget::None {
+                let meter_band = RECT {
+                    left: self.rect_health.left,
+                    top: self.rect_health.top,
+                    right: self.rect_meter.right,
+                    bottom: self.rect_meter.bottom,
+                };
+                if rect_inside(dirty, meter_band) {
+                    let bg_brush = CreateSolidBrush(C_BG);
+                    FillRect(mem_dc, &meter_band, bg_brush);
+                    let _ = DeleteObject(bg_brush);
+                    self.draw_signal_health(mem_dc);
+                    self.draw_freq_meter(mem_dc);
+                    BitBlt(
+                        hdc_screen,
+                        dirty.left,
+                        dirty.top,
+                        dirty.right - dirty.left,
+                        dirty.bottom - dirty.top,
+                        mem_dc,
+                        dirty.left,
+                        dirty.top,
+                        SRCCOPY,
+                    )
+                    .ok();
+                    SelectObject(mem_dc, old_font);
+                    return;
+                }
+                if rect_inside(dirty, self.rect_left_feed) {
+                    self.draw_left_feed(mem_dc);
+                    BitBlt(
+                        hdc_screen,
+                        dirty.left,
+                        dirty.top,
+                        dirty.right - dirty.left,
+                        dirty.bottom - dirty.top,
+                        mem_dc,
+                        dirty.left,
+                        dirty.top,
+                        SRCCOPY,
+                    )
+                    .ok();
+                    SelectObject(mem_dc, old_font);
+                    return;
+                }
+                if rect_inside(dirty, self.rect_right_feed) {
+                    self.draw_right_feed(mem_dc);
+                    BitBlt(
+                        hdc_screen,
+                        dirty.left,
+                        dirty.top,
+                        dirty.right - dirty.left,
+                        dirty.bottom - dirty.top,
+                        mem_dc,
+                        dirty.left,
+                        dirty.top,
+                        SRCCOPY,
+                    )
+                    .ok();
+                    SelectObject(mem_dc, old_font);
+                    return;
+                }
+            }
 
             let bg_brush = CreateSolidBrush(C_BG);
             FillRect(mem_dc, &rc, bg_brush);
@@ -1612,9 +1788,6 @@ impl AppState {
 
             BitBlt(hdc_screen, 0, 0, w, h, mem_dc, 0, 0, SRCCOPY).ok();
             SelectObject(mem_dc, old_font);
-            SelectObject(mem_dc, old_bmp);
-            let _ = DeleteObject(bmp);
-            let _ = DeleteDC(mem_dc);
         }
     }
 
@@ -1910,9 +2083,18 @@ impl AppState {
         let mut total_h = pad;
         let mut item_heights = Vec::with_capacity(self.heard_items.len());
         SelectObject(hdc, self.font_caption);
-        for item in &self.heard_items {
-            let th = measure_wrapped_height(hdc, &item.text, inner_w);
-            let card_h = 24 + th + 10;
+        let cap_px = self.caption_font_px;
+        for item in &mut self.heard_items {
+            let card_h = if item.cached_h > 0 && item.cached_w == inner_w && item.cached_font_px == cap_px {
+                item.cached_h
+            } else {
+                let th = measure_wrapped_height(hdc, &item.text, inner_w);
+                let ch = 24 + th + 10;
+                item.cached_h = ch;
+                item.cached_w = inner_w;
+                item.cached_font_px = cap_px;
+                ch
+            };
             item_heights.push(card_h);
             total_h += card_h + 8;
         }
@@ -2085,9 +2267,16 @@ impl AppState {
         let mut total_h = pad;
         let mut item_heights = Vec::with_capacity(self.reply_items.len());
         SelectObject(hdc, self.font_mono);
-        for item in &self.reply_items {
-            let th = measure_wrapped_height(hdc, &item.text, inner_w);
-            let card_h = 26 + th + 10;
+        for item in &mut self.reply_items {
+            let card_h = if item.cached_h > 0 && item.cached_w == inner_w {
+                item.cached_h
+            } else {
+                let th = measure_wrapped_height(hdc, &item.text, inner_w);
+                let ch = 26 + th + 10;
+                item.cached_h = ch;
+                item.cached_w = inner_w;
+                ch
+            };
             item_heights.push(card_h);
             total_h += card_h + 8;
         }
@@ -2228,6 +2417,12 @@ impl Drop for AppState {
         self.stt.stop();
         self.tts.stop();
         unsafe {
+            if !self.back_bmp.0.is_null() {
+                let _ = DeleteObject(self.back_bmp);
+            }
+            if !self.back_dc.0.is_null() {
+                let _ = DeleteDC(self.back_dc);
+            }
             let _ = DeleteObject(self.font_mono);
             let _ = DeleteObject(self.font_mono_active);
             let _ = DeleteObject(self.font_caption);
@@ -2267,7 +2462,7 @@ pub unsafe extern "system" fn main_wnd_proc(
             let mut ps = PAINTSTRUCT::default();
             let hdc = BeginPaint(hwnd, &mut ps);
             if let Some(st) = get_state(hwnd) {
-                st.render(hdc);
+                st.render(hdc, ps.rcPaint);
             }
             let _ = EndPaint(hwnd, &ps);
             LRESULT(0)
@@ -2405,7 +2600,9 @@ pub unsafe extern "system" fn main_wnd_proc(
                 if st.tts_speaking {
                     st.active_tts_word = st.tts.current_word_index();
                     st.status_text = ">> TX AUDIO (STT GATED)...".to_string();
+                    let _ = SetTimer(hwnd, 1, 50, None);
                 } else {
+                    let _ = KillTimer(hwnd, 1);
                     st.active_reply_idx = None;
                     st.active_tts_word = None;
                     st.status_text = if st.mic_active {
@@ -2413,8 +2610,25 @@ pub unsafe extern "system" fn main_wnd_proc(
                     } else {
                         ">> STANDBY".to_string()
                     };
+                    st.check_echo_routing_warning();
                 }
                 st.redraw();
+            }
+            LRESULT(0)
+        }
+        WM_TIMER => {
+            if wparam.0 == 1 {
+                if let Some(st) = get_state(hwnd) {
+                    if st.tts_speaking {
+                        let cur = st.tts.current_word_index();
+                        if cur != st.active_tts_word {
+                            st.active_tts_word = cur;
+                            let _ = InvalidateRect(hwnd, Some(&st.rect_right_feed), false);
+                        }
+                    } else {
+                        let _ = KillTimer(hwnd, 1);
+                    }
+                }
             }
             LRESULT(0)
         }
@@ -2516,6 +2730,9 @@ unsafe extern "system" fn input_subclass_proc(
         } else if wparam.0 == VK_ESCAPE.0 as usize {
             let _ = PostMessageW(parent, WM_APP_STOP_TTS, WPARAM(0), LPARAM(0));
             return LRESULT(0);
+        } else if ctrl && wparam.0 == b'A' as usize {
+            let _ = SendMessageW(hwnd, EM_SETSEL, WPARAM(0), LPARAM(-1isize));
+            return LRESULT(0);
         } else if ctrl && wparam.0 == b'T' as usize {
             let _ = PostMessageW(parent, WM_APP_TOGGLE_PIN, WPARAM(0), LPARAM(0));
             return LRESULT(0);
@@ -2530,7 +2747,10 @@ unsafe extern "system" fn input_subclass_proc(
             return LRESULT(0);
         }
     }
-    if msg == WM_CHAR && wparam.0 == 0x0D {
+    if msg == WM_CHAR && (wparam.0 == 0x0D || wparam.0 == 0x01) {
+        if wparam.0 == 0x01 {
+            return LRESULT(0);
+        }
         let shift_down = (GetKeyState(VK_SHIFT.0 as i32) as u16 & 0x8000) != 0;
         if !shift_down {
             return LRESULT(0);
@@ -2667,9 +2887,15 @@ unsafe fn create_app_state(hwnd: HWND) -> Box<AppState> {
         status_text: ">> LOADING PARAKEET GPU...".to_string(),
         health_buf: String::with_capacity(64),
         heard_items: Vec::new(),
+        archived_heard: Vec::new(),
         stable_hypothesis: String::new(),
         draft_hypothesis: String::new(),
         reply_items: Vec::new(),
+        archived_replies: Vec::new(),
+        back_dc: HDC::default(),
+        back_bmp: HBITMAP::default(),
+        back_w: 0,
+        back_h: 0,
         left_scroll: 0,
         right_scroll: 0,
         left_max_scroll: 0,
@@ -2958,6 +3184,7 @@ unsafe fn draw_text_wrapped_highlight_word(
                 continue;
             }
             let is_active = word_idx == active_word_idx;
+            let is_spoken = word_idx < active_word_idx;
             SelectObject(hdc, if is_active { font_active } else { font_normal });
             let mut wsz = SIZE::default();
             let _ = GetTextExtentPoint32W(hdc, &wide, &mut wsz);
@@ -3001,6 +3228,17 @@ unsafe fn draw_text_wrapped_highlight_word(
                     let _ = DeleteObject(ubr);
 
                     SetTextColor(hdc, COLORREF(0x00FFFFFF));
+                } else if is_spoken {
+                    let ul = RECT {
+                        left: x,
+                        top: (y + line_h - 2).max(y),
+                        right: (x + wsz.cx).min(rc.right),
+                        bottom: (y + line_h).min(rc.bottom),
+                    };
+                    let ubr = CreateSolidBrush(C_GREEN_DIM);
+                    FillRect(hdc, &ul, ubr);
+                    let _ = DeleteObject(ubr);
+                    SetTextColor(hdc, C_GREEN);
                 } else {
                     SetTextColor(hdc, C_TEXT);
                 }
@@ -3044,6 +3282,15 @@ fn lparam_point(lparam: LPARAM) -> POINT {
 
 fn pt_in_rect(pt: POINT, rc: RECT) -> bool {
     pt.x >= rc.left && pt.x < rc.right && pt.y >= rc.top && pt.y < rc.bottom
+}
+
+fn rect_inside(inner: RECT, outer: RECT) -> bool {
+    inner.left < inner.right
+        && inner.top < inner.bottom
+        && inner.left >= outer.left
+        && inner.top >= outer.top
+        && inner.right <= outer.right
+        && inner.bottom <= outer.bottom
 }
 
 fn now_hms() -> String {

@@ -1,0 +1,56 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>21 - Caustic Water Navigation Header | WebGL Shader Demo</title>
+  <link rel="stylesheet" href="../shared/shader-hud.css" />
+  <link rel="stylesheet" href="./style.css" />
+</head>
+<body>
+  <header class="caustic-hero" id="caustic-hero">
+    <canvas id="gl-canvas" aria-hidden="true"></canvas>
+
+    <nav class="site-nav" aria-label="Marine observatory navigation">
+      <a href="#overview" class="logo">PELAGIC LAB</a>
+      <div class="nav-links">
+        <a href="#expeditions" class="nav-item is-active" data-depth="0">Shallow Reef</a>
+        <a href="#sensors" class="nav-item" data-depth="1">Twilight Zone</a>
+        <a href="#telemetry" class="nav-item" data-depth="2">Kelp Canopy</a>
+      </div>
+      <button type="button" class="ripple-cta" id="splash-btn">Drop Ripple</button>
+    </nav>
+
+    <div class="hero-copy">
+      <p class="eyebrow">Refracted Light Network / Demo 21</p>
+      <h1>Underwater Caustics Header</h1>
+      <p class="summary">
+        Dual-layer iterative caustic light networks shimmer across the navigation header.
+        Move your cursor or click anywhere in the header to disturb the water surface and refocus the sunbeams.
+      </p>
+    </div>
+  </header>
+
+  <main class="content-band" id="overview">
+    <section class="metric-row" aria-label="Optical ocean telemetry">
+      <article class="metric-card">
+        <span class="label">Refraction Layers</span>
+        <strong>Dual Interference</strong>
+        <p>Two phase-shifted trigonometric caustic lattices interfere to form organic bright filaments and dark troughs.</p>
+      </article>
+      <article class="metric-card">
+        <span class="label">Chromatic Fringe</span>
+        <strong>RGB Wavelength Split</strong>
+        <p>Red, green, and blue rays bend slightly differently across the wave crest, creating realistic pool-floor fringes.</p>
+      </article>
+      <article class="metric-card">
+        <span class="label">Typography Contrast</span>
+        <strong>Adaptive Scrim</strong>
+        <p>Deep teal absorption near the header edges preserves WCAG-friendly legibility for navigation links and headlines.</p>
+      </article>
+    </section>
+  </main>
+
+  <script type="module" src="./script.js"></script>
+</body>
+</html>

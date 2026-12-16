@@ -38,13 +38,21 @@ document.addEventListener('DOMContentLoaded', () => {
     ctx.lineJoin = 'round';
   }
 
+  function getCanvasCoords(e) {
+    const rect = canvas.getBoundingClientRect();
+    const clientX = e.touches ? e.touches[0].clientX : e.clientX;
+    const clientY = e.touches ? e.touches[0].clientY : e.clientY;
+    return {
+      x: (clientX - rect.left) * (canvas.width / rect.width),
+      y: (clientY - rect.top) * (canvas.height / rect.height)
+    };
+  }
+
   // Draw chalk effect
   function draw(e) {
     if (!drawing) return;
 
-    const rect = canvas.getBoundingClientRect();
-    const x = (e.clientX || e.touches[0].clientX) - rect.left;
-    const y = (e.clientY || e.touches[0].clientY) - rect.top;
+    const { x, y } = getCanvasCoords(e);
 
     ctx.beginPath();
     ctx.moveTo(lastX, lastY);
@@ -69,9 +77,9 @@ document.addEventListener('DOMContentLoaded', () => {
 
   function startDrawing(e) {
     drawing = true;
-    const rect = canvas.getBoundingClientRect();
-    lastX = ((e.clientX || e.touches[0].clientX) - rect.left);
-    lastY = ((e.clientY || e.touches[0].clientY) - rect.top);
+    const { x, y } = getCanvasCoords(e);
+    lastX = x;
+    lastY = y;
     
     // Hide overlay instructions
     if (chalkNote) {

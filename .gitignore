@@ -72,6 +72,7 @@ public/ESP32Codes/_tooling/uploader/catalog.log
 tools/
 *.exe
 *.zip
+**/target/
 
 # Agent MD files (local only)
 **/task.md
@@ -120,3 +121,6 @@ public/Glue/Daemons/AudioHaptics/haptics.pid
 public/Glue/Daemons/AudioHaptics/haptics.log
 public/Glue/DaemonCommandCenter/boot.log
 public/Glue/Daemons/EnergyDaemon/energy.log
+
+# Ignore heavy GLB 3D meshes (STL-only viewing)
+*.glb

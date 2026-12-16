@@ -1,0 +1,166 @@
+:root {
+  --bg: #05070c;
+  --font: 'Inter', -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif;
+  --mono: 'JetBrains Mono', ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+}
+
+* {
+  box-sizing: border-box;
+  margin: 0;
+  padding: 0;
+}
+
+html,
+body {
+  height: 100%;
+  background: var(--bg);
+  font-family: var(--font);
+  overflow: hidden;
+}
+
+.spotlight-stage {
+  position: relative;
+  width: 100vw;
+  height: 100vh;
+  overflow: hidden;
+  user-select: none;
+  cursor: crosshair;
+}
+
+.content-layer {
+  position: absolute;
+  inset: 0;
+  display: grid;
+  place-items: center;
+  padding: 64px 36px;
+}
+
+.poster-grid {
+  width: min(1040px, 100%);
+  display: flex;
+  flex-direction: column;
+  gap: 32px;
+}
+
+.poster-meta {
+  display: flex;
+  justify-content: space-between;
+  font-family: var(--mono);
+  font-size: 12px;
+  letter-spacing: 0.16em;
+}
+
+.poster-headline {
+  font-size: clamp(46px, 9.5vw, 116px);
+  font-weight: 800;
+  line-height: 0.92;
+  letter-spacing: -0.04em;
+}
+
+.poster-cards {
+  display: grid;
+  grid-template-columns: repeat(3, 1fr);
+  gap: 18px;
+}
+
+.info-tile {
+  padding: 22px;
+  border-radius: 16px;
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+.tile-k {
+  font-family: var(--mono);
+  font-size: 11px;
+  letter-spacing: 0.12em;
+}
+
+.info-tile h2 {
+  font-size: 19px;
+  font-weight: 700;
+}
+
+.info-tile p {
+  font-size: 13.5px;
+  line-height: 1.55;
+}
+
+/* Dimmed base layer */
+.layer-dim {
+  background-color: #060910;
+  background-image:
+    linear-gradient(rgba(148, 163, 184, 0.05) 1px, transparent 1px),
+    linear-gradient(90deg, rgba(148, 163, 184, 0.05) 1px, transparent 1px);
+  background-size: 36px 36px;
+  color: rgba(148, 163, 184, 0.24);
+}
+
+.layer-dim .poster-headline {
+  color: transparent;
+  -webkit-text-stroke: 1.5px rgba(148, 163, 184, 0.22);
+}
+
+.layer-dim .info-tile {
+  border: 1px solid rgba(148, 163, 184, 0.12);
+  background: rgba(15, 23, 42, 0.28);
+}
+
+/* Vivid revealed layer */
+.layer-vivid {
+  background:
+    radial-gradient(circle at 20% 20%, rgba(56, 189, 248, 0.28), transparent 45%),
+    radial-gradient(circle at 80% 75%, rgba(244, 63, 94, 0.28), transparent 48%),
+    radial-gradient(circle at 55% 40%, rgba(250, 204, 21, 0.18), transparent 50%),
+    #0b1120;
+  color: #f8fafc;
+  pointer-events: none;
+  will-change: clip-path;
+}
+
+.layer-vivid .poster-meta {
+  color: #38bdf8;
+}
+
+.layer-vivid .poster-headline {
+  background: linear-gradient(110deg, #38bdf8 0%, #f472b6 50%, #fbbf24 100%);
+  -webkit-background-clip: text;
+  background-clip: text;
+  color: transparent;
+  filter: drop-shadow(0 0 24px rgba(56, 189, 248, 0.35));
+}
+
+.layer-vivid .info-tile {
+  background: rgba(15, 23, 42, 0.78);
+  border: 1px solid rgba(56, 189, 248, 0.55);
+  box-shadow: 0 18px 40px rgba(0, 0, 0, 0.45);
+}
+
+.layer-vivid .tile-k {
+  color: #fbbf24;
+}
+
+.layer-vivid .info-tile p {
+  color: #e2e8f0;
+}
+
+.lens-reticle {
+  position: fixed;
+  top: 0;
+  left: 0;
+  border-radius: 50%;
+  border: 1.5px solid rgba(255, 255, 255, 0.45);
+  box-shadow:
+    0 0 36px rgba(56, 189, 248, 0.35),
+    inset 0 0 24px rgba(255, 255, 255, 0.12);
+  pointer-events: none;
+  z-index: 10;
+  will-change: transform, width, height;
+}
+
+@media (max-width: 780px) {
+  .poster-cards {
+    grid-template-columns: 1fr;
+  }
+}

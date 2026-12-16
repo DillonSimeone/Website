@@ -5,10 +5,16 @@ let isDragging = false;
 let startX = 0;
 let currentOffset = 0;
 
+let sharedAudioCtx = null;
+
 // Synthesize a low retro synth sweep chime
 function playSynthChime() {
   try {
-    const audioCtx = new (window.AudioContext || window.webkitAudioContext)();
+    if (!sharedAudioCtx) {
+      sharedAudioCtx = new (window.AudioContext || window.webkitAudioContext)();
+    }
+    if (sharedAudioCtx.state === 'suspended') sharedAudioCtx.resume();
+    const audioCtx = sharedAudioCtx;
     const osc = audioCtx.createOscillator();
     const gain = audioCtx.createGain();
     
@@ -30,6 +36,7 @@ function playSynthChime() {
 }
 
 dragPad.addEventListener('mousedown', (e) => {
+  e.preventDefault();
   isDragging = true;
   startX = e.clientX;
   playSynthChime();

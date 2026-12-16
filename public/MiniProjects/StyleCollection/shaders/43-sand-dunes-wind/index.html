@@ -1,0 +1,48 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>43 - Sand Dunes Wind | WebGL Shader</title>
+  <link rel="stylesheet" href="../shared/shader-hud.css" />
+  <link rel="stylesheet" href="./style.css" />
+</head>
+<body>
+  <canvas id="gl-canvas" aria-hidden="true"></canvas>
+
+  <main class="dune-stage">
+    <header class="dune-hero">
+      <span class="dune-kicker">AEOLIAN SURFACE STUDY // 43</span>
+      <h1>Sand Dunes Wind</h1>
+      <p>
+        Click and drag anywhere across the desert floor to steer the prevailing wind vector.
+        Aeolian sand ripples, drifting dust veils, and raking golden-hour shadows re-orient in real time.
+      </p>
+      <div class="wind-telemetry">
+        <span class="wind-pill" id="wind-bearing">BEARING: 032 DEG</span>
+        <span class="wind-pill" id="wind-hint">DRAG TO STEER WIND</span>
+      </div>
+    </header>
+
+    <section class="dune-cards" aria-label="Desert Field Notes">
+      <article class="dune-card">
+        <span class="card-num">01</span>
+        <h2>Saltation Ripples</h2>
+        <p>Asymmetric ridge wavelets sculpted perpendicular to the active wind vector.</p>
+      </article>
+      <article class="dune-card">
+        <span class="card-num">02</span>
+        <h2>Raking Sunlight</h2>
+        <p>Finite-difference surface normals cast warm amber highlights and deep ochre troughs.</p>
+      </article>
+      <article class="dune-card">
+        <span class="card-num">03</span>
+        <h2>Quartz Specular</h2>
+        <p>High-frequency micro-facet sparkle glints along sunlit windward slopes.</p>
+      </article>
+    </section>
+  </main>
+
+  <script type="module" src="./script.js"></script>
+</body>
+</html>

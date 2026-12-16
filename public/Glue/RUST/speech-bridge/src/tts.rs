@@ -125,6 +125,21 @@ pub fn list_output_devices() -> Vec<String> {
     names
 }
 
+/// Returns true if the audio endpoint name belongs to a virtual audio cable (VB-Cable / VoiceMeeter).
+pub fn is_virtual_cable_name(name: &str) -> bool {
+    let l = name.to_ascii_lowercase();
+    l.contains("cable input")
+        || l.contains("cable output")
+        || l.contains("vb-audio")
+        || l.contains("voicemeeter")
+}
+
+/// Returns the current Windows default playback device name, if available.
+pub fn default_output_device_name() -> Option<String> {
+    let host = cpal::default_host();
+    host.default_output_device().and_then(|d| d.name().ok())
+}
+
 /// Tracks real-time word-by-word progress during TTS WAV playback so the UI can
 /// bold and underline the exact word currently being spoken aloud.
 struct WordSchedule {
@@ -138,14 +153,14 @@ pub struct TtsWordTracker {
 }
 
 impl TtsWordTracker {
-    fn new() -> Arc<Self> {
+    pub fn new() -> Arc<Self> {
         Arc::new(Self {
             active: AtomicBool::new(false),
             schedule: Mutex::new(None),
         })
     }
 
-    fn begin(&self, text: &str, wav: &[u8]) {
+    pub fn begin(&self, text: &str, wav: &[u8]) {
         let (start_ms, end_ms) = parse_wav_speech_span_ms(wav);
         let word_ends_ms = build_word_schedule_ms(text, start_ms, end_ms);
         if word_ends_ms.is_empty() {

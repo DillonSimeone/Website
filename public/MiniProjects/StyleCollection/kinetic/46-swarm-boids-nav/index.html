@@ -1,0 +1,38 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Swarm Boids Nav</title>
+  <link rel="stylesheet" href="../shared/kinetic-demo-ui.css" />
+  <link rel="stylesheet" href="style.css" />
+</head>
+<body>
+  <canvas id="swarmCanvas" aria-hidden="true"></canvas>
+
+  <main class="overlay">
+    <nav class="boid-nav" id="boidNav" aria-label="Flocking navigation">
+      <button type="button" class="nav-item is-active" data-section="overview">Overview</button>
+      <button type="button" class="nav-item" data-section="kinematics">Kinematics</button>
+      <button type="button" class="nav-item" data-section="acoustics">Acoustics</button>
+      <button type="button" class="nav-item" data-section="optics">Optics</button>
+      <button type="button" class="nav-item" data-section="archive">Archive</button>
+    </nav>
+
+    <section class="section-card" id="sectionCard" aria-live="polite">
+      <span class="card-kicker" id="cardKicker">SECTION 01 - OVERVIEW</span>
+      <h1 id="cardTitle">Emergent Navigation</h1>
+      <p id="cardBody">
+        Hover any destination above to herd the boid flock toward that target.
+        Click a destination to lock the swarm into a live tangential orbit around the active section.
+      </p>
+      <div class="card-meta">
+        <span>Target <strong id="targetReadout">Overview (Orbit)</strong></span>
+        <span>Flock Size <strong id="flockReadout">110</strong></span>
+      </div>
+    </section>
+  </main>
+
+  <script type="module" src="script.js"></script>
+</body>
+</html>

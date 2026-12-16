@@ -1,0 +1,55 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Shutter Blade Reveal</title>
+  <link rel="stylesheet" href="../shared/kinetic-demo-ui.css">
+  <link rel="stylesheet" href="./style.css">
+</head>
+<body>
+  <main class="shutter-stage">
+    <div class="lens-assembly">
+      <div class="barrel-ring">
+        <div class="barrel-ticks" aria-hidden="true"></div>
+        <div class="aperture-window" id="apertureWindow">
+          <div class="scene-layer" id="sceneLayer">
+            <span class="scene-fstop" id="sceneFstop">f/1.4 - 50mm</span>
+            <h1 class="scene-title" id="sceneTitle">Optical Prime</h1>
+            <p class="scene-desc" id="sceneDesc">
+              Eight overlapping iris leaves pivot synchronously around outer hinge pins, snapping shut to swap frames and springing open with mechanical precision.
+            </p>
+            <div class="scene-meta">
+              <span id="sceneExposure">1/1000s</span>
+              <span id="sceneIso">ISO 100</span>
+            </div>
+          </div>
+
+          <svg class="iris-svg" id="irisSvg" viewBox="-220 -220 440 440" aria-hidden="true">
+            <defs>
+              <clipPath id="apertureClip">
+                <circle cx="0" cy="0" r="200"></circle>
+              </clipPath>
+              <linearGradient id="bladeGrad" x1="0%" y1="0%" x2="100%" y2="100%">
+                <stop offset="0%" stop-color="#1e293b"></stop>
+                <stop offset="55%" stop-color="#0f172a"></stop>
+                <stop offset="100%" stop-color="#020617"></stop>
+              </linearGradient>
+            </defs>
+            <g clip-path="url(#apertureClip)" id="bladeGroup"></g>
+            <circle cx="0" cy="0" r="200" fill="none" stroke="rgba(148, 163, 184, 0.35)" stroke-width="4"></circle>
+          </svg>
+        </div>
+      </div>
+
+      <div class="shutter-controls">
+        <button type="button" class="ctrl-btn" id="prevSceneBtn">Prev Frame</button>
+        <div class="scene-dots" id="sceneDots" role="tablist" aria-label="Featured frames"></div>
+        <button type="button" class="ctrl-btn is-accent" id="fireShutterBtn">Fire Shutter</button>
+      </div>
+    </div>
+  </main>
+
+  <script type="module" src="./script.js"></script>
+</body>
+</html>

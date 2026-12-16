@@ -1,0 +1,51 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>20 - Subsurface Bio-Tactile UI | WebGL Shader Demo</title>
+  <link rel="stylesheet" href="../shared/shader-hud.css" />
+  <link rel="stylesheet" href="./style.css" />
+</head>
+<body>
+  <canvas id="gl-canvas" aria-hidden="true"></canvas>
+
+  <main class="bio-layout">
+    <header class="bio-header">
+      <p class="eyebrow">Subsurface Scattering / Demo 20</p>
+      <h1>Bio-Tactile Soft-Body UI</h1>
+      <p class="lede">
+        Press and hold anywhere on the silicone-organic cards below to indent the surface.
+        Light wraps through translucent dermis layers, illuminating warm crimson scattering around the thinned dimple.
+      </p>
+    </header>
+
+    <section class="bio-grid" aria-label="Bio-tactile interface cards">
+      <article class="bio-card" data-bio="0">
+        <span class="pill">72 BPM</span>
+        <h2>Pulse Monitor</h2>
+        <p>Press and hold to test soft-body compression and subsurface blood-red translucency.</p>
+        <div class="meter-bar"><span style="width: 74%"></span></div>
+      </article>
+
+      <article class="bio-card" data-bio="1">
+        <span class="pill">36.8 C</span>
+        <h2>Thermal Dermis</h2>
+        <p>Wrap-lighting and procedural micro-pores scatter the warm cursor backlight across curved edges.</p>
+        <div class="meter-bar"><span style="width: 62%"></span></div>
+      </article>
+
+      <article class="bio-card" data-bio="2">
+        <span class="pill">0.84 kPa</span>
+        <h2>Haptic Cushion</h2>
+        <p>Viscoelastic recovery relaxes the pressed indentation smoothly after pointer release.</p>
+        <div class="meter-bar"><span style="width: 86%"></span></div>
+      </article>
+    </section>
+
+    <div class="press-hint" id="press-hint">Hold mouse button over any card to feel soft-body indentation.</div>
+  </main>
+
+  <script type="module" src="./script.js"></script>
+</body>
+</html>

@@ -1,12 +1,71 @@
+import { initCardPeeks } from './card-peeks.js';
+
 document.addEventListener('DOMContentLoaded', () => {
-  const cards = document.querySelectorAll('a.hub-card');
+  // 1. 3-Tab HUD Switcher with ?tab= URL persistence
+  const TAB_META = {
+    css: {
+      badge: 'Beyond Glassmorphism // CSS',
+      desc: 'An interactive catalog of 50 distinct CSS web aesthetics (C-01 to C-50). Dive into each folder to explore layouts, typography pairs, and tactile interactions.'
+    },
+    shader: {
+      badge: 'Beyond CSS Limits // WebGL & GLSL',
+      desc: 'Fifty web-design shader architectures (S-01 to S-50) that break past CSS boundaries: hover any card for a live procedural peek.'
+    },
+    kinetic: {
+      badge: 'Spatial & Kinetic Web Primitives',
+      desc: 'Fifty reusable, zero-build kinetic web-design concepts (K-01 to K-50) for physics-driven layouts, spatial motion, and tactile navigation.'
+    }
+  };
+
+  const tabButtons = document.querySelectorAll('.hud-tab');
+  const tabPanels = document.querySelectorAll('.tab-panel');
+  const hubBadge = document.getElementById('hub-badge');
+  const hubDesc = document.getElementById('hub-description');
+
+  function activateTab(tabName, updateUrl = true) {
+    const normalized = tabName === 'basic' ? 'css' : tabName;
+    const validTab = TAB_META[normalized] ? normalized : 'css';
+    tabButtons.forEach((btn) => {
+      const isActive = btn.dataset.tab === validTab;
+      btn.classList.toggle('active', isActive);
+      btn.setAttribute('aria-selected', String(isActive));
+    });
+    tabPanels.forEach((panel) => {
+      const isActive = panel.dataset.panel === validTab;
+      panel.classList.toggle('active', isActive);
+      panel.hidden = !isActive;
+    });
+    if (hubBadge) hubBadge.textContent = TAB_META[validTab].badge;
+    if (hubDesc) hubDesc.textContent = TAB_META[validTab].desc;
+    if (updateUrl) {
+      const url = new URL(window.location.href);
+      if (validTab === 'css') {
+        url.searchParams.delete('tab');
+      } else {
+        url.searchParams.set('tab', validTab);
+      }
+      window.history.replaceState({}, '', url.toString());
+    }
+  }
+
+  tabButtons.forEach((btn) => {
+    btn.addEventListener('click', () => activateTab(btn.dataset.tab, true));
+  });
+
+  const initialTab = new URLSearchParams(window.location.search).get('tab') || 'css';
+  activateTab(initialTab, false);
+  initCardPeeks();
+
+  // 2. Dynamic theme sampling for CSS cards
+  const cards = document.querySelectorAll('[data-panel="css"] a.hub-card');
 
   cards.forEach(async (card) => {
     const href = card.getAttribute('href');
     if (!href || href === '#') return;
 
-    // Get the folder path
-    const folder = href.substring(0, href.indexOf('/'));
+    // Get the folder path (supports nested paths)
+    const lastSlash = href.lastIndexOf('/');
+    const folder = lastSlash > 0 ? href.substring(0, lastSlash) : '';
     if (!folder) return;
 
     try {

@@ -1,3 +1,4 @@
+import { stratum } from './world/layout.js';
 import * as THREE from 'three';
 
 /**
@@ -9,6 +10,7 @@ export class RadarMinimap {
     this.canvas = document.getElementById(canvasId);
     this.ctx = this.canvas ? this.canvas.getContext('2d') : null;
     this.timer = 0;
+    this.discovered = new Set();
     this._dir = new THREE.Vector3();
   }
 
@@ -61,15 +63,23 @@ export class RadarMinimap {
       };
     };
 
+    const floor = stratum(pPos.y);
+    const cell = p => [floor, Math.floor(p.x / 6), Math.floor(p.z / 6)].join('/');
+    this.discovered.add(cell(pPos));
+    const elevation = (pos, x, y) => {
+      const delta = stratum(pos.y) - floor;
+      if (delta) ctx.fillText(delta > 0 ? '▲' : '▼', Math.min(w - 11, x + 3), Math.max(10, y));
+    };
     // Nearby Walls & Pillars on current floor (shows corridors & doorways!)
     if (worldManager) {
       const cols = worldManager.getNearbyCollidables(pPos, 1, 0);
       ctx.fillStyle = 'rgba(57, 255, 20, 0.32)';
       for (let i = 0; i < cols.length; i++) {
         const col = cols[i];
-        if (Math.abs(col.position.y - pPos.y) > 4.0) continue;
+        if (stratum(col.position.y) !== stratum(pPos.y)) continue;
         const pt = toRadar(col.position.x, col.position.z);
-        if (pt.distPx < maxR) {
+        if (pt.distPx < (entityManager?.director?.echo ? maxR : player.cartographer ? 42 : 28)) this.discovered.add(cell(col.position));
+        if (pt.distPx < maxR && this.discovered.has(cell(col.position))) {
           ctx.fillRect(pt.x - 2, pt.y - 2, 4, 4);
         }
       }
@@ -79,18 +89,22 @@ export class RadarMinimap {
     if (roverManager && roverManager.rovers) {
       ctx.fillStyle = '#00f0ff';
       for (const r of roverManager.rovers) {
-        const pt = toRadar(r.group.position.x, r.group.position.z);
+        if (Math.abs(stratum(r.mesh.position.y) - floor) > 1) continue;
+        const pt = toRadar(r.mesh.position.x, r.mesh.position.z);
         if (pt.distPx < maxR) {
+          elevation(r.mesh.position, pt.x, pt.y);
           ctx.fillRect(pt.x - 2.5, pt.y - 2.5, 5, 5);
         }
       }
     }
 
+    let threat = false;
     // Hostile Entities (red dots, magenta for bosses)
     if (entityManager) {
       const ents = entityManager.getEntitiesForRadar();
       for (const ent of ents) {
         if (ent.dying) continue;
+        if (Math.abs(stratum(ent.mesh.position.y) - floor) > 1) continue;
         const pt = toRadar(ent.mesh.position.x, ent.mesh.position.z);
         let bx = pt.x;
         let by = pt.y;
@@ -99,13 +113,18 @@ export class RadarMinimap {
           bx = cx + (pt.x - cx) * k;
           by = cy + (pt.y - cy) * k;
         }
+        threat ||= pt.distPx < 36 && stratum(ent.mesh.position.y) === floor;
         ctx.fillStyle = ent.isBoss ? '#ff00ff' : '#ff3344';
         ctx.beginPath();
+        elevation(ent.mesh.position, bx, by);
         ctx.arc(bx, by, ent.isBoss ? 4.5 : 3, 0, Math.PI * 2);
         ctx.fill();
       }
     }
 
+    document.body.classList.toggle('threat', threat);
+    ctx.fillStyle = threat ? '#ff8877' : '#a5e59c';
+    ctx.fillText('FL ' + floor + (threat ? ' / CLOSE' : ''), 5, h - 5);
     // Center Player Arrow (always points UP = camera forward)
     ctx.fillStyle = '#ffb000';
     ctx.beginPath();

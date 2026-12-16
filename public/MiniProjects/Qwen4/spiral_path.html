@@ -1,0 +1,103 @@
+<!DOCTYPE html>
+<html>
+<head>
+<meta charset="utf-8">
+<title>Spiral Path</title>
+<style>
+body { margin: 0; background: #000; }
+canvas { display: block; width: 100vw; height: 100vh; }
+</style>
+</head>
+<body>
+<canvas id="c"></canvas>
+<script>
+const canvas = document.getElementById('c');
+const ctx = canvas.getContext('2d');
+
+function resize() {
+    canvas.width = window.innerWidth;
+    canvas.height = window.innerHeight;
+}
+resize();
+window.addEventListener('resize', resize);
+
+let time = 0;
+
+function draw(time) {
+    const w = canvas.width;
+    const h = canvas.height;
+    
+    // Clear
+    ctx.fillStyle = '#000';
+    ctx.fillRect(0, 0, w, h);
+    
+    // Camera moves forward (world scrolls down)
+    const camY = time * 4;
+    const cx = w / 2;
+    const cy = h - 100; // Camera is near bottom
+    
+    // Draw main path line
+    ctx.strokeStyle = '#6af';
+    ctx.lineWidth = 3;
+    ctx.beginPath();
+    ctx.moveTo(cx, cy);
+    ctx.lineTo(cx, 0);
+    ctx.stroke();
+    
+    // Branch spirals every few units ahead of camera
+    const branchSpacing = 4;
+    for (let i = -2; i <= 8; i++) {
+        const bY_world = i * branchSpacing + branchSpacing;
+        const distAlong = bY_world - camY;
+        
+        // Only draw branches ahead of camera
+        if (distAlong < -1 || distAlong > 14) continue;
+        
+        // Convert world to screen
+        const screenY = cy - distAlong;
+        
+        // Alternate sides
+        const side = (i % 2 === 0) ? -1 : 1;
+        const spiralX = cx + side * 80;
+        
+        // Draw connection line
+        ctx.strokeStyle = '#c9f';
+        ctx.lineWidth = 2;
+        ctx.beginPath();
+        ctx.moveTo(cx, screenY);
+        ctx.lineTo(spiralX, screenY);
+        ctx.stroke();
+        
+        // Draw spiral (archimedean)
+        ctx.strokeStyle = '#f6c';
+        ctx.lineWidth = 2;
+        ctx.beginPath();
+        for (let t = 0; t < Math.PI * 4; t += 0.1) {
+            const r = 15 + t * 3;
+            const sx = spiralX + r * Math.cos(t);
+            const sy = screenY + r * Math.sin(t);
+            if (t === 0) ctx.moveTo(sx, sy);
+            else ctx.lineTo(sx, sy);
+        }
+        ctx.stroke();
+    }
+    
+    // Grid lines
+    ctx.strokeStyle = '#222';
+    for (let y = cy; y > 0; y -= 40) {
+        ctx.beginPath();
+        ctx.moveTo(0, y);
+        ctx.lineTo(w, y);
+        ctx.stroke();
+    }
+}
+
+function animate(timestamp) {
+    time = timestamp / 1000;
+    draw(time);
+    requestAnimationFrame(animate);
+}
+requestAnimationFrame(animate);
+</script>
+</body>
+</html>

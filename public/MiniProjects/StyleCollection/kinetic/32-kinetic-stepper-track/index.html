@@ -1,0 +1,114 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Kinetic Stepper Track</title>
+  <link rel="stylesheet" href="../shared/kinetic-demo-ui.css">
+  <link rel="stylesheet" href="./style.css">
+</head>
+<body>
+  <main class="stepper-shell">
+    <header class="stepper-header">
+      <div class="header-row">
+        <div>
+          <p class="eyebrow">Multi-Step Wizard</p>
+          <h1>Kinetic Stepper Track</h1>
+        </div>
+        <div class="step-counter" id="stepCounter">01 / 05</div>
+      </div>
+
+      <div class="rail-wrap" id="railWrap">
+        <div class="rail-track">
+          <div class="rail-fill" id="railFill"></div>
+          <div class="rail-carriage" id="railCarriage"></div>
+        </div>
+        <div class="detent-row" id="detentRow" role="tablist" aria-label="Wizard steps">
+          <button type="button" class="detent-btn is-active" data-step="0" role="tab" aria-selected="true">
+            <span class="detent-dot"></span>
+            <span class="detent-label">01 Scope</span>
+          </button>
+          <button type="button" class="detent-btn" data-step="1" role="tab" aria-selected="false">
+            <span class="detent-dot"></span>
+            <span class="detent-label">02 Physics</span>
+          </button>
+          <button type="button" class="detent-btn" data-step="2" role="tab" aria-selected="false">
+            <span class="detent-dot"></span>
+            <span class="detent-label">03 Surface</span>
+          </button>
+          <button type="button" class="detent-btn" data-step="3" role="tab" aria-selected="false">
+            <span class="detent-dot"></span>
+            <span class="detent-label">04 Audio</span>
+          </button>
+          <button type="button" class="detent-btn" data-step="4" role="tab" aria-selected="false">
+            <span class="detent-dot"></span>
+            <span class="detent-label">05 Launch</span>
+          </button>
+        </div>
+      </div>
+    </header>
+
+    <section class="track-viewport" id="trackViewport" aria-label="Swipeable wizard steps">
+      <div class="track-ribbon" id="trackRibbon">
+        <article class="step-card">
+          <div class="card-kicker">Step 01</div>
+          <h2>Define Interaction Scope</h2>
+          <p>Drag left or right anywhere on this card, flick with momentum, or click a detent pin above. Release velocity projects into the nearest physical detent.</p>
+          <div class="spec-grid">
+            <div class="spec-item"><span>Gesture</span><strong>Pointer Drag + Flick</strong></div>
+            <div class="spec-item"><span>Detents</span><strong>5 Magnetic Stops</strong></div>
+          </div>
+        </article>
+
+        <article class="step-card">
+          <div class="card-kicker">Step 02</div>
+          <h2>Tune Spring Detents</h2>
+          <p>The carriage follows a damped harmonic oscillator rather than a timed cubic-bezier. Mid-flight interruptions preserve momentum seamlessly without sudden jumps.</p>
+          <div class="spec-grid">
+            <div class="spec-item"><span>Solver</span><strong>Harmonic Spring</strong></div>
+            <div class="spec-item"><span>Edge Feel</span><strong>Rubber-Band Limit</strong></div>
+          </div>
+        </article>
+
+        <article class="step-card">
+          <div class="card-kicker">Step 03</div>
+          <h2>Elastic Rail Feedback</h2>
+          <p>Watch the progress bar stretch horizontally with carriage velocity while each detent node swells as the active indicator passes over it.</p>
+          <div class="spec-grid">
+            <div class="spec-item"><span>Progress Bar</span><strong>Velocity Stretch</strong></div>
+            <div class="spec-item"><span>Tilt</span><strong>Inertia Skew</strong></div>
+          </div>
+        </article>
+
+        <article class="step-card">
+          <div class="card-kicker">Step 04</div>
+          <h2>Keyboard &amp; Accessibility</h2>
+          <p>Use Left and Right arrow keys or the footer navigation controls to step cleanly through the wizard with identical spring settle behavior.</p>
+          <div class="spec-grid">
+            <div class="spec-item"><span>Keys</span><strong>ArrowLeft / ArrowRight</strong></div>
+            <div class="spec-item"><span>Pointer</span><strong>Capture Safe</strong></div>
+          </div>
+        </article>
+
+        <article class="step-card">
+          <div class="card-kicker">Step 05</div>
+          <h2>Ready for Deployment</h2>
+          <p>All five detents locked. Pull past the final stop to feel the nonlinear rubber-band tension pull the track smoothly back into seat.</p>
+          <div class="spec-grid">
+            <div class="spec-item"><span>State</span><strong>Calibration Complete</strong></div>
+            <div class="spec-item"><span>Deps</span><strong>Zero External</strong></div>
+          </div>
+        </article>
+      </div>
+    </section>
+
+    <footer class="stepper-footer">
+      <button type="button" class="nav-btn" id="prevBtn">Previous</button>
+      <span class="drag-hint">Drag card horizontally or use arrow keys</span>
+      <button type="button" class="nav-btn is-primary" id="nextBtn">Next Step</button>
+    </footer>
+  </main>
+
+  <script type="module" src="./script.js"></script>
+</body>
+</html>

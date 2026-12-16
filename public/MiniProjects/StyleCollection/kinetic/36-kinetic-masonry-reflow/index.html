@@ -1,0 +1,35 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Kinetic Masonry Reflow</title>
+  <link rel="stylesheet" href="../shared/kinetic-demo-ui.css">
+  <link rel="stylesheet" href="./style.css">
+</head>
+<body>
+  <main class="masonry-page">
+    <header class="masonry-head">
+      <div>
+        <p class="eyebrow">Interruptible Spring FLIP</p>
+        <h1>Kinetic Masonry Reflow</h1>
+      </div>
+
+      <div class="toolbar">
+        <div class="filter-bar" id="filterBar" role="tablist" aria-label="Filter cards by discipline">
+          <button type="button" class="filter-btn is-active" data-filter="all">All</button>
+          <button type="button" class="filter-btn" data-filter="motion">Motion</button>
+          <button type="button" class="filter-btn" data-filter="shaders">Shaders</button>
+          <button type="button" class="filter-btn" data-filter="audio">Audio</button>
+          <button type="button" class="filter-btn" data-filter="hardware">Hardware</button>
+        </div>
+        <button type="button" class="shuffle-btn" id="shuffleBtn">Shuffle Grid</button>
+      </div>
+    </header>
+
+    <section class="masonry-canvas" id="masonryCanvas" aria-live="polite"></section>
+  </main>
+
+  <script type="module" src="./script.js"></script>
+</body>
+</html>

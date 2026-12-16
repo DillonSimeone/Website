@@ -1,0 +1,99 @@
+{
+  "timestamp": "2026-12-10T21:44:48.377391",
+  "base_url": "http://127.0.0.1:8888/v1",
+  "model": "DavidAU/Qwen3.8-27B-TURBO-Fable-Cold-Fusion-735-882-Heretic-Uncensored-NEO-CODER-MAX-MTP-GGUF",
+  "protocol": "say_first_streaming_with_warmup",
+  "warmup_ms": 1651.9,
+  "avg_ttft_ms": 8161.0,
+  "avg_speak_ready_ms": 9551.7,
+  "avg_total_ms": 13347.9,
+  "turns": [
+    {
+      "turn": 1,
+      "bank": "Thank you for calling First Example Bank automated card services. How can I help you today?",
+      "agent": "I'd like to change the PIN on my card.",
+      "notepad": {
+        "step": "stated_intent",
+        "verified_account": false,
+        "verified_card": false,
+        "pin_updated": false,
+        "notes": "Dialed bank automated line."
+      },
+      "status": "in_progress",
+      "ttft_ms": 7520.4,
+      "speak_ready_ms": 8646.5,
+      "total_ms": 12808.7
+    },
+    {
+      "turn": 2,
+      "bank": "I can help you change your debit card PIN. First, please state your account number.",
+      "agent": "My account number is 4829 1039 7741.",
+      "notepad": {
+        "step": "provided_account",
+        "verified_account": false,
+        "verified_card": false,
+        "pin_updated": false,
+        "notes": "Provided account number."
+      },
+      "status": "in_progress",
+      "ttft_ms": 6063.4,
+      "speak_ready_ms": 7912.3,
+      "total_ms": 11016.1
+    },
+    {
+      "turn": 3,
+      "bank": "Thank you. Now please provide the 16-digit number on your bank card.",
+      "agent": "Sure, the card number is 4532-8810-2294-6105.",
+      "notepad": {
+        "step": "provided_card",
+        "verified_account": false,
+        "verified_card": false,
+        "pin_updated": false,
+        "notes": "Provided card number."
+      },
+      "status": "in_progress",
+      "ttft_ms": 7594.6,
+      "speak_ready_ms": 9937.0,
+      "total_ms": 14183.0
+    },
+    {
+      "turn": 4,
+      "bank": "Got it, your identity is verified. What 4-digit PIN would you like to set?",
+      "agent": "One zero zero one.",
+      "notepad": {
+        "step": "provided_pin",
+        "verified_account": false,
+        "verified_card": false,
+        "pin_updated": false,
+        "notes": "Provided new PIN 1001."
+      },
+      "status": "in_progress",
+      "ttft_ms": 10368.1,
+      "speak_ready_ms": 11044.9,
+      "total_ms": 15285.3
+    },
+    {
+      "turn": 5,
+      "bank": "Your new PIN 1001 has been set and is active immediately. Is there anything else I can help you with?",
+      "agent": "Thank you for your help. Goodbye.",
+      "notepad": {
+        "step": "confirmed",
+        "verified_account": false,
+        "verified_card": false,
+        "pin_updated": true,
+        "notes": "PIN 1001 confirmed active."
+      },
+      "status": "completed",
+      "ttft_ms": 9258.3,
+      "speak_ready_ms": 10218.0,
+      "total_ms": 13446.4
+    }
+  ],
+  "final_notepad": {
+    "step": "confirmed",
+    "verified_account": false,
+    "verified_card": false,
+    "pin_updated": true,
+    "notes": "PIN 1001 confirmed active."
+  }
+}

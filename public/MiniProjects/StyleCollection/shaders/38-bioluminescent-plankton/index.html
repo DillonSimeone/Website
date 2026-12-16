@@ -1,0 +1,51 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>38 - Bioluminescent Plankton | WebGL Shader Demo</title>
+  <link rel="stylesheet" href="../shared/shader-hud.css" />
+  <link rel="stylesheet" href="style.css" />
+</head>
+<body>
+  <canvas id="gl-canvas" aria-hidden="true"></canvas>
+  <div class="css-fallback-bg" aria-hidden="true"></div>
+
+  <main class="abyss-page">
+    <header class="abyss-hero">
+      <div class="depth-tag">BATHYPELAGIC ZONE // 1,240 M DEPTH</div>
+      <h1>Bioluminescent Plankton Wake</h1>
+      <p>
+        Sweep your pointer through the dark ocean water to agitate shear-sensitive dinoflagellates.
+        Glowing cyan luciferin ribbons curl and dissipate through procedural fluid turbulence.
+      </p>
+      <div class="pulse-row">
+        <button type="button" class="agitate-btn" id="agitate-btn">Emit Acoustic Pulse</button>
+        <span class="wavelength">Peak Emission: 478 nm Cyan</span>
+      </div>
+    </header>
+
+    <section class="specimen-grid" aria-label="Bioluminescent ocean mechanics">
+      <article class="specimen-card">
+        <span class="sp-code">SPEC-01</span>
+        <h2>Shear Excitation</h2>
+        <p>Pointer velocity injects luminous wake nodes that bloom only when the water is stirred.</p>
+      </article>
+
+      <article class="specimen-card">
+        <span class="sp-code">SPEC-02</span>
+        <h2>Turbulent Advection</h2>
+        <p>Multi-octave fBm eddy currents deform each trail into organic swirling marine clouds.</p>
+      </article>
+
+      <article class="specimen-card">
+        <span class="sp-code">SPEC-03</span>
+        <h2>Micro-Plankton Sparkle</h2>
+        <p>High-frequency cellular glints illuminate suspended Noctiluca organisms inside the wake.</p>
+      </article>
+    </section>
+  </main>
+
+  <script type="module" src="script.js"></script>
+</body>
+</html>

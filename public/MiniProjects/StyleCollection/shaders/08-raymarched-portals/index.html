@@ -1,0 +1,25 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>08 - Raymarched 3D Hero Portals</title>
+  <link rel="stylesheet" href="../shared/shader-hud.css" />
+  <link rel="stylesheet" href="./style.css" />
+</head>
+<body>
+  <canvas id="gl-canvas" aria-hidden="true"></canvas>
+
+  <main class="page">
+    <header class="hero-head">
+      <span class="badge">NON-EUCLIDEAN SDF RAYMARCHING - 13 WORLDS IN 1 WEBGL CONTEXT</span>
+      <h1>Raymarched Hero Portals</h1>
+      <p>Each flat 2D card opens a distinct 3D raymarched dimension with true perspective parallax as you move your cursor. All 13 portals share a single WebGL canvas using frustum-culled scissor viewports.</p>
+    </header>
+
+    <section class="portal-grid" id="portal-grid"></section>
+  </main>
+
+  <script type="module" src="./script.js"></script>
+</body>
+</html>

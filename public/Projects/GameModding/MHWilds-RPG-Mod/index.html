@@ -1,0 +1,57 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>ChadCultivationHunter - MH Wilds Uncapped RPG Mod</title>
+  <link rel="stylesheet" href="./showcase.css" />
+  <script type="importmap">
+    {
+      "imports": {
+        "three": "https://unpkg.com/three@0.170.0/build/three.module.js"
+      }
+    }
+  </script>
+</head>
+<body>
+  <div id="scene-mount" aria-hidden="true"></div>
+  <div class="hearth-vignette" aria-hidden="true"></div>
+
+  <header class="top-ribbon">
+    <div class="brand-slash">
+      <div class="brand-kicker">MH WILDS REFRAMEWORK MOD // UNCAPPED MMORPG</div>
+      <h1 class="brand-title">CHAD <span>CULTIVATION</span> HUNTER</h1>
+    </div>
+
+    <div class="realm-pill" title="Current simulated cultivation realm">
+      <div class="realm-label">ACTIVE REALM</div>
+      <div class="realm-name" id="top-realm-name">Core Formation (Lv. 125)</div>
+    </div>
+  </header>
+
+  <main class="menu-stage">
+    <article class="menu-slab" id="menu-slab">
+      <div class="slab-header">
+        <div class="slab-tag" id="slab-tag">STEAK FACE 1 // MENU 1 OF 6</div>
+        <h2 class="slab-title" id="slab-title">THE DAO OF THE WELL-DONE STEAK</h2>
+      </div>
+      <div class="slab-body" id="slab-body"></div>
+    </article>
+  </main>
+
+  <nav class="spit-hud" aria-label="BBQ Spit Menu Rotator">
+    <div class="spit-caption-box">
+      <div class="spit-face-meta" id="spit-face-meta">GUILD GRANDMASTER</div>
+      <div class="spit-pose-caption" id="spit-pose-caption">"So tasty... and now my bones are forged of Dragonite."</div>
+    </div>
+
+    <div class="spit-nav-row">
+      <button type="button" class="crank-btn" id="btn-prev">Rotate Counterclockwise</button>
+      <button type="button" class="crank-btn" id="btn-next">Rotate Clockwise</button>
+      <div class="menu-pills" id="menu-pills" role="tablist"></div>
+    </div>
+  </nav>
+
+  <script type="module" src="./showcase.js"></script>
+</body>
+</html>

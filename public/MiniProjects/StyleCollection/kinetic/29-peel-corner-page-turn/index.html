@@ -1,0 +1,42 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Peel-Corner Page Turn</title>
+  <link rel="stylesheet" href="../shared/kinetic-demo-ui.css" />
+  <link rel="stylesheet" href="./style.css" />
+</head>
+<body>
+  <main class="desk">
+    <header class="desk-bar">
+      <h1>Peel-Corner Page Turn</h1>
+      <div class="page-controls">
+        <button type="button" class="nav-btn" id="prevBtn">Prev Sheet</button>
+        <span class="page-counter" id="pageCounter">SHEET 01 / 04</span>
+        <button type="button" class="nav-btn" id="nextBtn">Next Sheet</button>
+      </div>
+    </header>
+
+    <section class="book-stage" id="bookStage" aria-label="Interactive page peel sheet">
+      <article class="sheet sheet--under" id="underSheet"></article>
+      <article class="sheet sheet--top" id="topSheet"></article>
+
+      <div class="fold-shadow" id="foldShadow" aria-hidden="true"></div>
+      <div class="fold-flap" id="foldFlap" aria-hidden="true">
+        <div class="fold-flap-sheen"></div>
+      </div>
+
+      <div class="corner-hitbox" id="cornerHitbox" title="Drag corner to peel sheet">
+        <span class="corner-cue">PEEL</span>
+      </div>
+    </section>
+
+    <footer class="desk-hint">
+      Drag the bottom-right corner diagonally across the sheet to peel back the page
+    </footer>
+  </main>
+
+  <script type="module" src="./script.js"></script>
+</body>
+</html>

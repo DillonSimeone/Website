@@ -1,0 +1,39 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>09 · Selective Post-Process Lens</title>
+  <link rel="stylesheet" href="../shared/shader-hud.css" />
+  <link rel="stylesheet" href="./style.css" />
+</head>
+<body>
+  <canvas id="gl-canvas" aria-label="Post-process WebGL lens"></canvas>
+
+  <header class="floating-bar">
+    <span class="bar-title">SELECTIVE POST-PROCESS LENS</span>
+    <div class="mode-group" role="group" aria-label="Post-process shader mode">
+      <button class="mode-btn is-active" data-mode="0">CRT Scanlines</button>
+      <button class="mode-btn" data-mode="1">CMYK Halftone</button>
+      <button class="mode-btn" data-mode="2">Masked ASCII</button>
+      <button class="mode-btn mode-btn-outline" id="btn-fullpage">Lens: Cursor</button>
+    </div>
+  </header>
+
+  <!-- Fallback HTML view shown only when CSS Fallback is toggled -->
+  <main class="fallback-ui" aria-hidden="true">
+    <section class="fb-card fb-hero">
+      <span class="fb-tag">POST-PROCESS TARGET · UI TEXTURE</span>
+      <h1>Real-Time Optical Filter Pass</h1>
+      <p>In WebGL mode, this entire dashboard is sampled as a GPU texture and transformed inside a cursor-following lens using CRT curvature, CMYK halftone screens, or luminance-mapped ASCII glyphs.</p>
+    </section>
+    <section class="fb-grid">
+      <article class="fb-card"><h3>CRT Phosphor</h3><p>Barrel distortion, RGB subpixel grille, and animated scanlines.</p></article>
+      <article class="fb-card"><h3>CMYK Print</h3><p>4 rotated halftone ink screens computed per fragment.</p></article>
+      <article class="fb-card"><h3>ASCII Matrix</h3><p>Procedural 5×5 bitmap glyphs driven by cell luminance.</p></article>
+    </section>
+  </main>
+
+  <script type="module" src="./script.js"></script>
+</body>
+</html>

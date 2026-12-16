@@ -1,0 +1,15 @@
+[package]
+name = "babel_gpu"
+version = "0.2.0"
+edition = "2021"
+description = "Tower of Babel — Pure GPU-Compute (wgpu/WGSL) Physicalized Diorama Tower Defense"
+
+[dependencies]
+wgpu = "23"
+winit = "0.30"
+pollster = "0.4"
+bytemuck = { version = "1", features = ["derive"] }
+egui = "0.30"
+egui-wgpu = "0.30"
+egui-winit = "0.30"
+image = { version = "0.25", default-features = false, features = ["png"] }

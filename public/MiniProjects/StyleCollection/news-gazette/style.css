@@ -22,22 +22,40 @@ body {
 
 /* Magnifying Glass Lens */
 .magnifier-lens {
-  position: absolute;
-  width: 140px;
-  height: 140px;
+  position: fixed;
+  width: 156px;
+  height: 156px;
   border: 5px solid #222;
   border-radius: 50%;
-  box-shadow: 0 10px 25px rgba(0,0,0,0.5), inset 0 0 15px rgba(0,0,0,0.2);
+  box-shadow: 0 12px 28px rgba(0,0,0,0.55), inset 0 0 18px rgba(0,0,0,0.22);
   z-index: 999;
   pointer-events: none;
   opacity: 0;
-  transform: scale(0);
-  transition: opacity 0.2s, transform 0.2s;
+  transform: scale(0.85);
+  transition: opacity 0.15s ease, transform 0.15s ease;
   background-color: var(--paper-bg);
-  /* The script will dynamically offset background-position to match the zoom */
-  background-image: inherit;
-  background-size: 1600px auto; /* Scaled up paper size */
-  background-repeat: no-repeat;
+  overflow: hidden;
+}
+
+.magnifier-lens::after {
+  content: "";
+  position: absolute;
+  inset: 0;
+  border-radius: 50%;
+  background: radial-gradient(circle at 30% 25%, rgba(255,255,255,0.25) 0%, rgba(255,255,255,0) 55%, rgba(0,0,0,0.12) 100%);
+  pointer-events: none;
+  z-index: 5;
+}
+
+.magnifier-lens-clone {
+  position: absolute;
+  top: 0;
+  left: 0;
+  margin: 0 !important;
+  box-shadow: none !important;
+  transform-origin: 0 0;
+  pointer-events: none;
+  will-change: transform;
 }
 
 .magnifier-lens.active {

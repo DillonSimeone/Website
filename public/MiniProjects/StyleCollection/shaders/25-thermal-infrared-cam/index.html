@@ -1,0 +1,66 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>25 - Thermal Infrared FLIR UI | WebGL Shader Demo</title>
+  <link rel="stylesheet" href="../shared/shader-hud.css" />
+  <link rel="stylesheet" href="./style.css" />
+</head>
+<body>
+  <canvas id="gl-canvas" aria-hidden="true"></canvas>
+
+  <main class="flir-console">
+    <header class="flir-bar">
+      <div>
+        <p class="eyebrow">LWIR False-Color Thermography / Demo 25</p>
+        <h1>Thermal Infrared UI Monitor</h1>
+      </div>
+      <div class="palette-switch" role="group" aria-label="Thermal palette">
+        <button type="button" class="pal-btn is-active" data-pal="0">Ironbow</button>
+        <button type="button" class="pal-btn" data-pal="1">Arctic</button>
+        <button type="button" class="pal-btn" data-pal="2">White-Hot</button>
+      </div>
+    </header>
+
+    <p class="lead">
+      Hover or click any subsystem module below to inject thermal load. Heat diffuses outward and decays
+      exponentially while the cursor acts as a live body-heat probe.
+    </p>
+
+    <section class="module-grid" aria-label="Thermal subsystem cards">
+      <button type="button" class="thermal-module" data-mod="0">
+        <span class="mod-code">NODE-01</span>
+        <strong>GPU Core Array</strong>
+        <span class="mod-temp" id="temp-0">34.2 C</span>
+      </button>
+
+      <button type="button" class="thermal-module" data-mod="1">
+        <span class="mod-code">NODE-02</span>
+        <strong>Power Inverter</strong>
+        <span class="mod-temp" id="temp-1">31.8 C</span>
+      </button>
+
+      <button type="button" class="thermal-module" data-mod="2">
+        <span class="mod-code">NODE-03</span>
+        <strong>Optics Bus</strong>
+        <span class="mod-temp" id="temp-2">29.5 C</span>
+      </button>
+
+      <button type="button" class="thermal-module" data-mod="3">
+        <span class="mod-code">NODE-04</span>
+        <strong>Coolant Manifold</strong>
+        <span class="mod-temp" id="temp-3">28.1 C</span>
+      </button>
+    </section>
+
+    <footer class="scale-bar" aria-label="Temperature scale">
+      <span>20 C</span>
+      <div class="scale-gradient"></div>
+      <span>95 C</span>
+    </footer>
+  </main>
+
+  <script type="module" src="./script.js"></script>
+</body>
+</html>

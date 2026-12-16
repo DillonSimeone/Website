@@ -6,7 +6,7 @@ echo ==========================================================
 echo.
 
 powershell.exe -NoProfile -Command ^
-    "Stop-Process -Name 'daemon-command-center', 'wifi-sentinel', 'usb-tether', 'energy-daemon', 'taskbar-sentinel', 'audio-to-smartphone-haptics' -Force -ErrorAction SilentlyContinue; ^
+    "Stop-Process -Name 'daemon-command-center', 'wifi-sentinel', 'usb-tether', 'energy-daemon', 'taskbar-sentinel', 'audio-to-smartphone-haptics', 'token-tracker', 'LLMTokenTracker' -Force -ErrorAction SilentlyContinue; ^
     $StartupDir = [System.IO.Path]::Combine($env:APPDATA, 'Microsoft\Windows\Start Menu\Programs\Startup'); ^
     Remove-Item (Join-Path $StartupDir 'GlueCommandCenter.lnk') -Force -ErrorAction SilentlyContinue; ^
     Remove-Item (Join-Path $StartupDir 'TaskbarSentinel.lnk') -Force -ErrorAction SilentlyContinue; ^

@@ -1,0 +1,35 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Ribbon Fold Banner</title>
+  <link rel="stylesheet" href="../shared/kinetic-demo-ui.css" />
+  <link rel="stylesheet" href="style.css" />
+</head>
+<body>
+  <main class="stage" id="stage">
+    <header class="stage-header">
+      <h1>Ribbon Fold Banner</h1>
+      <p>Scroll the wheel, drag vertically on the ribbon, or slide the fold control to unfold the 3D accordion flat.</p>
+      <div class="telemetry" aria-live="polite">
+        <span>Fold <strong id="foldReadout">58%</strong></span>
+        <span>Crease Angle <strong id="angleReadout">44 deg</strong></span>
+        <span>Height Ratio <strong id="ratioReadout">72%</strong></span>
+      </div>
+    </header>
+
+    <section class="viewport" id="viewport" aria-label="Interactive 3D Z-folded ribbon banner">
+      <div class="ribbon-scene" id="ribbonScene">
+        <div class="ribbon-stack" id="ribbonStack"></div>
+      </div>
+    </section>
+
+    <div class="hint-bar">
+      <span>Drag vertically or scroll to fold and unfold</span>
+    </div>
+  </main>
+
+  <script type="module" src="script.js"></script>
+</body>
+</html>

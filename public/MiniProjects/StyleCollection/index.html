@@ -12,17 +12,29 @@
 <body>
   <div class="hub-container">
     <header class="hub-header">
-      <div class="subtitle-badge">Beyond Glassmorphism</div>
+      <div class="subtitle-badge" id="hub-badge">Beyond Glassmorphism</div>
       <h1 class="hub-title">Style Collection</h1>
-      <p class="hub-description">An interactive exploration of diverse web aesthetics. Dive into each folder to explore fully-realized layouts, animations, and typography pairs.</p>
+      <p class="hub-description" id="hub-description">An interactive exploration of diverse web aesthetics. Dive into each folder to explore fully-realized layouts, animations, and typography pairs.</p>
+
+      <nav class="hud-tabs" role="tablist" aria-label="Style Collection Modes">
+        <button type="button" class="hud-tab active" role="tab" aria-selected="true" data-tab="css"><span>CSS</span>
+          <span class="tab-count">50</span>
+        </button>
+        <button type="button" class="hud-tab" role="tab" aria-selected="false" data-tab="shader"><span>Shader</span><span class="tab-count">50</span>
+        </button>
+        <button type="button" class="hud-tab" role="tab" aria-selected="false" data-tab="kinetic"><span>Kinetic</span><span class="tab-count">50</span>
+        </button>
+      </nav>
     </header>
 
+    <!-- TAB 1: 2Dimension-Basic (50 Aesthetics) -->
+    <section class="tab-panel active" data-panel="css" role="tabpanel">
     <main class="hub-grid">
       <!-- Card 1: Neobrutalism -->
       <a href="neobrutalism/index.html" class="hub-card c-neobrutal">
         <div class="card-bg-effect"></div>
         <div class="card-content">
-          <div class="style-number">01</div>
+          <div class="style-number">C-01</div>
           <h2 class="card-title">Neobrutalism</h2>
           <p class="card-desc">High-contrast primary fills, thick black borders, hard offset shadows, and structural mechanics.</p>
           <div class="card-tag">RAW AESTHETICS</div>
@@ -33,7 +45,7 @@
       <a href="cyberpunk-neon/index.html" class="hub-card c-cyberpunk">
         <div class="card-bg-effect"></div>
         <div class="card-content">
-          <div class="style-number">02</div>
+          <div class="style-number">C-02</div>
           <h2 class="card-title">Cyberpunk Neon</h2>
           <p class="card-desc">High-tech synthwave grid synthesis, deep dark canvas, neon glows, and custom shell controls.</p>
           <div class="card-tag">FUTURE WAVE</div>
@@ -44,7 +56,7 @@
       <a href="minimalist-editorial/index.html" class="hub-card c-editorial">
         <div class="card-bg-effect"></div>
         <div class="card-content">
-          <div class="style-number">03</div>
+          <div class="style-number">C-03</div>
           <h2 class="card-title">Swiss Editorial</h2>
           <p class="card-desc">Premium serif typography paired with strict layouts, high whitespace density, and dynamic grids.</p>
           <div class="card-tag">MINIMAL / PRINT</div>
@@ -55,7 +67,7 @@
       <a href="claymorphism/index.html" class="hub-card c-clay">
         <div class="card-bg-effect"></div>
         <div class="card-content">
-          <div class="style-number">04</div>
+          <div class="style-number">C-04</div>
           <h2 class="card-title">Claymorphism</h2>
           <p class="card-desc">Soft, squishy, 3D pillowy surfaces inflated with outer shadows and interactive bubble physics.</p>
           <div class="card-tag">SOFT 3D</div>
@@ -66,7 +78,7 @@
       <a href="retro-terminal/index.html" class="hub-card c-retro">
         <div class="card-bg-effect"></div>
         <div class="card-content">
-          <div class="style-number">05</div>
+          <div class="style-number">C-05</div>
           <h2 class="card-title">Retro Terminal</h2>
           <p class="card-desc">CRT phosphor screen simulation, retro VT323 typography, console sound effects, and mock terminals.</p>
           <div class="card-tag">VINTAGE 8-BIT</div>
@@ -77,7 +89,7 @@
       <a href="art-deco/index.html" class="hub-card c-artdeco">
         <div class="card-bg-effect"></div>
         <div class="card-content">
-          <div class="style-number">06</div>
+          <div class="style-number">C-06</div>
           <h2 class="card-title">Art Deco</h2>
           <p class="card-desc">Rich gold geometric frames, dark matte backgrounds, and high-end Gatsby luxury aesthetics.</p>
           <div class="card-tag">GLAMOUR / GOLD</div>
@@ -88,7 +100,7 @@
       <a href="y2k-acid/index.html" class="hub-card c-y2k">
         <div class="card-bg-effect"></div>
         <div class="card-content">
-          <div class="style-number">07</div>
+          <div class="style-number">C-07</div>
           <h2 class="card-title">Y2K Chrome Acid</h2>
           <p class="card-desc">Chrome metallic liquid blobs, neon lime colors, stretched fonts, and retro raver aesthetics.</p>
           <div class="card-tag">Y2K / TECHNO</div>
@@ -99,7 +111,7 @@
       <a href="organic-botanical/index.html" class="hub-card c-botanical">
         <div class="card-bg-effect"></div>
         <div class="card-content">
-          <div class="style-number">08</div>
+          <div class="style-number">C-08</div>
           <h2 class="card-title">Organic Botanical</h2>
           <p class="card-desc">Warm terracotta tones, shifting fluid shapes, sage green accents, and grainy organic papers.</p>
           <div class="card-tag">EARTHY / ECO</div>
@@ -110,7 +122,7 @@
       <a href="win95-desktop/index.html" class="hub-card c-win95">
         <div class="card-bg-effect"></div>
         <div class="card-content">
-          <div class="style-number">09</div>
+          <div class="style-number">C-09</div>
           <h2 class="card-title">Retro Desktop</h2>
           <p class="card-desc">Classic Windows 95 style windows, grey outset bevels, system icons, and draggable overlays.</p>
           <div class="card-tag">WIN95 OS</div>
@@ -121,7 +133,7 @@
       <a href="bauhaus/index.html" class="hub-card c-bauhaus">
         <div class="card-bg-effect"></div>
         <div class="card-content">
-          <div class="style-number">10</div>
+          <div class="style-number">C-10</div>
           <h2 class="card-title">Bauhaus</h2>
           <p class="card-desc">Geometric blocks, heavy primary color fills, constructivist layouts, and bold structural type.</p>
           <div class="card-tag">CONSTRUCTIVIST</div>
@@ -132,7 +144,7 @@
       <a href="skeuomorphic-synth/index.html" class="hub-card c-synth">
         <div class="card-bg-effect"></div>
         <div class="card-content">
-          <div class="style-number">11</div>
+          <div class="style-number">C-11</div>
           <h2 class="card-title">Skeuomorphic Synth</h2>
           <p class="card-desc">Tactile brushed aluminum deck, wood boundaries, functional rotary dials, and glowing LED faders.</p>
           <div class="card-tag">HARDWARE / TACTILE</div>
@@ -143,7 +155,7 @@
       <a href="solarpoint-eco/index.html" class="hub-card c-solarpunk">
         <div class="card-bg-effect"></div>
         <div class="card-content">
-          <div class="style-number">12</div>
+          <div class="style-number">C-12</div>
           <h2 class="card-title">Solarpunk</h2>
           <p class="card-desc">Clean leaf greens, bright gold sun icons, fluid solar curves, and tech-eco optimistic layouts.</p>
           <div class="card-tag">ECO-TECH / OPTIMISM</div>
@@ -154,7 +166,7 @@
       <a href="retro-rpg/index.html" class="hub-card c-rpg">
         <div class="card-bg-effect"></div>
         <div class="card-content">
-          <div class="style-number">13</div>
+          <div class="style-number">C-13</div>
           <h2 class="card-title">Retro RPG</h2>
           <p class="card-desc">8-bit pixel fonts, dialogue bubbles, pixelated borders, and vintage gaming layouts.</p>
           <div class="card-tag">8-BIT / GAMING</div>
@@ -165,7 +177,7 @@
       <a href="frutiger-aero/index.html" class="hub-card c-frutiger">
         <div class="card-bg-effect"></div>
         <div class="card-content">
-          <div class="style-number">14</div>
+          <div class="style-number">C-14</div>
           <h2 class="card-title">Frutiger Aero</h2>
           <p class="card-desc">Glossy spherical buttons, bright aurora backdrops, glassy transparency, and mid-2000s computing optimism.</p>
           <div class="card-tag">GLOSSY / AURORA</div>
@@ -176,7 +188,7 @@
       <a href="gothic-mysticism/index.html" class="hub-card c-gothic">
         <div class="card-bg-effect"></div>
         <div class="card-content">
-          <div class="style-number">15</div>
+          <div class="style-number">C-15</div>
           <h2 class="card-title">Gothic Mysticism</h2>
           <p class="card-desc">Dark velvet backings, gold ornate frames, celestial star grids, and medieval calligraphy.</p>
           <div class="card-tag">CELESTIAL / ORNATE</div>
@@ -187,7 +199,7 @@
       <a href="neo-noir/index.html" class="hub-card c-neonoir">
         <div class="card-bg-effect"></div>
         <div class="card-content">
-          <div class="style-number">16</div>
+          <div class="style-number">C-16</div>
           <h2 class="card-title">Neo-Noir</h2>
           <p class="card-desc">Gritty industrial halftones, detective silhouettes, typewriter text, and high shadow contrast.</p>
           <div class="card-tag">GRUNGE / NOIR</div>
@@ -198,7 +210,7 @@
       <a href="memphis-group/index.html" class="hub-card c-memphis">
         <div class="card-bg-effect"></div>
         <div class="card-content">
-          <div class="style-number">17</div>
+          <div class="style-number">C-17</div>
           <h2 class="card-title">Memphis Group</h2>
           <p class="card-desc">80s pastel grids, squiggles, playful geometry blocks, and random scattered confetti.</p>
           <div class="card-tag">80S / POSTMODERN</div>
@@ -209,7 +221,7 @@
       <a href="zen-wabisabi/index.html" class="hub-card c-zen">
         <div class="card-bg-effect"></div>
         <div class="card-content">
-          <div class="style-number">18</div>
+          <div class="style-number">C-18</div>
           <h2 class="card-title">Zen Wabi-Sabi</h2>
           <p class="card-desc">Earthy wood trims, vertical typography, ink-wash accents, and an interactive drawing pad.</p>
           <div class="card-tag">MINIMAL / SILENT</div>
@@ -220,7 +232,7 @@
       <a href="technical-blueprint/index.html" class="hub-card c-blueprint">
         <div class="card-bg-effect"></div>
         <div class="card-content">
-          <div class="style-number">19</div>
+          <div class="style-number">C-19</div>
           <h2 class="card-title">Technical Blueprint</h2>
           <p class="card-desc">Grid blueprint blueprints, neon white/cyan line wireframes, and drafting coordinate grids.</p>
           <div class="card-tag">CAD / TECHNICAL</div>
@@ -231,7 +243,7 @@
       <a href="steampunk-brass/index.html" class="hub-card c-steampunk">
         <div class="card-bg-effect"></div>
         <div class="card-content">
-          <div class="style-number">20</div>
+          <div class="style-number">C-20</div>
           <h2 class="card-title">Steampunk Brass</h2>
           <p class="card-desc">Mechanical gears, copper tubes, circular dial pressure gauges, and physical leather backings.</p>
           <div class="card-tag">GEARS / BRASS</div>
@@ -242,7 +254,7 @@
       <a href="art-nouveau/index.html" class="hub-card c-nouveau">
         <div class="card-bg-effect"></div>
         <div class="card-content">
-          <div class="style-number">21</div>
+          <div class="style-number">C-21</div>
           <h2 class="card-title">Art Nouveau</h2>
           <p class="card-desc">Ornate flowing whiplash lines, organic vines, calligraphic headers, and gold accents.</p>
           <div class="card-tag">FLORAL / LUXURY</div>
@@ -253,7 +265,7 @@
       <a href="vaporwave-sunset/index.html" class="hub-card c-vaporwave">
         <div class="card-bg-effect"></div>
         <div class="card-content">
-          <div class="style-number">22</div>
+          <div class="style-number">C-22</div>
           <h2 class="card-title">Vaporwave Sunset</h2>
           <p class="card-desc">Fuchsia-orange sunsets, wireframe grids receding into perspective, and retro-mall nostalgic views.</p>
           <div class="card-tag">90S / SYNTHWAVE</div>
@@ -264,7 +276,7 @@
       <a href="shattered-prism/index.html" class="hub-card c-prism">
         <div class="card-bg-effect"></div>
         <div class="card-content">
-          <div class="style-number">23</div>
+          <div class="style-number">C-23</div>
           <h2 class="card-title">Shattered Prism</h2>
           <p class="card-desc">Iridescent layered glass panes, light refraction refraction shifting, and glassy transparency offsets.</p>
           <div class="card-tag">PRISM / SHATTERED</div>
@@ -275,7 +287,7 @@
       <a href="pop-art/index.html" class="hub-card c-popart">
         <div class="card-bg-effect"></div>
         <div class="card-content">
-          <div class="style-number">24</div>
+          <div class="style-number">C-24</div>
           <h2 class="card-title">Pop Art Comic</h2>
           <p class="card-desc">Ben-Day polka dot overlays, thick comic book borders, and click action punch tags.</p>
           <div class="card-tag">COMIC / VIBRANT</div>
@@ -286,7 +298,7 @@
       <a href="academic-tufte/index.html" class="hub-card c-academic">
         <div class="card-bg-effect"></div>
         <div class="card-content">
-          <div class="style-number">25</div>
+          <div class="style-number">C-25</div>
           <h2 class="card-title">Academic Minimalist</h2>
           <p class="card-desc">Warm off-white paper, strict serif typography, clean data grids, and interactive margin notes.</p>
           <div class="card-tag">TUFTE / MINIMAL</div>
@@ -297,7 +309,7 @@
       <a href="geocities-retro/index.html" class="hub-card c-geocities">
         <div class="card-bg-effect"></div>
         <div class="card-content">
-          <div class="style-number">26</div>
+          <div class="style-number">C-26</div>
           <h2 class="card-title">Retro Geocities</h2>
           <p class="card-desc">Under Construction badges, marquee scrollers, tiled backdrops, and active link underlines.</p>
           <div class="card-tag">WEB 1.0 / RETRO</div>
@@ -308,7 +320,7 @@
       <a href="retro-notebook/index.html" class="hub-card c-notebook">
         <div class="card-bg-effect"></div>
         <div class="card-content">
-          <div class="style-number">27</div>
+          <div class="style-number">C-27</div>
           <h2 class="card-title">Spiral Notebook</h2>
           <p class="card-desc">Spiral metal rings, lined binder paper, pencil sketchings, and handwritten notepad blocks.</p>
           <div class="card-tag">PAPER / BINDER</div>
@@ -319,7 +331,7 @@
       <a href="scifi-hud/index.html" class="hub-card c-hud">
         <div class="card-bg-effect"></div>
         <div class="card-content">
-          <div class="style-number">28</div>
+          <div class="style-number">C-28</div>
           <h2 class="card-title">Sci-Fi HUD Radar</h2>
           <p class="card-desc">Tactical vector cockpit systems, glowing circular radar sweepers, and blinking screen targets.</p>
           <div class="card-tag">TACTICAL HUD</div>
@@ -330,7 +342,7 @@
       <a href="cottagecore-folk/index.html" class="hub-card c-cottagecore">
         <div class="card-bg-effect"></div>
         <div class="card-content">
-          <div class="style-number">29</div>
+          <div class="style-number">C-29</div>
           <h2 class="card-title">Cottagecore Folk</h2>
           <p class="card-desc">Cozy terracotta textures, floral embroidery margins, warm wheat hues, and garden seed patches.</p>
           <div class="card-tag">RUSTIC / FLORAL</div>
@@ -341,7 +353,7 @@
       <a href="royal-damask/index.html" class="hub-card c-damask">
         <div class="card-bg-effect"></div>
         <div class="card-content">
-          <div class="style-number">30</div>
+          <div class="style-number">C-30</div>
           <h2 class="card-title">Velvet Damask</h2>
           <p class="card-desc">Deep emerald velvet surfaces, ornate gold frames, cursive titles, and Victorian crown accents.</p>
           <div class="card-tag">VICTORIAN LUXE</div>
@@ -352,7 +364,7 @@
       <a href="rgb-glitch/index.html" class="hub-card c-glitch">
         <div class="card-bg-effect"></div>
         <div class="card-content">
-          <div class="style-number">31</div>
+          <div class="style-number">C-31</div>
           <h2 class="card-title">RGB Glitch Art</h2>
           <p class="card-desc">Red/green/blue displacement color channels, screen noise, and blinking monitor status alerts.</p>
           <div class="card-tag">GLITCH / BRUTAL</div>
@@ -363,7 +375,7 @@
       <a href="seventies-groovy/index.html" class="hub-card c-groovy">
         <div class="card-bg-effect"></div>
         <div class="card-content">
-          <div class="style-number">32</div>
+          <div class="style-number">C-32</div>
           <h2 class="card-title">70s Groovy</h2>
           <p class="card-desc">Avocado greens, mustard yellows, psychedelic curves, and bold bubble typography.</p>
           <div class="card-tag">70S / DISCO</div>
@@ -374,7 +386,7 @@
       <a href="retro-arcade/index.html" class="hub-card c-arcade">
         <div class="card-bg-effect"></div>
         <div class="card-content">
-          <div class="style-number">33</div>
+          <div class="style-number">C-33</div>
           <h2 class="card-title">Retro Arcade</h2>
           <p class="card-desc">Arcade cabinet borders, scoreboards, glowing joysticks, and play button triggers.</p>
           <div class="card-tag">8-BIT / ARCADE</div>
@@ -385,7 +397,7 @@
       <a href="kids-chalkboard/index.html" class="hub-card c-chalkboard">
         <div class="card-bg-effect"></div>
         <div class="card-content">
-          <div class="style-number">34</div>
+          <div class="style-number">C-34</div>
           <h2 class="card-title">Kids Chalkboard</h2>
           <p class="card-desc">Slate green chalkboards, rustic wooden frames, chalk dust, and custom drawings.</p>
           <div class="card-tag">TOYS / DRAWING</div>
@@ -396,7 +408,7 @@
       <a href="midcentury-googie/index.html" class="hub-card c-googie">
         <div class="card-bg-effect"></div>
         <div class="card-content">
-          <div class="style-number">35</div>
+          <div class="style-number">C-35</div>
           <h2 class="card-title">Mid-Century Googie</h2>
           <p class="card-desc">1950s starburst patterns, kidney-bean frames, retro vectors, and turquoise accents.</p>
           <div class="card-tag">1950S / SPACEAGE</div>
@@ -407,7 +419,7 @@
       <a href="scrapbook-collage/index.html" class="hub-card c-collage">
         <div class="card-bg-effect"></div>
         <div class="card-content">
-          <div class="style-number">36</div>
+          <div class="style-number">C-36</div>
           <h2 class="card-title">Scrapbook Collage</h2>
           <p class="card-desc">Notebook layers, polaroid photos, ripped paper edges, tape stamps, and handwriting.</p>
           <div class="card-tag">COLLAGE / DIY</div>
@@ -418,7 +430,7 @@
       <a href="monolithic-concrete/index.html" class="hub-card c-concrete">
         <div class="card-bg-effect"></div>
         <div class="card-content">
-          <div class="style-number">37</div>
+          <div class="style-number">C-37</div>
           <h2 class="card-title">Monolithic Concrete</h2>
           <p class="card-desc">Heavy brutalist structures, concrete textures, industrial warning signs, and 3D tilts.</p>
           <div class="card-tag">BRUTALIST / INDUSTRIAL</div>
@@ -429,7 +441,7 @@
       <a href="stained-glass/index.html" class="hub-card c-stained">
         <div class="card-bg-effect"></div>
         <div class="card-content">
-          <div class="style-number">38</div>
+          <div class="style-number">C-38</div>
           <h2 class="card-title">Stained Glass</h2>
           <p class="card-desc">Vibrant translucent cathedral glass panes, gothic architecture, and casting refractions.</p>
           <div class="card-tag">GOTHIC / GLOW</div>
@@ -440,7 +452,7 @@
       <a href="ticket-stub/index.html" class="hub-card c-ticket">
         <div class="card-bg-effect"></div>
         <div class="card-content">
-          <div class="style-number">39</div>
+          <div class="style-number">C-39</div>
           <h2 class="card-title">Retro Ticket Stub</h2>
           <p class="card-desc">Ticket stubs, perforated dashed tears, distressed boarding stamps, and barcodes.</p>
           <div class="card-tag">RETRO TRAVEL</div>
@@ -451,7 +463,7 @@
       <a href="holographic-chrome/index.html" class="hub-card c-holo">
         <div class="card-bg-effect"></div>
         <div class="card-content">
-          <div class="style-number">40</div>
+          <div class="style-number">C-40</div>
           <h2 class="card-title">Holographic Chrome</h2>
           <p class="card-desc">Iridescent rainbow gradients, liquid chrome shapes, star glint flares, and reflections.</p>
           <div class="card-tag">CHROME / LIQUID</div>
@@ -462,7 +474,7 @@
       <a href="citypop-anime/index.html" class="hub-card c-citypop">
         <div class="card-bg-effect"></div>
         <div class="card-content">
-          <div class="style-number">41</div>
+          <div class="style-number">C-41</div>
           <h2 class="card-title">City Pop Anime</h2>
           <p class="card-desc">Nostalgic 80s anime sunsets, custom speech bubbles, cassettes, and retro soundtracks.</p>
           <div class="card-tag">80S / ANIME</div>
@@ -473,7 +485,7 @@
       <a href="linocut-print/index.html" class="hub-card c-linocut">
         <div class="card-bg-effect"></div>
         <div class="card-content">
-          <div class="style-number">42</div>
+          <div class="style-number">C-42</div>
           <h2 class="card-title">Linocut Print</h2>
           <p class="card-desc">Distressed ink textures, hand-pressed block outlines, and rustic raw paper prints.</p>
           <div class="card-tag">HANDMADE / INK</div>
@@ -484,7 +496,7 @@
       <a href="bubblegum-glitter/index.html" class="hub-card c-bubblegum">
         <div class="card-bg-effect"></div>
         <div class="card-content">
-          <div class="style-number">43</div>
+          <div class="style-number">C-43</div>
           <h2 class="card-title">Bubblegum Glitter</h2>
           <p class="card-desc">Hot pink high-gloss panels, bouncy layout elements, and shimmering glitter tracks.</p>
           <div class="card-tag">GLITTERY / POP</div>
@@ -495,7 +507,7 @@
       <a href="pressed-herbarium/index.html" class="hub-card c-herbarium">
         <div class="card-bg-effect"></div>
         <div class="card-content">
-          <div class="style-number">44</div>
+          <div class="style-number">C-44</div>
           <h2 class="card-title">Pressed Herbarium</h2>
           <p class="card-desc">Pressed botanicals, organic paper leaves, cursive guides, and warm herbarium sheets.</p>
           <div class="card-tag">BOTANICAL / JOURNAL</div>
@@ -506,7 +518,7 @@
       <a href="vintage-cartography/index.html" class="hub-card c-map">
         <div class="card-bg-effect"></div>
         <div class="card-content">
-          <div class="style-number">45</div>
+          <div class="style-number">C-45</div>
           <h2 class="card-title">Vintage Cartography</h2>
           <p class="card-desc">Aged map parchment, ink compasses, coordinate charts, and custom map pin stampers.</p>
           <div class="card-tag">MAPS / PARCHMENT</div>
@@ -517,7 +529,7 @@
       <a href="industrial-warning/index.html" class="hub-card c-hazard">
         <div class="card-bg-effect"></div>
         <div class="card-content">
-          <div class="style-number">46</div>
+          <div class="style-number">C-46</div>
           <h2 class="card-title">Industrial Hazard</h2>
           <p class="card-desc">Safety yellow warning panels, hazard caution headers, and interactive alarm indicators.</p>
           <div class="card-tag">HAZARD / WARNING</div>
@@ -528,7 +540,7 @@
       <a href="aura-tarot/index.html" class="hub-card c-tarot">
         <div class="card-bg-effect"></div>
         <div class="card-content">
-          <div class="style-number">47</div>
+          <div class="style-number">C-47</div>
           <h2 class="card-title">Aura Tarot</h2>
           <p class="card-desc">Shifting aura color gradients, gold card parameters, and interactive mystical tarot flips.</p>
           <div class="card-tag">SPIRITUAL / AURA</div>
@@ -539,7 +551,7 @@
       <a href="news-gazette/index.html" class="hub-card c-newspaper">
         <div class="card-bg-effect"></div>
         <div class="card-content">
-          <div class="style-number">48</div>
+          <div class="style-number">C-48</div>
           <h2 class="card-title">News Gazette</h2>
           <p class="card-desc">Multi-column layouts, sepia halftone images, blackletter headers, and zoom magnifier tools.</p>
           <div class="card-tag">PRINT / JOURNALISM</div>
@@ -550,7 +562,7 @@
       <a href="tiki-bar/index.html" class="hub-card c-tiki">
         <div class="card-bg-effect"></div>
         <div class="card-content">
-          <div class="style-number">49</div>
+          <div class="style-number">C-49</div>
           <h2 class="card-title">Tiki Bamboo Bar</h2>
           <p class="card-desc">Bamboo grids, coconut textures, tropical flowers, and interactive cocktail mixer controls.</p>
           <div class="card-tag">TROPICAL / TIKI</div>
@@ -561,14 +573,840 @@
       <a href="mercury-chrome/index.html" class="hub-card c-mercury">
         <div class="card-bg-effect"></div>
         <div class="card-content">
-          <div class="style-number">50</div>
+          <div class="style-number">C-50</div>
           <h2 class="card-title">Mercury Chrome</h2>
           <p class="card-desc">Morphing liquid silver shapes, dark mercury mirrors, and interactive fluid reflections.</p>
           <div class="card-tag">MERCURY / REFLECTIVE</div>
         </div>
       </a>
     </main>
+    </section>
+
+    <!-- TAB 2: Shader (50 Web-Design Shaders Overcoming CSS Limits) -->
+    <section class="tab-panel" data-panel="shader" role="tabpanel" hidden>
+      <div class="panel-banner">
+        <div>
+          <strong>Web-Design Shaders (S-01 to S-50)</strong>: 50 GPU techniques that break past CSS limits, each with a floating Shader Inspector HUD, live uniform sliders, CSS fallback toggle, and GLSL viewer.
+        </div>
+        <a href="../ShaderArchive/index.html" class="banner-link">Open Central Shader Archive &rarr;</a>
+      </div>
+
+      <div class="hub-grid">
+        <a href="shaders/01-style-atlas/index.html" class="hub-card c-shader" data-peek="atlas">
+          <div class="card-bg-effect"></div>
+          <div class="card-content">
+            <div class="style-number">S-01</div>
+            <h2 class="card-title">Single-Shader Page Style Atlas</h2>
+            <p class="card-desc">One fullscreen GLSL pass renders backgrounds, bevels, shadows, and hover glows for every DOM rect passed as uniforms.</p>
+          </div>
+        </a>
+        <a href="shaders/02-optical-glass/index.html" class="hub-card c-shader" data-peek="glass">
+          <div class="card-bg-effect"></div>
+          <div class="card-content">
+            <div class="style-number">S-02</div>
+            <h2 class="card-title">Optical Refraction & Caustics</h2>
+            <p class="card-desc">True Snell refraction, RGB chromatic dispersion, and specular caustics through live draggable glass UI panels.</p>
+          </div>
+        </a>
+        <a href="shaders/03-sdf-metaballs/index.html" class="hub-card c-shader" data-peek="metaball">
+          <div class="card-bg-effect"></div>
+          <div class="card-content">
+            <div class="style-number">S-03</div>
+            <h2 class="card-title">SDF Morphing Metaball UI</h2>
+            <p class="card-desc">Liquid nav pills and action buttons that physically fuse, stretch, and split at 60fps via 2D Signed Distance Fields.</p>
+          </div>
+        </a>
+        <a href="shaders/04-procedural-materials/index.html" class="hub-card c-shader" data-peek="material">
+          <div class="card-bg-effect"></div>
+          <div class="card-content">
+            <div class="style-number">S-04</div>
+            <h2 class="card-title">GPU Material Lab & 22 Surfaces</h2>
+            <p class="card-desc">Interactive uber-BRDF procedural material simulator with Randomize & Save/Load JSON plus 22 clickable GPU presets.</p>
+          </div>
+        </a>
+        <a href="shaders/05-fluid-hero-mask/index.html" class="hub-card c-shader" data-peek="liquid">
+          <div class="card-bg-effect"></div>
+          <div class="card-content">
+            <div class="style-number">S-05</div>
+            <h2 class="card-title">Curl-Noise Fluid Hero & Mask</h2>
+            <p class="card-desc">Pointer-driven curl-noise liquid ink that advects with cursor velocity and dynamically masks bold DOM typography.</p>
+          </div>
+        </a>
+        <a href="shaders/06-kinetic-typography/index.html" class="hub-card c-shader" data-peek="fluid">
+          <div class="card-bg-effect"></div>
+          <div class="card-content">
+            <div class="style-number">S-06</div>
+            <h2 class="card-title">Liquid & Chromatic Typography</h2>
+            <p class="card-desc">High-DPI canvas-to-texture headlines with real-time hover ripples, RGB chromatic split, and heat-shimmer dissolve.</p>
+          </div>
+        </a>
+        <a href="shaders/07-reaction-diffusion/index.html" class="hub-card c-shader" data-peek="fluid">
+          <div class="card-bg-effect"></div>
+          <div class="card-content">
+            <div class="style-number">S-07</div>
+            <h2 class="card-title">Reaction-Diffusion Borders</h2>
+            <p class="card-desc">Ping-pong framebuffer Gray-Scott simulation growing living coral and maze patterns along card borders on hover.</p>
+          </div>
+        </a>
+        <a href="shaders/08-raymarched-portals/index.html" class="hub-card c-shader" data-peek="raymarch">
+          <div class="card-bg-effect"></div>
+          <div class="card-content">
+            <div class="style-number">S-08</div>
+            <h2 class="card-title">Raymarched 3D Hero Portals (13)</h2>
+            <p class="card-desc">13 standard 2D cards acting as non-Euclidean depth windows into infinite raymarched spaces with mouse parallax.</p>
+          </div>
+        </a>
+        <a href="shaders/09-masked-postprocess/index.html" class="hub-card c-shader" data-peek="atlas">
+          <div class="card-bg-effect"></div>
+          <div class="card-content">
+            <div class="style-number">S-09</div>
+            <h2 class="card-title">Selective Post-Process Lens</h2>
+            <p class="card-desc">Cursor-masked WebGL post-processing pass switching live between CRT scanlines, CMYK halftone, and Masked ASCII.</p>
+          </div>
+        </a>
+        <a href="shaders/10-particle-dom-transitions/index.html" class="hub-card c-shader" data-peek="fluid">
+          <div class="card-bg-effect"></div>
+          <div class="card-content">
+            <div class="style-number">S-10</div>
+            <h2 class="card-title">GPU Particle DOM Transitions</h2>
+            <p class="card-desc">Switching views disintegrates exact live DOM elements into thousands of GPU particles that reassemble seamlessly.</p>
+          </div>
+        </a>
+        <a href="shaders/11-radiance-gi/index.html" class="hub-card c-shader" data-peek="radiance">
+          <div class="card-bg-effect"></div>
+          <div class="card-content">
+            <div class="style-number">S-11</div>
+            <h2 class="card-title">2D Radiance & Global Illumination</h2>
+            <p class="card-desc">Glowing buttons and cursor act as real 2D light emitters casting soft colored bounce light and shadows across cards.</p>
+          </div>
+        </a>
+        <a href="shaders/12-acoustic-ripple-grid/index.html" class="hub-card c-shader" data-peek="caustics">
+          <div class="card-bg-effect"></div>
+          <div class="card-content">
+            <div class="style-number">S-12</div>
+            <h2 class="card-title">Acoustic Wave-Equation Grid</h2>
+            <p class="card-desc">GPU 2D wave-equation solver where clicks and hovers send physical interference ripples across a structured layout grid.</p>
+          </div>
+        </a>
+        <a href="shaders/13-voronoi-shatter/index.html" class="hub-card c-shader" data-peek="shatter">
+          <div class="card-bg-effect"></div>
+          <div class="card-content">
+            <div class="style-number">S-13</div>
+            <h2 class="card-title">Voronoi Shatter & Self-Healing</h2>
+            <p class="card-desc">Cards crack along unique seeded Voronoi fracture seams under pointer stress and smoothly anneal back together.</p>
+          </div>
+        </a>
+        <a href="shaders/14-anamorphic-scroll-lens/index.html" class="hub-card c-shader" data-peek="radiance">
+          <div class="card-bg-effect"></div>
+          <div class="card-content">
+            <div class="style-number">S-14</div>
+            <h2 class="card-title">Anamorphic Bloom Scroll Lens</h2>
+            <p class="card-desc">Scroll velocity drives real-time horizontal anamorphic streak bloom, barrel distortion, and radial chromatic fringing.</p>
+          </div>
+        </a>
+        <a href="shaders/15-cellular-automata-ui/index.html" class="hub-card c-shader" data-peek="fluid">
+          <div class="card-bg-effect"></div>
+          <div class="card-content">
+            <div class="style-number">S-15</div>
+            <h2 class="card-title">Live Cellular Automata Surface</h2>
+            <p class="card-desc">GPU Game-of-Life and Brian Brain automata running inside card headers and dividers, seeded directly by cursor trails.</p>
+          </div>
+        </a>
+        <a href="shaders/16-hyperbolic-navigator/index.html" class="hub-card c-shader" data-peek="hyperbolic">
+          <div class="card-bg-effect"></div>
+          <div class="card-content">
+            <div class="style-number">S-16</div>
+            <h2 class="card-title">Hyperbolic Content Navigator</h2>
+            <p class="card-desc">Non-Euclidean Poincare-disk magnification shader expanding dense visual grids under the cursor without DOM reflow.</p>
+          </div>
+        </a>
+        <a href="shaders/17-crystal-refraction/index.html" class="hub-card c-shader" data-peek="crystal">
+          <div class="card-bg-effect"></div>
+          <div class="card-content">
+            <div class="style-number">S-17</div>
+            <h2 class="card-title">Faceted Crystal Prism Cards</h2>
+            <p class="card-desc">Voronoi crystal facets with Snell refraction and RGB spectral dispersion responding to cursor light angle.</p>
+          </div>
+        </a>
+        <a href="shaders/18-liquid-chrome-buttons/index.html" class="hub-card c-shader" data-peek="liquid">
+          <div class="card-bg-effect"></div>
+          <div class="card-content">
+            <div class="style-number">S-18</div>
+            <h2 class="card-title">Liquid Chrome Surface Buttons</h2>
+            <p class="card-desc">Liquid metal surface-tension buttons with capillary wave ripples and reflective chrome environment mapping.</p>
+          </div>
+        </a>
+        <a href="shaders/19-wind-cloth-banners/index.html" class="hub-card c-shader" data-peek="wind">
+          <div class="card-bg-effect"></div>
+          <div class="card-content">
+            <div class="style-number">S-19</div>
+            <h2 class="card-title">Wind-Swept Silk Hero Banners</h2>
+            <p class="card-desc">Procedural cloth billowing folds, anisotropic silk sheen, and pointer wind-gust displacement.</p>
+          </div>
+        </a>
+        <a href="shaders/20-subsurface-flesh-ui/index.html" class="hub-card c-shader" data-peek="flesh">
+          <div class="card-bg-effect"></div>
+          <div class="card-content">
+            <div class="style-number">S-20</div>
+            <h2 class="card-title">Subsurface Bio-Tactile Cards</h2>
+            <p class="card-desc">Warm inner translucency, subsurface wrap lighting, organic micro-pores, and soft-body press indentation.</p>
+          </div>
+        </a>
+        <a href="shaders/21-caustic-water-header/index.html" class="hub-card c-shader" data-peek="caustics">
+          <div class="card-bg-effect"></div>
+          <div class="card-content">
+            <div class="style-number">S-21</div>
+            <h2 class="card-title">Underwater Caustics Header</h2>
+            <p class="card-desc">Dual-layer refracted underwater light networks shimmering across crisp web navigation typography.</p>
+          </div>
+        </a>
+        <a href="shaders/22-frosted-ice-melt/index.html" class="hub-card c-shader" data-peek="ice">
+          <div class="card-bg-effect"></div>
+          <div class="card-content">
+            <div class="style-number">S-22</div>
+            <h2 class="card-title">Interactive Frost & Heat-Melt</h2>
+            <p class="card-desc">Crystalline frost overlay that melts into clear wet glass with a glistening meniscus rim wherever the cursor lingers.</p>
+          </div>
+        </a>
+        <a href="shaders/23-magnetic-ferrofluid/index.html" class="hub-card c-shader" data-peek="liquid">
+          <div class="card-bg-effect"></div>
+          <div class="card-content">
+            <div class="style-number">S-23</div>
+            <h2 class="card-title">Magnetic Ferrofluid Dock</h2>
+            <p class="card-desc">Cursor-attracted magnetic ferrofluid spikes and fluid ridges beneath dark metallic dock buttons and cards.</p>
+          </div>
+        </a>
+        <a href="shaders/24-holographic-foil-badge/index.html" class="hub-card c-shader" data-peek="foil">
+          <div class="card-bg-effect"></div>
+          <div class="card-content">
+            <div class="style-number">S-24</div>
+            <h2 class="card-title">Diffractive Hologram Foil Cards</h2>
+            <p class="card-desc">Micro-grating diffractive hologram cards whose rainbow spectral bands shift physically with pointer tilt angle.</p>
+          </div>
+        </a>
+        <a href="shaders/25-thermal-infrared-cam/index.html" class="hub-card c-shader" data-peek="thermal">
+          <div class="card-bg-effect"></div>
+          <div class="card-content">
+            <div class="style-number">S-25</div>
+            <h2 class="card-title">Thermal Infrared Heatmap Lens</h2>
+            <p class="card-desc">FLIR false-color thermal camera overlay where hovered and clicked UI elements radiate heat and cool down.</p>
+          </div>
+        </a>
+        <a href="shaders/26-ink-bleed-paper/index.html" class="hub-card c-shader" data-peek="fluid">
+          <div class="card-bg-effect"></div>
+          <div class="card-content">
+            <div class="style-number">S-26</div>
+            <h2 class="card-title">Watercolor & Ink-Bleed Paper</h2>
+            <p class="card-desc">Capillary watercolor and ink-bleed editorial cards where ink blooms organically into paper fibers on hover.</p>
+          </div>
+        </a>
+        <a href="shaders/27-volumetric-fog-depth/index.html" class="hub-card c-shader" data-peek="volumetric">
+          <div class="card-bg-effect"></div>
+          <div class="card-content">
+            <div class="style-number">S-27</div>
+            <h2 class="card-title">Volumetric God-Rays & Depth Fog</h2>
+            <p class="card-desc">Raymarched light shafts and atmospheric fog streaming behind floating UI cards from a cursor light source.</p>
+          </div>
+        </a>
+        <a href="shaders/28-kaleidoscope-gallery/index.html" class="hub-card c-shader" data-peek="kaleido">
+          <div class="card-bg-effect"></div>
+          <div class="card-content">
+            <div class="style-number">S-28</div>
+            <h2 class="card-title">Symmetrical Kaleidoscope Header</h2>
+            <p class="card-desc">Interactive N-fold dihedral mirror shader with selectable symmetry folds and drag-to-pan pattern framing.</p>
+          </div>
+        </a>
+        <a href="shaders/29-stained-glass-mosaic/index.html" class="hub-card c-shader" data-peek="stained">
+          <div class="card-bg-effect"></div>
+          <div class="card-content">
+            <div class="style-number">S-29</div>
+            <h2 class="card-title">Backlit Stained Glass Mosaic</h2>
+            <p class="card-desc">Voronoi colored cathedral glass panes with dark lead mullions and cursor sunbeam backlighting.</p>
+          </div>
+        </a>
+        <a href="shaders/30-crt-phosphor-grille/index.html" class="hub-card c-shader" data-peek="atlas">
+          <div class="card-bg-effect"></div>
+          <div class="card-content">
+            <div class="style-number">S-30</div>
+            <h2 class="card-title">CRT Aperture Grille & Decay</h2>
+            <p class="card-desc">Sub-pixel RGB phosphor triads, bloom halation, subtle curvature, and phosphor persistence behind the cursor.</p>
+          </div>
+        </a>
+        <a href="shaders/31-topographic-contours/index.html" class="hub-card c-shader" data-peek="wind">
+          <div class="card-bg-effect"></div>
+          <div class="card-content">
+            <div class="style-number">S-31</div>
+            <h2 class="card-title">Topographic Elevation Contours</h2>
+            <p class="card-desc">Real-time animated iso-contour elevation map that rises into glowing mountain peaks beneath hovered cards.</p>
+          </div>
+        </a>
+        <a href="shaders/32-aurora-curtain-hero/index.html" class="hub-card c-shader" data-peek="aurora">
+          <div class="card-bg-effect"></div>
+          <div class="card-content">
+            <div class="style-number">S-32</div>
+            <h2 class="card-title">Volumetric Aurora Borealis Hero</h2>
+            <p class="card-desc">Layered vertical aurora light curtains swaying above a dark hero section with cursor solar-wind steering.</p>
+          </div>
+        </a>
+        <a href="shaders/33-oil-paint-impasto/index.html" class="hub-card c-shader" data-peek="sand">
+          <div class="card-bg-effect"></div>
+          <div class="card-content">
+            <div class="style-number">S-33</div>
+            <h2 class="card-title">Impasto Oil-Paint Brushstrokes</h2>
+            <p class="card-desc">Procedural oil-paint brushstroke canvas with directional flow-field ridges and specular paint-crest lighting.</p>
+          </div>
+        </a>
+        <a href="shaders/34-laser-scan-reveal/index.html" class="hub-card c-shader" data-peek="xray">
+          <div class="card-bg-effect"></div>
+          <div class="card-content">
+            <div class="style-number">S-34</div>
+            <h2 class="card-title">Lidar Laser Scan Reveal</h2>
+            <p class="card-desc">Sweeping lidar laser scanline passing over dark technical cards to illuminate hidden wireframe telemetry.</p>
+          </div>
+        </a>
+        <a href="shaders/35-magnetic-field-lines/index.html" class="hub-card c-shader" data-peek="circuit">
+          <div class="card-bg-effect"></div>
+          <div class="card-content">
+            <div class="style-number">S-35</div>
+            <h2 class="card-title">Dipole Magnetic Field Lines</h2>
+            <p class="card-desc">UI cards act as N/S magnetic poles bending real-time glowing flux lines dynamically across the page.</p>
+          </div>
+        </a>
+        <a href="shaders/36-molten-lava-seams/index.html" class="hub-card c-shader" data-peek="lava">
+          <div class="card-bg-effect"></div>
+          <div class="card-content">
+            <div class="style-number">S-36</div>
+            <h2 class="card-title">Cracked Basalt & Molten Magma</h2>
+            <p class="card-desc">Cooling obsidian crust with glowing convective magma seams that widen and brighten under cursor heat.</p>
+          </div>
+        </a>
+        <a href="shaders/37-pixel-sort-glitch/index.html" class="hub-card c-shader" data-peek="fluid">
+          <div class="card-bg-effect"></div>
+          <div class="card-content">
+            <div class="style-number">S-37</div>
+            <h2 class="card-title">Luminance Pixel-Sort Glitch</h2>
+            <p class="card-desc">Interactive directional pixel-sorting smear triggered by cursor velocity and click bursts over graphic cards.</p>
+          </div>
+        </a>
+        <a href="shaders/38-bioluminescent-plankton/index.html" class="hub-card c-shader" data-peek="aurora">
+          <div class="card-bg-effect"></div>
+          <div class="card-content">
+            <div class="style-number">S-38</div>
+            <h2 class="card-title">Bioluminescent Ocean Wake</h2>
+            <p class="card-desc">Deep-ocean UI where pointer movement stirs glowing cyan bioluminescent trails with fluid turbulence decay.</p>
+          </div>
+        </a>
+        <a href="shaders/39-stipple-engraving/index.html" class="hub-card c-shader" data-peek="sand">
+          <div class="card-bg-effect"></div>
+          <div class="card-content">
+            <div class="style-number">S-39</div>
+            <h2 class="card-title">Copperplate Stipple Engraving</h2>
+            <p class="card-desc">Real-time cross-hatch and stipple engraving shader whose ink density responds to dynamic cursor lighting.</p>
+          </div>
+        </a>
+        <a href="shaders/40-sonar-echolocation/index.html" class="hub-card c-shader" data-peek="sonar">
+          <div class="card-bg-effect"></div>
+          <div class="card-content">
+            <div class="style-number">S-40</div>
+            <h2 class="card-title">Acoustic Sonar Ping Map</h2>
+            <p class="card-desc">Clicking anywhere emits expanding sonar rings that briefly illuminate hidden card architecture and targets.</p>
+          </div>
+        </a>
+        <a href="shaders/41-chromatic-aberration-lens/index.html" class="hub-card c-shader" data-peek="loupe">
+          <div class="card-bg-effect"></div>
+          <div class="card-content">
+            <div class="style-number">S-41</div>
+            <h2 class="card-title">Optical Dispersion Loupe</h2>
+            <p class="card-desc">Smooth circular magnifier loupe following the cursor with real lens magnification and RGB chromatic dispersion.</p>
+          </div>
+        </a>
+        <a href="shaders/42-cyber-circuit-traces/index.html" class="hub-card c-shader" data-peek="circuit">
+          <div class="card-bg-effect"></div>
+          <div class="card-content">
+            <div class="style-number">S-42</div>
+            <h2 class="card-title">Self-Routing PCB Circuit Traces</h2>
+            <p class="card-desc">Procedural glowing copper traces pulsing with animated data packets routing dynamically toward the hovered card.</p>
+          </div>
+        </a>
+        <a href="shaders/43-sand-dunes-wind/index.html" class="hub-card c-shader" data-peek="sand">
+          <div class="card-bg-effect"></div>
+          <div class="card-content">
+            <div class="style-number">S-43</div>
+            <h2 class="card-title">Wind-Sculpted Sand Ripples</h2>
+            <p class="card-desc">Anisotropic aeolian desert sand ripples with raking sunlight and wind vector steered by pointer drag.</p>
+          </div>
+        </a>
+        <a href="shaders/44-soap-bubble-film/index.html" class="hub-card c-shader" data-peek="bubble">
+          <div class="card-bg-effect"></div>
+          <div class="card-content">
+            <div class="style-number">S-44</div>
+            <h2 class="card-title">Thin-Film Soap Bubble Modals</h2>
+            <p class="card-desc">Swirling thickness-map interference colors with realistic transparent specular Fresnel rims.</p>
+          </div>
+        </a>
+        <a href="shaders/45-slime-mold-physarum/index.html" class="hub-card c-shader" data-peek="circuit">
+          <div class="card-bg-effect"></div>
+          <div class="card-content">
+            <div class="style-number">S-45</div>
+            <h2 class="card-title">Physarum Slime-Mold Connectors</h2>
+            <p class="card-desc">Organic glowing transport network tendrils dynamically branching and pulsing between active UI cards.</p>
+          </div>
+        </a>
+        <a href="shaders/46-blueprint-xray-reveal/index.html" class="hub-card c-shader" data-peek="xray">
+          <div class="card-bg-effect"></div>
+          <div class="card-content">
+            <div class="style-number">S-46</div>
+            <h2 class="card-title">Interactive X-Ray Blueprint Lens</h2>
+            <p class="card-desc">Cursor-held scanner window peeling back finished UI cards to expose glowing cyan CAD schematic grids underneath.</p>
+          </div>
+        </a>
+        <a href="shaders/47-glitch-datamosh-feed/index.html" class="hub-card c-shader" data-peek="fluid">
+          <div class="card-bg-effect"></div>
+          <div class="card-content">
+            <div class="style-number">S-47</div>
+            <h2 class="card-title">Motion-Vector Datamosh Feed</h2>
+            <p class="card-desc">Interactive macroblock displacement and I-frame datamosh smear triggered by pointer drag or glitch pulse.</p>
+          </div>
+        </a>
+        <a href="shaders/48-prism-rainbow-caustics/index.html" class="hub-card c-shader" data-peek="prism">
+          <div class="card-bg-effect"></div>
+          <div class="card-content">
+            <div class="style-number">S-48</div>
+            <h2 class="card-title">Spectral Light-Splitting Prism</h2>
+            <p class="card-desc">Pointer-steered white beam hitting a central glass prism card and fanning out into a continuous rainbow caustic.</p>
+          </div>
+        </a>
+        <a href="shaders/49-nebula-volumetric-cards/index.html" class="hub-card c-shader" data-peek="nebula">
+          <div class="card-bg-effect"></div>
+          <div class="card-content">
+            <div class="style-number">S-49</div>
+            <h2 class="card-title">Volumetric Nebula & Starfield</h2>
+            <p class="card-desc">Multi-layered FBM cosmic nebula and deep parallax starfield rendered inside dark feature cards.</p>
+          </div>
+        </a>
+        <a href="shaders/50-kintsugi-gold-repair/index.html" class="hub-card c-shader" data-peek="kintsugi">
+          <div class="card-bg-effect"></div>
+          <div class="card-content">
+            <div class="style-number">S-50</div>
+            <h2 class="card-title">Kintsugi Gold-Lacquer Repair</h2>
+            <p class="card-desc">Ceramic UI cards that fracture along unique seeded crack lines on click and seal with gleaming metallic gold seams.</p>
+          </div>
+        </a>
+      </div>
+    </section>
+
+    <!-- TAB 3: Kinetic (50 Reusable Kinetic Building Blocks) -->
+    <section class="tab-panel" data-panel="kinetic" role="tabpanel" hidden>
+      <div class="panel-banner kinetic-banner">
+        <div>
+          <strong>Kinetic Website Primitives (K-01 to K-50)</strong>: 50 zero-build vanilla JS kinetic concepts for spatial motion, physics-driven layouts, and tactile navigation, each with a live playground and copyable snippet.
+        </div>
+      </div>
+
+      <div class="hub-grid">
+        <a href="kinetic/01-scroll-rail/index.html" class="hub-card c-kinetic" data-kpeek="stage">
+          <div class="card-bg-effect"></div>
+          <div class="card-content">
+            <div class="style-number">K-01</div>
+            <h2 class="card-title">Raymarched Scroll-Rail Corridor</h2>
+            <p class="card-desc">Wheel, touch, and keyboard navigation driving a camera continuously deeper through 5 raymarched 3D chambers.</p>
+          </div>
+        </a>
+        <a href="kinetic/02-pose-director/index.html" class="hub-card c-kinetic" data-kpeek="tilt">
+          <div class="card-bg-effect"></div>
+          <div class="card-content">
+            <div class="style-number">K-02</div>
+            <h2 class="card-title">Camera Pose Director</h2>
+            <p class="card-desc">Spring-damped transitions between named 3D camera viewpoints and focal targets with subtle idle micro-breathing.</p>
+          </div>
+        </a>
+        <a href="kinetic/03-css3d-stage/index.html" class="hub-card c-kinetic" data-kpeek="stage">
+          <div class="card-bg-effect"></div>
+          <div class="card-content">
+            <div class="style-number">K-03</div>
+            <h2 class="card-title">Interactive CSS3D Stage</h2>
+            <p class="card-desc">Real clickable HTML cards arranged in 3D depth with parallax tilt, full rear-card hit-testing, and click-to-focus.</p>
+          </div>
+        </a>
+        <a href="kinetic/04-kinetic-menus/index.html" class="hub-card c-kinetic" data-kpeek="magnetic">
+          <div class="card-bg-effect"></div>
+          <div class="card-content">
+            <div class="style-number">K-04</div>
+            <h2 class="card-title">Kinetic Menus Collection</h2>
+            <p class="card-desc">Four tactile menu paradigms: Peel-Off Viewport Cards, Rotary Radial Disc, Magnetic Dock, and 3D Fan-Out.</p>
+          </div>
+        </a>
+        <a href="kinetic/05-ambient-telemetry/index.html" class="hub-card c-kinetic" data-kpeek="tilt">
+          <div class="card-bg-effect"></div>
+          <div class="card-content">
+            <div class="style-number">K-05</div>
+            <h2 class="card-title">Ambient World & Live Telemetry</h2>
+            <p class="card-desc">Drag-to-look spatial particle field with optional generative Web Audio drone paired with live physics telemetry.</p>
+          </div>
+        </a>
+        <a href="kinetic/06-magnetic-spring-layout/index.html" class="hub-card c-kinetic" data-kpeek="magnetic">
+          <div class="card-bg-effect"></div>
+          <div class="card-content">
+            <div class="style-number">K-06</div>
+            <h2 class="card-title">Spring-Physics Magnetic Layout</h2>
+            <p class="card-desc">Cards and controls behave as physical bodies with cursor magnetism, drag-and-throw inertia, and soft collisions.</p>
+          </div>
+        </a>
+        <a href="kinetic/07-origami-fold-ui/index.html" class="hub-card c-kinetic" data-kpeek="fold">
+          <div class="card-bg-effect"></div>
+          <div class="card-content">
+            <div class="style-number">K-07</div>
+            <h2 class="card-title">Origami 3D Hinged Fold UI</h2>
+            <p class="card-desc">Multi-panel 3D folded sections and accordion drawers with dynamic crease shading driven by drag or click.</p>
+          </div>
+        </a>
+        <a href="kinetic/08-velocity-warp-scroll/index.html" class="hub-card c-kinetic" data-kpeek="skew">
+          <div class="card-bg-effect"></div>
+          <div class="card-content">
+            <div class="style-number">K-08</div>
+            <h2 class="card-title">Velocity-Warped Scroll & Type</h2>
+            <p class="card-desc">Scroll and drag velocity physically skews, stretches, and shears headlines and media strips with elastic rebound.</p>
+          </div>
+        </a>
+        <a href="kinetic/09-elastic-tether-graph/index.html" class="hub-card c-kinetic" data-kpeek="tether">
+          <div class="card-bg-effect"></div>
+          <div class="card-content">
+            <div class="style-number">K-09</div>
+            <h2 class="card-title">Elastic Tether Node-Graph</h2>
+            <p class="card-desc">Navigable sections linked by spring-physics cables; dragging pulls neighbors and clicking zooms into that workspace.</p>
+          </div>
+        </a>
+        <a href="kinetic/10-inertial-card-deck/index.html" class="hub-card c-kinetic" data-kpeek="deck">
+          <div class="card-bg-effect"></div>
+          <div class="card-content">
+            <div class="style-number">K-10</div>
+            <h2 class="card-title">Inertial 3D Card Deck</h2>
+            <p class="card-desc">Swipeable and throwable 3D card stack with velocity-driven tilt, angular momentum flick, and spring snap-back.</p>
+          </div>
+        </a>
+        <a href="kinetic/11-magnetic-cursor-trail/index.html" class="hub-card c-kinetic" data-kpeek="magnetic">
+          <div class="card-bg-effect"></div>
+          <div class="card-content">
+            <div class="style-number">K-11</div>
+            <h2 class="card-title">Magnetic Cursor Ribbon</h2>
+            <p class="card-desc">Spring-chained elastic cursor ribbon paired with magnetic snap targets that pull smoothly toward the pointer.</p>
+          </div>
+        </a>
+        <a href="kinetic/12-pendulum-nav-bar/index.html" class="hub-card c-kinetic" data-kpeek="pendulum">
+          <div class="card-bg-effect"></div>
+          <div class="card-content">
+            <div class="style-number">K-12</div>
+            <h2 class="card-title">Pendulum Physics Nav Bar</h2>
+            <p class="card-desc">Hanging physical pendulum navigation plaques swinging with velocity torque when brushed or clicked.</p>
+          </div>
+        </a>
+        <a href="kinetic/13-elastic-grid-ripple/index.html" class="hub-card c-kinetic" data-kpeek="wave">
+          <div class="card-bg-effect"></div>
+          <div class="card-content">
+            <div class="style-number">K-13</div>
+            <h2 class="card-title">Elastic Spring-Lattice Grid</h2>
+            <p class="card-desc">Clicking or hovering any grid tile sends a 2D spring-lattice physical displacement wave across neighboring cards.</p>
+          </div>
+        </a>
+        <a href="kinetic/14-gravity-pill-tray/index.html" class="hub-card c-kinetic" data-kpeek="gravity">
+          <div class="card-bg-effect"></div>
+          <div class="card-content">
+            <div class="style-number">K-14</div>
+            <h2 class="card-title">Gravity & Bounce Pill Tray</h2>
+            <p class="card-desc">Interactive filter pill tray with 2D gravity, wall bounce, pairwise collision, and drag-and-toss physics.</p>
+          </div>
+        </a>
+        <a href="kinetic/15-kinetic-accordion-spine/index.html" class="hub-card c-kinetic" data-kpeek="fold">
+          <div class="card-bg-effect"></div>
+          <div class="card-content">
+            <div class="style-number">K-15</div>
+            <h2 class="card-title">3D Book-Spine Accordion</h2>
+            <p class="card-desc">Vertical book-spine accordion panels pivoting open in 3D perspective with smooth spring easing.</p>
+          </div>
+        </a>
+        <a href="kinetic/16-inertia-pan-canvas/index.html" class="hub-card c-kinetic" data-kpeek="magnetic">
+          <div class="card-bg-effect"></div>
+          <div class="card-content">
+            <div class="style-number">K-16</div>
+            <h2 class="card-title">Inertial 2D Pan Workspace</h2>
+            <p class="card-desc">Infinite-feeling 2D spatial workspace with drag momentum, rubber-band bounds, and smooth zoom-to-cursor.</p>
+          </div>
+        </a>
+        <a href="kinetic/17-rotary-dial-timeline/index.html" class="hub-card c-kinetic" data-kpeek="dial">
+          <div class="card-bg-effect"></div>
+          <div class="card-content">
+            <div class="style-number">K-17</div>
+            <h2 class="card-title">Mechanical Rotary Dial Timeline</h2>
+            <p class="card-desc">Tactile rotary dial scrubbing through timeline milestones with angular inertia and detent ticks.</p>
+          </div>
+        </a>
+        <a href="kinetic/18-flip-card-domino-wave/index.html" class="hub-card c-kinetic" data-kpeek="tilt">
+          <div class="card-bg-effect"></div>
+          <div class="card-content">
+            <div class="style-number">K-18</div>
+            <h2 class="card-title">3D Domino Flip Wave</h2>
+            <p class="card-desc">Staggered 3D domino wave cascading card flips outward from whichever card you click.</p>
+          </div>
+        </a>
+        <a href="kinetic/19-stretch-rubber-drawer/index.html" class="hub-card c-kinetic" data-kpeek="skew">
+          <div class="card-bg-effect"></div>
+          <div class="card-content">
+            <div class="style-number">K-19</div>
+            <h2 class="card-title">Elastic Rubber-Band Drawer</h2>
+            <p class="card-desc">Draggable bottom drawer with elastic overscroll resistance and velocity-snap detents.</p>
+          </div>
+        </a>
+        <a href="kinetic/20-parallax-depth-cards/index.html" class="hub-card c-kinetic" data-kpeek="stage">
+          <div class="card-bg-effect"></div>
+          <div class="card-content">
+            <div class="style-number">K-20</div>
+            <h2 class="card-title">Multi-Layer Z-Parallax Cards</h2>
+            <p class="card-desc">Internal 3D parallax cards where background grids, headlines, and floating accents shift at distinct Z depths.</p>
+          </div>
+        </a>
+        <a href="kinetic/21-kinetic-marquee-warp/index.html" class="hub-card c-kinetic" data-kpeek="marquee">
+          <div class="card-bg-effect"></div>
+          <div class="card-content">
+            <div class="style-number">K-21</div>
+            <h2 class="card-title">Velocity-Warped Marquee</h2>
+            <p class="card-desc">Bidirectional kinetic marquee ribbons that accelerate, reverse, and slant dynamically with scroll and drag speed.</p>
+          </div>
+        </a>
+        <a href="kinetic/22-spring-split-pane/index.html" class="hub-card c-kinetic" data-kpeek="skew">
+          <div class="card-bg-effect"></div>
+          <div class="card-content">
+            <div class="style-number">K-22</div>
+            <h2 class="card-title">Magnetic Spring Split-Pane</h2>
+            <p class="card-desc">Resizable dual split-pane with magnetic snap stops, spring overshoot, and live responsive card reflow.</p>
+          </div>
+        </a>
+        <a href="kinetic/23-orbital-satellite-tabs/index.html" class="hub-card c-kinetic" data-kpeek="dial">
+          <div class="card-bg-effect"></div>
+          <div class="card-content">
+            <div class="style-number">K-23</div>
+            <h2 class="card-title">Orbital Satellite Tabs</h2>
+            <p class="card-desc">Topic satellites orbiting a central focal stage; clicking any satellite smoothly rotates it into docking position.</p>
+          </div>
+        </a>
+        <a href="kinetic/24-magnetic-text-scatter/index.html" class="hub-card c-kinetic" data-kpeek="magnetic">
+          <div class="card-bg-effect"></div>
+          <div class="card-content">
+            <div class="style-number">K-24</div>
+            <h2 class="card-title">Magnetic Letter Scatter</h2>
+            <p class="card-desc">Display headline whose individual letters scatter and repel around the cursor, springing cleanly back into alignment.</p>
+          </div>
+        </a>
+        <a href="kinetic/25-hinged-flip-clock/index.html" class="hub-card c-kinetic" data-kpeek="fold">
+          <div class="card-bg-effect"></div>
+          <div class="card-content">
+            <div class="style-number">K-25</div>
+            <h2 class="card-title">3D Split-Flap Departure Board</h2>
+            <p class="card-desc">Mechanical 3D hinged split-flap display flipping smoothly between live headlines, times, and statuses.</p>
+          </div>
+        </a>
+        <a href="kinetic/26-elastic-bubble-cluster/index.html" class="hub-card c-kinetic" data-kpeek="gravity">
+          <div class="card-bg-effect"></div>
+          <div class="card-content">
+            <div class="style-number">K-26</div>
+            <h2 class="card-title">Elastic Packing Bubble Cluster</h2>
+            <p class="card-desc">Circle-packing physics selector where clicking a topic bubble inflates it and smoothly pushes siblings aside.</p>
+          </div>
+        </a>
+        <a href="kinetic/27-scroll-perspective-tunnel/index.html" class="hub-card c-kinetic" data-kpeek="stage">
+          <div class="card-bg-effect"></div>
+          <div class="card-content">
+            <div class="style-number">K-27</div>
+            <h2 class="card-title">Scroll Perspective DOM Tunnel</h2>
+            <p class="card-desc">Scroll-driven 3D CSS perspective frames receding along Z with crisp interactive content inside each frame.</p>
+          </div>
+        </a>
+        <a href="kinetic/28-spring-tab-indicator/index.html" class="hub-card c-kinetic" data-kpeek="skew">
+          <div class="card-bg-effect"></div>
+          <div class="card-content">
+            <div class="style-number">K-28</div>
+            <h2 class="card-title">Liquid-Spring Tab Indicator</h2>
+            <p class="card-desc">Sliding tab indicator that stretches proportionally to velocity and overshoots smoothly into the active tab.</p>
+          </div>
+        </a>
+        <a href="kinetic/29-peel-corner-page-turn/index.html" class="hub-card c-kinetic" data-kpeek="fold">
+          <div class="card-bg-effect"></div>
+          <div class="card-content">
+            <div class="style-number">K-29</div>
+            <h2 class="card-title">Interactive Peel-Corner Sheet</h2>
+            <p class="card-desc">Curled page-corner drag that peels back an editorial sheet in real time to reveal the next view underneath.</p>
+          </div>
+        </a>
+        <a href="kinetic/30-gyroscope-tilt-grid/index.html" class="hub-card c-kinetic" data-kpeek="tilt">
+          <div class="card-bg-effect"></div>
+          <div class="card-content">
+            <div class="style-number">K-30</div>
+            <h2 class="card-title">Gyroscope Linked Tilt Plane</h2>
+            <p class="card-desc">Linked 3x3 card grid that tilts collectively as one physical gyroscope plate with specular light sweep.</p>
+          </div>
+        </a>
+        <a href="kinetic/31-chain-link-sidebar/index.html" class="hub-card c-kinetic" data-kpeek="tether">
+          <div class="card-bg-effect"></div>
+          <div class="card-content">
+            <div class="style-number">K-31</div>
+            <h2 class="card-title">Spring-Chained Whip Sidebar</h2>
+            <p class="card-desc">Linked-segment vertical navigation where dragging the top handle whips downstream items with realistic spring lag.</p>
+          </div>
+        </a>
+        <a href="kinetic/32-kinetic-stepper-track/index.html" class="hub-card c-kinetic" data-kpeek="skew">
+          <div class="card-bg-effect"></div>
+          <div class="card-content">
+            <div class="style-number">K-32</div>
+            <h2 class="card-title">Momentum Stepper Track</h2>
+            <p class="card-desc">Horizontal multi-step wizard with spring-loaded progress rail, drag-swipe momentum, and physical snap detents.</p>
+          </div>
+        </a>
+        <a href="kinetic/33-floating-buoyancy-cards/index.html" class="hub-card c-kinetic" data-kpeek="wave">
+          <div class="card-bg-effect"></div>
+          <div class="card-content">
+            <div class="style-number">K-33</div>
+            <h2 class="card-title">Fluid Buoyancy Wave Cards</h2>
+            <p class="card-desc">Cards bobbing on a simulated 1D fluid wave surface that dips under cursor weight and splashes neighbors.</p>
+          </div>
+        </a>
+        <a href="kinetic/34-shutter-blade-reveal/index.html" class="hub-card c-kinetic" data-kpeek="dial">
+          <div class="card-bg-effect"></div>
+          <div class="card-content">
+            <div class="style-number">K-34</div>
+            <h2 class="card-title">Mechanical Iris Shutter Reveal</h2>
+            <p class="card-desc">8-blade camera iris shutter rotating smoothly open and shut to transition between featured content panels.</p>
+          </div>
+        </a>
+        <a href="kinetic/35-elastic-spotlight-mask/index.html" class="hub-card c-kinetic" data-kpeek="magnetic">
+          <div class="card-bg-effect"></div>
+          <div class="card-content">
+            <div class="style-number">K-35</div>
+            <h2 class="card-title">Inertial Spotlight Window</h2>
+            <p class="card-desc">Spring-damped cursor spotlight lens with inertial lag revealing vivid high-contrast content beneath a dark veil.</p>
+          </div>
+        </a>
+        <a href="kinetic/36-kinetic-masonry-reflow/index.html" class="hub-card c-kinetic" data-kpeek="gravity">
+          <div class="card-bg-effect"></div>
+          <div class="card-content">
+            <div class="style-number">K-36</div>
+            <h2 class="card-title">FLIP Spring Masonry Reflow</h2>
+            <p class="card-desc">Filterable card masonry grid using smooth FLIP spring physics so cards glide organically to new positions.</p>
+          </div>
+        </a>
+        <a href="kinetic/37-spring-drawer-stack/index.html" class="hub-card c-kinetic" data-kpeek="fold">
+          <div class="card-bg-effect"></div>
+          <div class="card-content">
+            <div class="style-number">K-37</div>
+            <h2 class="card-title">Tactile File-Drawer Stack</h2>
+            <p class="card-desc">Stacked horizontal file-folder drawers sliding out with damped spring overshoot and automatic sibling tuck.</p>
+          </div>
+        </a>
+        <a href="kinetic/38-catapult-action-button/index.html" class="hub-card c-kinetic" data-kpeek="tether">
+          <div class="card-bg-effect"></div>
+          <div class="card-content">
+            <div class="style-number">K-38</div>
+            <h2 class="card-title">Slingshot Catapult Button</h2>
+            <p class="card-desc">Pull-back slingshot action button that stretches a live tension cord and launches a spring-arc confirmation.</p>
+          </div>
+        </a>
+        <a href="kinetic/39-kinetic-wheel-picker/index.html" class="hub-card c-kinetic" data-kpeek="dial">
+          <div class="card-bg-effect"></div>
+          <div class="card-content">
+            <div class="style-number">K-39</div>
+            <h2 class="card-title">3D Cylindrical Wheel Picker</h2>
+            <p class="card-desc">3D drum picker with flick-momentum inertia, cylindrical perspective curvature, and tactile detent snapping.</p>
+          </div>
+        </a>
+        <a href="kinetic/40-magnetic-snap-loupe/index.html" class="hub-card c-kinetic" data-kpeek="magnetic">
+          <div class="card-bg-effect"></div>
+          <div class="card-content">
+            <div class="style-number">K-40</div>
+            <h2 class="card-title">Magnetic Snap Data Loupe</h2>
+            <p class="card-desc">Draggable physical magnifier ring that snaps magnetically onto key data cards and expands their live metrics.</p>
+          </div>
+        </a>
+        <a href="kinetic/41-ribbon-fold-banner/index.html" class="hub-card c-kinetic" data-kpeek="fold">
+          <div class="card-bg-effect"></div>
+          <div class="card-content">
+            <div class="style-number">K-41</div>
+            <h2 class="card-title">3D Zigzag Ribbon Fold</h2>
+            <p class="card-desc">3D Z-folded zigzag ribbon banner that smoothly unfolds flat as you drag the fold handle or scroll.</p>
+          </div>
+        </a>
+        <a href="kinetic/42-kinetic-range-scrubber/index.html" class="hub-card c-kinetic" data-kpeek="tether">
+          <div class="card-bg-effect"></div>
+          <div class="card-content">
+            <div class="style-number">K-42</div>
+            <h2 class="card-title">Plucked-String Range Scrubber</h2>
+            <p class="card-desc">Elastic timeline scrubber whose SVG track physically bends like a guitar string when dragged and vibrates on release.</p>
+          </div>
+        </a>
+        <a href="kinetic/43-collision-toast-stack/index.html" class="hub-card c-kinetic" data-kpeek="gravity">
+          <div class="card-bg-effect"></div>
+          <div class="card-content">
+            <div class="style-number">K-43</div>
+            <h2 class="card-title">Physics Collision Toast Stack</h2>
+            <p class="card-desc">Notification stack where spawned toasts drop in with gravity bounce and dismiss via swipe-to-fling.</p>
+          </div>
+        </a>
+        <a href="kinetic/44-revolving-prism-hero/index.html" class="hub-card c-kinetic" data-kpeek="prism">
+          <div class="card-bg-effect"></div>
+          <div class="card-content">
+            <div class="style-number">K-44</div>
+            <h2 class="card-title">Revolving 3D Prism Hero</h2>
+            <p class="card-desc">Four-sided 3D CSS prism hero rotating 90 degrees with spring overshoot between four full layouts.</p>
+          </div>
+        </a>
+        <a href="kinetic/45-kinetic-curtain-split/index.html" class="hub-card c-kinetic" data-kpeek="skew">
+          <div class="card-bg-effect"></div>
+          <div class="card-content">
+            <div class="style-number">K-45</div>
+            <h2 class="card-title">Inertial Curtain Split</h2>
+            <p class="card-desc">Split-screen curtain comparison divider with inertial drag momentum and elastic edge rebound.</p>
+          </div>
+        </a>
+        <a href="kinetic/46-swarm-boids-nav/index.html" class="hub-card c-kinetic" data-kpeek="wave">
+          <div class="card-bg-effect"></div>
+          <div class="card-content">
+            <div class="style-number">K-46</div>
+            <h2 class="card-title">Flocking Boids Navigation</h2>
+            <p class="card-desc">Live flocking boid particles that herd toward hovered navigation targets and orbit active sections.</p>
+          </div>
+        </a>
+        <a href="kinetic/47-elastic-tooltip-tether/index.html" class="hub-card c-kinetic" data-kpeek="tether">
+          <div class="card-bg-effect"></div>
+          <div class="card-content">
+            <div class="style-number">K-47</div>
+            <h2 class="card-title">Spring-Tethered Tooltip</h2>
+            <p class="card-desc">Cursor-following floating tooltip connected to its anchor element by a live spring-physics curved SVG tether.</p>
+          </div>
+        </a>
+        <a href="kinetic/48-kinetic-scale-ruler/index.html" class="hub-card c-kinetic" data-kpeek="marquee">
+          <div class="card-bg-effect"></div>
+          <div class="card-content">
+            <div class="style-number">K-48</div>
+            <h2 class="card-title">Inertial Precision Scale Ruler</h2>
+            <p class="card-desc">Infinite pannable and zoomable precision scale ruler with flick momentum and snap-to-major-tick detents.</p>
+          </div>
+        </a>
+        <a href="kinetic/49-card-shuffle-faro/index.html" class="hub-card c-kinetic" data-kpeek="deck">
+          <div class="card-bg-effect"></div>
+          <div class="card-content">
+            <div class="style-number">K-49</div>
+            <h2 class="card-title">Animated Faro Riffle Shuffle</h2>
+            <p class="card-desc">Interactive feature card deck executing a live animated faro riffle shuffle and re-dealing into a fan on click.</p>
+          </div>
+        </a>
+        <a href="kinetic/50-gravity-well-router/index.html" class="hub-card c-kinetic" data-kpeek="gravity">
+          <div class="card-bg-effect"></div>
+          <div class="card-content">
+            <div class="style-number">K-50</div>
+            <h2 class="card-title">Gravity-Well Spatial Router</h2>
+            <p class="card-desc">Spatial router where clicking any destination turns it into a gravity well pulling the active workspace into orbit.</p>
+          </div>
+        </a>
+      </div>
+    </section>
   </div>
-  <script src="script.js"></script>
+  <script type="module" src="script.js"></script>
 </body>
 </html>

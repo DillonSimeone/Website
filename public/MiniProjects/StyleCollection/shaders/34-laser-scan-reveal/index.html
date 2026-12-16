@@ -1,0 +1,54 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>34 - Laser Scan Reveal | WebGL Shader Demo</title>
+  <link rel="stylesheet" href="../shared/shader-hud.css" />
+  <link rel="stylesheet" href="style.css" />
+</head>
+<body>
+  <canvas id="gl-canvas" aria-hidden="true"></canvas>
+  <div class="css-fallback-bg" aria-hidden="true"></div>
+
+  <main class="lidar-page">
+    <header class="lidar-header">
+      <div class="sys-tag">LIDAR-X ARRAY // 905 NM PULSE SWEEP</div>
+      <h1>Laser Scanline Wireframe Reveal</h1>
+      <p>
+        A coherent lidar beam sweeps across dark technical modules, exciting hidden wireframe
+        meshes and range-finder telemetry in its decaying phosphor wake.
+      </p>
+      <div class="mode-bar">
+        <button type="button" class="mode-btn is-active" data-mode="0">Auto Sweep</button>
+        <button type="button" class="mode-btn" data-mode="1">Manual Cursor Scrub</button>
+      </div>
+    </header>
+
+    <section class="tech-grid" aria-label="Lidar telemetry modules">
+      <article class="tech-card" data-scan-card>
+        <div class="card-head"><span>UNIT-01</span><span class="ping">LOCKED</span></div>
+        <h2>Structural Mesh</h2>
+        <p>Sub-millimeter elevation lattice revealed as the laser plane intersects each node.</p>
+        <div class="metrics-row"><span>PTS: 1.42M/s</span><span>ERR: 0.08mm</span></div>
+      </article>
+
+      <article class="tech-card" data-scan-card>
+        <div class="card-head"><span>UNIT-02</span><span class="ping">ACTIVE</span></div>
+        <h2>Thermal Envelope</h2>
+        <p>Time-of-flight phase decay illuminates buried routing channels behind dark armor.</p>
+        <div class="metrics-row"><span>FOV: 120 deg</span><span>SYNC: 60Hz</span></div>
+      </article>
+
+      <article class="tech-card" data-scan-card>
+        <div class="card-head"><span>UNIT-03</span><span class="ping">READY</span></div>
+        <h2>Vector Occlusion</h2>
+        <p>High-contrast laser aperture isolates crisp geometric edges with zero overdraw.</p>
+        <div class="metrics-row"><span>BAND: 905nm</span><span>GAIN: +14dB</span></div>
+      </article>
+    </section>
+  </main>
+
+  <script type="module" src="script.js"></script>
+</body>
+</html>

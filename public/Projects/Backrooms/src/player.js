@@ -1,3 +1,7 @@
+import { firstEnemy, firstNearby, surfaceAction } from './targeting.js';
+import { ITEM_DEFS, SHOT_LIFE, getWeaponStats } from './weapons.js';
+import { baseline } from './world/layout.js';
+import { backpedalSpeed } from './encounter.js';
 import * as THREE from 'three';
 import { PICKUP_GEOMETRY, getPickupMaterial, SHARED_BUILDABLE_ASSETS } from './world/sharedAssets.js';
 
@@ -18,6 +22,7 @@ export class Player {
     // Position & Movement Physics: Spawn in center of 12x12m initial room
     this.camera.position.set(6.0, 1.6, 6.0); // Eye height 1.6m above floor
     this.velocity = new THREE.Vector3();
+    this.backpedalTime = 0;
     this.direction = new THREE.Vector3();
     this.isOnGround = true;
     this.cameraBobTimer = 0;
@@ -194,9 +199,10 @@ export class Player {
     this.updateHPUI();
   }
 
-  takeDamage(amount) {
+  takeDamage(amount, source) {
     if (this.isDead) return;
     this.hp = Math.max(0, this.hp - amount);
+    this.feedback?.hurt(source);
     this.updateHPUI();
     if (this.audio && this.audio.playDamageSound) this.audio.playDamageSound();
     const vig = document.getElementById('damage-vignette');
@@ -219,7 +225,7 @@ export class Player {
       this.velocity.y = this.jumpSpeed * 0.95;
       this.airJumpsLeft--;
       if (this.audio) this.audio.playPhaseSound();
-      this.onNotification('THRUSTER DOUBLE-JUMP!', 'cyan');
+      this.onNotification('Thrusters fired', 'cyan');
     }
   }
 
@@ -231,7 +237,7 @@ export class Player {
 
   toggleLantern() {
     if (!this.crafting.lanternUnlocked) {
-      this.onNotification('Need to craft Conduit Lantern first!', 'red');
+      this.onNotification('Craft a Conduit Lantern under Upgrades.', 'red');
       return;
     }
     this.lanternOn = !this.lanternOn;
@@ -241,7 +247,7 @@ export class Player {
 
   triggerPhaseGlitch() {
     if (!this.hasPhase) {
-      this.onNotification('Phase Glitch perk not unlocked yet!', 'red');
+      this.onNotification('Requires Noclip Phase or Blink Echo.', 'red');
       return;
     }
 
@@ -260,12 +266,12 @@ export class Player {
       setTimeout(() => { flash.style.opacity = '0'; }, 160);
     }
 
-    this.onNotification('>>> NOCLIP WARP ACTIVATED <<<', 'cyan');
+    this.onNotification('Phased', 'cyan');
   }
 
   placeBarricade() {
     if (this.crafting.inventory.barricades <= 0) {
-      this.onNotification('No Barricades in inventory! Craft at workbench [Tab].', 'red');
+      this.onNotification('Out of barricades. Press Tab to craft more.', 'red');
       return;
     }
 
@@ -274,7 +280,7 @@ export class Player {
     this._scratchDir.normalize();
 
     const spawnPos = this._scratchVec.copy(this.camera.position).addScaledVector(this._scratchDir, 2.2);
-    const currentFloorY = Math.floor(this.camera.position.y / 20.0) * 20.0;
+    const currentFloorY = baseline(this.camera.position.y);
     spawnPos.y = currentFloorY + 1.5;
 
     const barricadeMesh = new THREE.Mesh(
@@ -291,12 +297,14 @@ export class Player {
       drops: { drywall: 5, wood: 2 },
       xp: 15,
       isWall: true,
+      isBarricade: true,
       bbox: new THREE.Box3().setFromObject(barricadeMesh)
     };
 
     this.scene.add(barricadeMesh);
     this.worldManager.extraDestructibles.push(barricadeMesh);
     this.worldManager.extraCollidables.push(barricadeMesh);
+    this.worldManager.collisions.add(barricadeMesh);
 
     this.crafting.inventory.barricades--;
     this.crafting.updateInventoryUI();
@@ -307,7 +315,7 @@ export class Player {
 
   placeScaffolding() {
     if (this.crafting.inventory.scaffolding <= 0) {
-      this.onNotification('No Scaffolding in inventory! Craft at workbench [Tab].', 'red');
+      this.onNotification('Out of scaffolding. Press Tab to craft more.', 'red');
       return;
     }
 
@@ -324,7 +332,7 @@ export class Player {
       spawnPos.y += 1.5;
     } else {
       spawnPos = this.camera.position.clone().addScaledVector(this._scratchDir, 2.0);
-      spawnPos.y = Math.floor(this.camera.position.y / 1.5) * 1.5 + 0.75;
+      spawnPos.y = baseline(this.camera.position.y) + 0.75;
     }
 
     const scMesh = new THREE.Mesh(
@@ -356,7 +364,7 @@ export class Player {
 
   placeBeacon() {
     if ((this.crafting.inventory.beacons || 0) <= 0) {
-      this.onNotification('No Wall Beacons in inventory! Craft at workbench [Tab].', 'red');
+      this.onNotification('Out of trail beacons. Press Tab to craft more.', 'red');
       return;
     }
 
@@ -405,7 +413,7 @@ export class Player {
 
   placeJumpPad() {
     if ((this.crafting.inventory.jumppads || 0) <= 0) {
-      this.onNotification('No Jump Pads in inventory! Craft at workbench [Tab].', 'red');
+      this.onNotification('Out of jump pads. Press Tab to craft more.', 'red');
       return;
     }
 
@@ -414,7 +422,7 @@ export class Player {
     this._scratchDir.normalize();
 
     const spawnPos = this.camera.position.clone().addScaledVector(this._scratchDir, 1.6);
-    const currentFloorY = Math.floor(this.camera.position.y / 20.0) * 20.0;
+    const currentFloorY = baseline(this.camera.position.y);
     spawnPos.y = currentFloorY + 0.12;
 
     const padMesh = new THREE.Mesh(
@@ -460,7 +468,10 @@ export class Player {
     if (this.speedBuffTimer > 0) this.speedBuffTimer = Math.max(0, this.speedBuffTimer - dt);
     const buffMult = this.speedBuffTimer > 0 ? 1.15 : 1.0;
     const baseSpeed = input.isSprinting ? 6.2 : 3.8;
-    const speed = baseSpeed * this.speedMultiplier * buffMult;
+    const retreating = this.direction.z < 0 && this.entityManager?.entities.some(e =>
+      !e.dying && e.mesh.position.distanceToSquared(this.camera.position) <= 100);
+    this.backpedalTime = retreating ? this.backpedalTime+dt : 0;
+    const speed = backpedalSpeed(this.backpedalTime,baseSpeed) * this.speedMultiplier * buffMult;
 
     if (input.moveForward || input.moveBackward) {
       this.velocity.z -= this.direction.z * speed * 12.0 * dt;
@@ -482,16 +493,10 @@ export class Player {
     this._boxCenter.set(camPos.x, camPos.y - 0.70, camPos.z);
     this._playerBox.setFromCenterAndSize(this._boxCenter, this._boxSize);
 
-    const collidables = this.worldManager.getNearbyCollidables(camPos, 1, 0);
+    let collidables = this.worldManager.collisions.query(this._playerBox);
     let hitX = false;
     for (let i = 0; i < collidables.length; i++) {
       const col = collidables[i];
-      if (!col.userData?.bbox) continue;
-      if (Math.abs(col.position.x - camPos.x) > 3.5 ||
-          Math.abs(col.position.z - camPos.z) > 3.5 ||
-          Math.abs(col.position.y - camPos.y) > 3.5) {
-        continue;
-      }
       if (col.userData.bbox.intersectsBox(this._playerBox)) {
         if (!col.userData.bbox.intersectsBox(this._oldBox)) {
           hitX = true;
@@ -512,15 +517,10 @@ export class Player {
     this._boxCenter.set(camPos.x, camPos.y - 0.70, camPos.z);
     this._playerBox.setFromCenterAndSize(this._boxCenter, this._boxSize);
 
+    collidables = this.worldManager.collisions.query(this._playerBox);
     let hitZ = false;
     for (let i = 0; i < collidables.length; i++) {
       const col = collidables[i];
-      if (!col.userData?.bbox) continue;
-      if (Math.abs(col.position.x - camPos.x) > 3.5 ||
-          Math.abs(col.position.z - camPos.z) > 3.5 ||
-          Math.abs(col.position.y - camPos.y) > 3.5) {
-        continue;
-      }
       if (col.userData.bbox.intersectsBox(this._playerBox)) {
         if (!col.userData.bbox.intersectsBox(this._midBox)) {
           hitZ = true;
@@ -536,10 +536,26 @@ export class Player {
     // Chunk-local destructibles for vertical raycasts (current chunk + 1 above/below)
     const verticalCandidates = this.worldManager.getNearbyDestructibles(camPos, 0, 1);
 
+    // Include solid tops and undersides when a shaft opens into furniture
+    // or a partition. Consume this borrowed grid result before any other query.
+    const travel = this.velocity.y * dt;
+    this._playerBox.min.set(camPos.x-0.32,camPos.y-1.65+Math.min(0,travel),camPos.z-0.32);
+    this._playerBox.max.set(camPos.x+0.32,camPos.y+0.3+Math.max(0,travel),camPos.z+0.32);
+    let solidTop = -Infinity;
+    for (const col of this.worldManager.collisions.query(this._playerBox)) {
+      const box=col.userData.bbox;
+      if (!box.intersectsBox(this._playerBox)) continue;
+      if (box.max.y <= camPos.y-1.5) solidTop=Math.max(solidTop,box.max.y);
+      if (this.velocity.y>0 && box.min.y>=camPos.y+0.15) {
+        camPos.y=Math.min(camPos.y,box.min.y-0.3);
+        this.velocity.y=0;
+      }
+    }
+
     // Upward Ceiling / Head Collision
     if (this.velocity.y > 0) {
       this._upRay.set(camPos, this._upDir);
-      this._upRay.far = 0.55;
+      this._upRay.far = 0.3 + this.velocity.y * dt;
       const ceilHits = this._upRay.intersectObjects(verticalCandidates, false);
       for (let i = 0; i < ceilHits.length; i++) {
         const h = ceilHits[i];
@@ -564,7 +580,7 @@ export class Player {
       const h = floorHits[i];
       const obj = this._resolveHitObject(h);
       const type = obj ? obj.type : h.object.userData?.type;
-      if (type === 'floor' || type === 'subfloor' || type === 'subceiling' || type === 'ceiling') {
+      if (['floor','subfloor','subceiling','ceiling','fixture','stair'].includes(type) && this.velocity.y <= 0) {
         if (h.point.y <= camPos.y - 0.8) {
           foundFloorY = h.point.y + 1.6;
           break;
@@ -572,6 +588,8 @@ export class Player {
       }
     }
 
+    if (this.velocity.y<=0 && Number.isFinite(solidTop))
+      foundFloorY=Math.max(foundFloorY??-Infinity,solidTop+1.6);
     const nextY = camPos.y + this.velocity.y * dt;
 
     if (foundFloorY !== null && (camPos.y <= foundFloorY + 0.1 || nextY <= foundFloorY)) {
@@ -630,16 +648,16 @@ export class Player {
     // Camera walk bob + Viewmodel sway
     if (this.isOnGround && (input.moveForward || input.moveBackward || input.moveLeft || input.moveRight)) {
       this.cameraBobTimer += dt * (input.isSprinting ? 14 : 9);
-      camPos.y += Math.sin(this.cameraBobTimer) * 0.035;
+      if (!this.reducedMotion) camPos.y += Math.sin(this.cameraBobTimer) * 0.035;
       this.toolSwayTimer += dt * (input.isSprinting ? 12 : 8);
     } else {
       this.toolSwayTimer += dt * 1.5;
     }
 
     if (this.toolGroup) {
-      const swayX = Math.cos(this.toolSwayTimer * 0.5) * 0.012;
-      const swayY = Math.abs(Math.sin(this.toolSwayTimer)) * 0.014;
-      if (input.isMining) {
+      const swayX = this.reducedMotion ? 0 : Math.cos(this.toolSwayTimer * 0.5) * 0.012;
+      const swayY = this.reducedMotion ? 0 : Math.abs(Math.sin(this.toolSwayTimer)) * 0.014;
+      if (input.isMining && !this.reducedMotion) {
         this.toolSwingTimer += dt * 26.0;
         const jab = Math.sin(this.toolSwingTimer) * 0.055;
         this.toolGroup.position.set(
@@ -685,15 +703,39 @@ export class Player {
     if (this.fireCooldown > 0) this.fireCooldown = Math.max(0, this.fireCooldown - dt);
 
     const activeItem = this.inventoryManager ? this.inventoryManager.getActiveItem() : null;
+    this.camera.updateMatrixWorld();
+    this.raycaster.setFromCamera(this._centerNDC, this.camera);
+    const {origin, direction} = this.raycaster.ray;
+    const melee = !activeItem || activeItem.id === 'prybar';
+    const speed = ITEM_DEFS[activeItem?.id]?.speed;
+    const pierce = activeItem?.id === 'arc_rifle' && activeItem.level >= 8;
+    let enemy = (melee || speed) && firstEnemy(origin, direction, this.entityManager.entities,
+      melee ? 3.2 : speed * SHOT_LIFE);
+    const nearby = firstNearby(origin, direction, this.floatingPickups, this.magnetRange);
+    const portal = firstNearby(origin, direction, this.entityManager.portals, 5, Infinity, 1.15);
+    const far = Math.max(4, nearby?.distance || 0, pierce ? 0 : enemy?.distance || 0);
+    this.raycaster.far = far;
+    const meshes = far > 10 ? this.worldManager.getDestructibleMeshes()
+      : this.worldManager.getNearbyDestructibles(origin, 1, 1);
+    const hit = this.raycaster.intersectObjects(meshes, false)[0];
+    this.raycaster.far = 4;
+    const wall = hit?.distance ?? Infinity;
+    if (!pierce && enemy && enemy.distance >= wall) enemy = null;
+    const obj = hit && this._resolveHitObject(hit);
+    const action = surfaceAction(obj, wall, activeItem);
+    const pickup = nearby?.distance < wall ? nearby.item : null;
+    const hint = portal?.distance < wall ? 'WALK INTO VAULT' : action;
+    this.feedback?.aim(enemy?.ent, hint, pickup, melee, input.isMining);
+
     if (input.isMining && activeItem) {
       if ((activeItem.id === 'nailgun' || activeItem.id === 'arc_rifle') && this.projectileManager) {
         if (this.fireCooldown <= 0) {
           this.camera.getWorldDirection(this._scratchDir);
-          const origin = this._scratchVec.copy(this.camera.position).addScaledVector(this._scratchDir, 0.45);
+          const origin = this.camera.position;
           const cooldown = this.projectileManager.spawnProjectile(origin, this._scratchDir, activeItem, this);
           this.fireCooldown = Number.isFinite(cooldown) ? cooldown : 0.15;
           this.toolSwingTimer += 0.9;
-          if (this.toolGroup) {
+          if (this.toolGroup && !this.reducedMotion) {
             this.toolGroup.position.z += 0.075;
             this.toolGroup.rotation.x += 0.22;
           }
@@ -706,51 +748,43 @@ export class Player {
           this.projectileManager.spawnBreachingCharge(origin, this._scratchDir);
           this.inventoryManager.consumeChargeAtActive(this);
           this.fireCooldown = 0.45;
-          this.onNotification('BREACHING CHARGE PLANTED — STAND CLEAR!', 'amber');
+          this.onNotification('Charge live · Stand clear!', 'amber');
         }
       }
     }
 
-    // Melee hit check against active entities when swinging Prybar / default tool
-    if (input.isMining && (!activeItem || activeItem.id === 'prybar') && this.entityManager && this.fireCooldown <= 0) {
-      this.camera.getWorldDirection(this._scratchDir);
-      const meleeDmg = ((this.harvestPower * 0.85) + (activeItem ? (activeItem.level - 1) * 8 : 0)) * (this.weaponDamageBonus || 1.0);
-      if (this.entityManager.tryMeleeHit(this.camera.position, this._scratchDir, 3.2, meleeDmg, this, particleEmitter)) {
-        this.fireCooldown = 0.24;
-      }
+    if (enemy && melee && input.isMining && this.fireCooldown <= 0) {
+      const { damage } = getWeaponStats(activeItem || {id: 'prybar'}, this);
+      this.entityManager.damageEntity(enemy.ent, damage, this, particleEmitter);
+      this.fireCooldown = 0.24;
     }
 
-    this.raycaster.setFromCamera(this._centerNDC, this.camera);
-    const destructibles = this.worldManager.getNearbyDestructibles(this.camera.position, 1, 1);
-    const hits = this.raycaster.intersectObjects(destructibles, false);
+    if (enemy && this.feedback?.settings.bars !== false) {
+      this.updateTargetHUD(enemy.ent);
+    } else if (!enemy && action && hint === action && !pickup) {
+      this.updateTargetHUD(obj);
+    } else {
+      this.hideTargetHUD();
+    }
 
-    if (hits.length > 0 && hits[0].distance < 3.8) {
-      const hit = hits[0];
+    if (!enemy && action && melee) {
       const mesh = hit.object;
-      const worldObj = this._resolveHitObject(hit);
+      const worldObj = obj;
       const isInstanced = (hit.instanceId !== undefined && mesh.userData?.instances);
       const rootMesh = isInstanced ? null : (mesh.userData?.rootMesh || mesh);
 
-      if (!worldObj || worldObj.hp <= 0 || worldObj.destroyed) {
-        this._restoreInstancedRattle();
-        this.hideTargetHUD();
-        return;
-      }
-
-      this.updateTargetHUD(worldObj);
-
-      if (input.isMining && (!activeItem || activeItem.id === 'prybar')) {
+      if (input.isMining) {
         if (worldObj.requiresExplosive) {
           if (this.fireCooldown <= 0) {
             this.fireCooldown = 0.6;
-            this.onNotification('[REINFORCED — USE BREACHING CHARGE]', 'red');
-            if (this.audio) this.audio.playHitSound('concrete');
+            this.onNotification('Reinforced · Requires a breaching charge', 'red');
+            if (this.audio) this.audio.playHitSound('concrete', hit.point);
           }
           return;
         }
         this.currentTarget = rootMesh;
 
-        let power = this.harvestPower;
+        let power = this.harvestPower * (this.entityManager?.director?.drillMultiplier(this) ?? 1);
         if (this.thermalOverclock && this.lanternOn) power *= 1.3;
         const t = worldObj.type;
         if (this.strataBoreMultiplier > 1.0 && (t === 'floor' || t === 'subfloor' || t === 'ceiling' || t === 'subceiling')) {
@@ -769,7 +803,7 @@ export class Player {
         }
 
         if (Math.random() < 0.28 && this.audio) {
-          this.audio.playHitSound(worldObj.type || 'drywall');
+          this.audio.playHitSound(worldObj.type || 'drywall', hit.point);
         }
 
         // Visual rattle + micro camera shake
@@ -827,7 +861,6 @@ export class Player {
       }
     } else {
       this._restoreInstancedRattle();
-      this.hideTargetHUD();
       if (this.currentTarget && this.currentTarget.scale) {
         this.currentTarget.scale.set(1, 1, 1);
       }
@@ -838,7 +871,7 @@ export class Player {
     const rootMesh = mesh ? (mesh.userData?.rootMesh || mesh) : null;
     const originPos = hitPoint || worldObj.position || (rootMesh ? rootMesh.position : this.camera.position);
 
-    if (this.audio) this.audio.playBreakSound(worldObj.type || 'drywall');
+    if (this.audio) this.audio.playBreakSound(worldObj.type || 'drywall', hitPoint);
     if (particleEmitter) particleEmitter(originPos, 24, 0xffde7a);
     if (onShake) onShake(0.32);
 
@@ -862,6 +895,7 @@ export class Player {
       }
     }
 
+    this.feedback?.count('Dismantled');
     this.spawnPickups(originPos, drops);
 
     const xpEarned = worldObj.xp || 10;
@@ -869,7 +903,8 @@ export class Player {
 
     if (worldObj.isLight || worldObj.type === 'fixture') {
       if (worldObj.lightDesc) worldObj.lightDesc.alive = false;
-      this.onNotification('LIGHT FIXTURE DESTROYED - SECTOR UNLIT', 'red');
+      this.entityManager?.director?.trip();
+      this.onNotification('Fixture offline', 'amber');
     }
 
     // Remove from world cleanly (supports both instanced WorldObject and standalone Mesh)
@@ -949,6 +984,7 @@ export class Player {
         mesh.position.addScaledVector(this._scratchVec, this.magnetSpeed * dt);
 
         if (dist < 0.6) {
+          this.feedback?.count('Salvage', p.quantity);
           this.crafting.addResource(p.type, p.quantity);
           if (this.audio) this.audio.playPickupSound();
           this.onNotification(`+${p.quantity} ${p.type.toUpperCase()}`, 'green');
@@ -971,7 +1007,7 @@ export class Player {
     }
 
     const suffix = obj.requiresExplosive ? ' [REINFORCED]' : '';
-    const titleText = `${obj.title || 'Target'} [${Math.ceil(obj.hp)}/${Math.ceil(obj.maxHp)}]${suffix}`;
+    const titleText = `${obj.title || obj.name || 'Target'} [${Math.ceil(obj.hp)}/${Math.ceil(obj.maxHp)}]${suffix}`;
     if (titleText !== this._lastTargetText) {
       this._targetTitleEl.innerText = titleText;
       this._lastTargetText = titleText;

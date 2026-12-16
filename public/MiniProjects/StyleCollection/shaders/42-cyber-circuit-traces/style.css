@@ -1,0 +1,146 @@
+* {
+  box-sizing: border-box;
+  margin: 0;
+  padding: 0;
+}
+
+html,
+body {
+  width: 100%;
+  min-height: 100%;
+  background: #061310;
+  color: #e9f7f1;
+  font-family: "Inter", -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
+  overflow-x: hidden;
+}
+
+#gl-canvas {
+  position: fixed;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  display: block;
+  z-index: 0;
+}
+
+body.css-fallback #gl-canvas {
+  display: none;
+}
+
+body.css-fallback {
+  background:
+    repeating-linear-gradient(90deg, rgba(206, 134, 62, 0.1) 0 2px, transparent 2px 36px),
+    repeating-linear-gradient(0deg, rgba(206, 134, 62, 0.1) 0 2px, transparent 2px 36px),
+    #061813;
+}
+
+.pcb-stage {
+  position: relative;
+  z-index: 1;
+  min-height: 100vh;
+  max-width: 1120px;
+  margin: 0 auto;
+  padding: 88px 24px 120px;
+  display: flex;
+  flex-direction: column;
+  justify-content: center;
+  gap: 44px;
+}
+
+.pcb-header {
+  max-width: 620px;
+  background: rgba(5, 19, 15, 0.72);
+  border: 1px solid rgba(224, 156, 84, 0.28);
+  border-radius: 16px;
+  padding: 24px 28px;
+  backdrop-filter: blur(10px);
+  -webkit-backdrop-filter: blur(10px);
+}
+
+.pcb-kicker {
+  display: block;
+  font-family: "JetBrains Mono", ui-monospace, monospace;
+  font-size: 11px;
+  letter-spacing: 0.18em;
+  color: #f3b267;
+  margin-bottom: 10px;
+}
+
+.pcb-header h1 {
+  font-size: clamp(2rem, 4.3vw, 3.2rem);
+  font-weight: 700;
+  letter-spacing: -0.03em;
+  margin-bottom: 10px;
+}
+
+.pcb-header p {
+  font-size: 14.5px;
+  line-height: 1.6;
+  color: rgba(215, 238, 229, 0.78);
+}
+
+.module-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(235px, 1fr));
+  gap: 20px;
+}
+
+.pcb-card {
+  position: relative;
+  padding: 22px;
+  border-radius: 14px;
+  background: rgba(6, 22, 18, 0.8);
+  border: 1px solid rgba(224, 156, 84, 0.25);
+  backdrop-filter: blur(10px);
+  -webkit-backdrop-filter: blur(10px);
+  cursor: pointer;
+  transition: transform 0.2s ease, border-color 0.2s ease, box-shadow 0.2s ease;
+}
+
+.pcb-card:hover,
+.pcb-card.is-active {
+  transform: translateY(-4px);
+  border-color: rgba(66, 245, 210, 0.75);
+  box-shadow: 0 12px 34px rgba(0, 0, 0, 0.45), 0 0 24px rgba(66, 245, 210, 0.22);
+}
+
+.card-top {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  margin-bottom: 14px;
+}
+
+.bus-tag {
+  font-family: "JetBrains Mono", ui-monospace, monospace;
+  font-size: 11px;
+  letter-spacing: 0.1em;
+  color: #e8a75c;
+}
+
+.led-dot {
+  width: 8px;
+  height: 8px;
+  border-radius: 50%;
+  background: rgba(66, 245, 210, 0.3);
+  transition: background 0.2s ease, box-shadow 0.2s ease;
+}
+
+.pcb-card:hover .led-dot,
+.pcb-card.is-active .led-dot {
+  background: #42f5d2;
+  box-shadow: 0 0 12px #42f5d2;
+}
+
+.pcb-card h2 {
+  font-size: 18px;
+  font-weight: 600;
+  margin-bottom: 8px;
+  color: #f4fffb;
+}
+
+.pcb-card p {
+  font-size: 13.5px;
+  line-height: 1.55;
+  color: rgba(200, 226, 216, 0.76);
+}

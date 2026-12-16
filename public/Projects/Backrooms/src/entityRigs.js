@@ -317,6 +317,7 @@ export function animateOrganEntity(rig, time, moveSpeed = 1.0, state = {}) {
   if (!rig || !rig.joints) return;
   const isAttacking = typeof state === 'boolean' ? state : (state.attackProgress > 0);
   const attackP = typeof state === 'object' ? (state.attackProgress || 0) : (state ? 0.5 : 0);
+  const charge = state.charge || 0;
   const hitP = typeof state === 'object' ? (state.hitProgress || 0) : 0;
   const deathP = typeof state === 'object' ? (state.deathProgress || 0) : 0;
 
@@ -328,9 +329,9 @@ export function animateOrganEntity(rig, time, moveSpeed = 1.0, state = {}) {
   } else {
     const lunge = attackP > 0 ? Math.sin(attackP * Math.PI) * 0.38 : 0;
     const flinch = hitP > 0 ? -Math.sin(hitP * Math.PI) * 0.36 : 0;
-    rig.root.rotation.x = lunge + flinch;
+    rig.root.rotation.x = lunge + flinch - charge*0.32;
     rig.root.rotation.z = hitP > 0 ? (Math.random() - 0.5) * 0.14 : 0;
-    rig.root.scale.set(1, 1, 1);
+    rig.root.scale.set(1+charge*0.12, 1-charge*0.25, 1);
   }
 
   const stride = time * (3.2 + moveSpeed * 0.7);

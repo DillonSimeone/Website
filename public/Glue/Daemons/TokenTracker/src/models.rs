@@ -74,6 +74,16 @@ pub struct TokenStats {
     pub by_model: HashMap<String, ModelStats>,
 }
 
+#[derive(Debug, Clone, Default)]
+pub struct CacheMissStats {
+    pub total_misses: u64,
+    pub uncached_tokens_burned: u64,
+    pub replica_hop_misses: u64, // < 60s since previous turn
+    pub short_gap_misses: u64,   // 60s..300s
+    pub idle_misses: u64,        // >= 300s
+    pub largest_miss_tokens: u64,
+}
+
 #[derive(Debug, Clone, Serialize, Deserialize, Default)]
 pub struct SourceScanState {
     #[serde(default)]
@@ -173,6 +183,60 @@ pub fn compute_stats(
         m.turns += 1;
     }
     stats.total_tokens = stats.total_prompt + stats.total_output;
+    stats
+}
+
+const MISS_MIN_PREV_CTX: u64 = 20_000;
+const MISS_MIN_UNCACHED: u64 = 20_000;
+
+/// Detect mid-session cache misses where a conversation with >= 20k prior prompt
+/// context suddenly drops to 0 (or < 10%) cached tokens and re-bills >= 20k uncached.
+/// Assumes `entries` is sorted ascending by timestamp (as guaranteed by `merge_entries`).
+pub fn compute_cache_misses(
+    entries: &[TokenEntry],
+    since: Option<DateTime<Utc>>,
+    until: Option<DateTime<Utc>>,
+    provider: Option<&str>,
+) -> CacheMissStats {
+    let mut stats = CacheMissStats::default();
+    let mut prev_by_conv: HashMap<(&str, &str), (u64, u64, DateTime<Utc>)> = HashMap::new();
+
+    for entry in entries {
+        if let Some(p) = provider {
+            if entry.provider != p {
+                continue;
+            }
+        }
+        let key = (entry.provider.as_str(), entry.conversation_id.as_str());
+        let uncached = entry.prompt_tokens.saturating_sub(entry.cached_tokens);
+
+        if let Some(&(prev_prompt, prev_cached, prev_ts)) = prev_by_conv.get(&key) {
+            let in_window = since.map_or(true, |s| entry.timestamp >= s)
+                && until.map_or(true, |u| entry.timestamp <= u);
+
+            let cache_dropped = (entry.cached_tokens == 0 && prev_cached > 0)
+                || (prev_cached >= MISS_MIN_PREV_CTX && entry.cached_tokens < prev_cached / 10);
+
+            if in_window && prev_prompt >= MISS_MIN_PREV_CTX && cache_dropped && uncached >= MISS_MIN_UNCACHED {
+                stats.total_misses += 1;
+                stats.uncached_tokens_burned += uncached;
+                if uncached > stats.largest_miss_tokens {
+                    stats.largest_miss_tokens = uncached;
+                }
+                let gap_secs = (entry.timestamp - prev_ts).num_seconds();
+                if gap_secs < 60 {
+                    stats.replica_hop_misses += 1;
+                } else if gap_secs < 300 {
+                    stats.short_gap_misses += 1;
+                } else {
+                    stats.idle_misses += 1;
+                }
+            }
+        }
+
+        prev_by_conv.insert(key, (entry.prompt_tokens, entry.cached_tokens, entry.timestamp));
+    }
+
     stats
 }
 

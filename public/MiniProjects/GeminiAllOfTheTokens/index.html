@@ -1,0 +1,77 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Google Free Compute &amp; AI Pool Map</title>
+  <link rel="stylesheet" href="style.css" />
+</head>
+<body>
+  <canvas id="nebula-canvas" aria-hidden="true"></canvas>
+  <div class="butterfly-layer" aria-hidden="true">
+    <img class="butterfly-img" src="butterfly-bg.png" alt="" />
+    <div class="butterfly-rainbow"></div>
+  </div>
+
+  <div id="app" class="app-shell">
+    <!-- Top Intro Bar -->
+    <header class="hud-bar">
+      <p class="hud-intro">
+        Google offers multiple free compute and AI token pools, and each pool's usage is tracked separately. Click any node to zoom in for setup steps, ToS red lines, and project ideas; hover a node to see data flow directions and how it bridges to your PC, GitHub, or Antigravity.
+      </p>
+    </header>
+
+    <!-- Constellation Overview -->
+    <div id="stage-viewport" class="stage-viewport">
+      <main id="constellation-stage" class="constellation-stage" aria-label="Google AI Pools Constellation">
+        <svg id="constellation-lines" class="constellation-lines" viewBox="0 0 1000 620" preserveAspectRatio="none" aria-hidden="true"></svg>
+        <div id="labels-layer" class="labels-layer" aria-hidden="true"></div>
+        <div id="nodes-layer" class="nodes-layer"></div>
+      </main>
+    </div>
+
+    <!-- Zoomed-In Pool Inspector -->
+    <section id="detail-overlay" class="detail-overlay" aria-hidden="true" role="dialog" aria-modal="true" aria-labelledby="detail-title">
+      <div class="detail-card">
+        <div class="detail-header">
+          <div class="detail-title-wrap">
+            <span id="detail-badge" class="pool-badge">POOL</span>
+            <div>
+              <h2 id="detail-title">Pool Name</h2>
+              <p id="detail-tagline" class="detail-tagline"></p>
+            </div>
+          </div>
+
+          <div class="detail-actions">
+            <a id="detail-launch-link" class="launch-link" href="#" target="_blank" rel="noopener noreferrer">
+              Open Service ↗
+            </a>
+            <button id="close-detail-btn" class="close-btn" type="button" aria-label="Zoom back out to constellation">
+              ✕ Back
+            </button>
+          </div>
+        </div>
+
+        <!-- Fixed Section Jump Header -->
+        <nav class="detail-tabs" aria-label="Pool sections">
+          <button class="tab-btn is-active" type="button" data-section="setup">Setup (CLI / MCP / Keys)</button>
+          <button class="tab-btn" type="button" data-section="tos">ToS Red Lines</button>
+          <button class="tab-btn" type="button" data-section="projects">Project Ideas</button>
+        </nav>
+
+        <!-- Scrollable Body -->
+        <div id="detail-body" class="detail-body"></div>
+
+        <!-- Footer Navigation -->
+        <footer class="detail-footer">
+          <button id="prev-pool-btn" class="nav-btn" type="button">← Previous</button>
+          <button id="footer-close-btn" class="nav-btn footer-close-btn" type="button" aria-label="Close pop-up">✕ Close</button>
+          <button id="next-pool-btn" class="nav-btn" type="button">Next →</button>
+        </footer>
+      </div>
+    </section>
+  </div>
+
+  <script src="script.js"></script>
+</body>
+</html>

@@ -1,0 +1,57 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Kinetic Marquee Warp</title>
+  <link rel="stylesheet" href="../shared/kinetic-demo-ui.css" />
+  <link rel="stylesheet" href="./style.css" />
+</head>
+<body>
+  <main class="stage" id="stage" aria-label="Kinetic marquee stage">
+    <header class="stage-header">
+      <div class="header-left">
+        <h1>Kinetic Marquee Warp</h1>
+        <p>Scroll the wheel or drag across the canvas to accelerate, reverse, and shear the typographic ribbons.</p>
+      </div>
+      <div class="telemetry" aria-live="polite">
+        <div class="metric">
+          <span class="metric-label">Velocity</span>
+          <span class="metric-value" id="velReadout">0 px/s</span>
+        </div>
+        <div class="metric">
+          <span class="metric-label">Shear</span>
+          <span class="metric-value" id="skewReadout">0.0 deg</span>
+        </div>
+        <div class="metric">
+          <span class="metric-label">Vector</span>
+          <span class="metric-value" id="dirReadout">FWD</span>
+        </div>
+      </div>
+    </header>
+
+    <section class="ribbons" id="ribbons">
+      <div class="ribbon ribbon--solid" data-dir="1" data-scale="1.0">
+        <div class="ribbon-track"></div>
+      </div>
+      <div class="ribbon ribbon--outline" data-dir="-1" data-scale="1.15">
+        <div class="ribbon-track"></div>
+      </div>
+      <div class="ribbon ribbon--accent" data-dir="1" data-scale="0.92">
+        <div class="ribbon-track"></div>
+      </div>
+      <div class="ribbon ribbon--muted" data-dir="-1" data-scale="1.08">
+        <div class="ribbon-track"></div>
+      </div>
+    </section>
+
+    <footer class="stage-hint">
+      <span>Drag horizontally or scroll vertically</span>
+      <span class="hint-sep">/</span>
+      <span id="activeWord">Click any phrase to inject a kinetic pulse</span>
+    </footer>
+  </main>
+
+  <script type="module" src="./script.js"></script>
+</body>
+</html>

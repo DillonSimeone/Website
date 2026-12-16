@@ -1,0 +1,376 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>rustyCaller - Autonomous Voice Bridge</title>
+  <style>
+    :root {
+      --bg: #0b0f14;
+      --panel: #121821;
+      --panel-2: #18212d;
+      --border: #263244;
+      --text: #e6edf3;
+      --muted: #8b9bb0;
+      --accent: #38bdf8;
+      --ok: #22c55e;
+      --warn: #f59e0b;
+      --err: #ef4444;
+    }
+    * { box-sizing: border-box; }
+    body {
+      margin: 0;
+      font-family: "Segoe UI", system-ui, -apple-system, sans-serif;
+      background: var(--bg);
+      color: var(--text);
+      line-height: 1.45;
+    }
+    header {
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      padding: 14px 20px;
+      background: var(--panel);
+      border-bottom: 1px solid var(--border);
+    }
+    .brand { font-weight: 700; font-size: 18px; letter-spacing: 0.4px; }
+    .brand span { color: var(--accent); }
+    .pill {
+      display: inline-flex;
+      align-items: center;
+      gap: 8px;
+      padding: 5px 12px;
+      border-radius: 999px;
+      background: var(--panel-2);
+      border: 1px solid var(--border);
+      font-size: 12px;
+      color: var(--muted);
+    }
+    .dot { width: 8px; height: 8px; border-radius: 50%; background: var(--muted); }
+    .dot.ok { background: var(--ok); }
+    .dot.busy { background: var(--warn); }
+    .dot.err { background: var(--err); }
+    main {
+      display: grid;
+      grid-template-columns: 360px 1fr 340px;
+      gap: 14px;
+      padding: 14px;
+      height: calc(100vh - 58px);
+    }
+    .card {
+      background: var(--panel);
+      border: 1px solid var(--border);
+      border-radius: 10px;
+      padding: 14px;
+      display: flex;
+      flex-direction: column;
+      min-height: 0;
+    }
+    h2 {
+      margin: 0 0 10px 0;
+      font-size: 13px;
+      text-transform: uppercase;
+      letter-spacing: 0.8px;
+      color: var(--muted);
+    }
+    label { display: block; font-size: 12px; color: var(--muted); margin: 8px 0 4px; }
+    input, textarea, select {
+      width: 100%;
+      background: var(--bg);
+      color: var(--text);
+      border: 1px solid var(--border);
+      border-radius: 6px;
+      padding: 8px 10px;
+      font-size: 13px;
+      font-family: inherit;
+    }
+    textarea { resize: vertical; font-family: Consolas, monospace; font-size: 12px; }
+    .row { display: flex; gap: 8px; margin-top: 10px; }
+    button {
+      flex: 1;
+      padding: 9px 12px;
+      border-radius: 6px;
+      border: 1px solid var(--border);
+      background: var(--panel-2);
+      color: var(--text);
+      font-weight: 600;
+      font-size: 13px;
+      cursor: pointer;
+    }
+    button:hover { border-color: var(--accent); }
+    button.primary { background: #0284c7; border-color: #0284c7; color: #fff; }
+    button.danger { background: #991b1b; border-color: #991b1b; color: #fff; }
+    button:disabled { opacity: 0.5; cursor: not-allowed; }
+    .transcript {
+      flex: 1;
+      overflow-y: auto;
+      background: var(--bg);
+      border: 1px solid var(--border);
+      border-radius: 8px;
+      padding: 12px;
+      display: flex;
+      flex-direction: column;
+      gap: 10px;
+    }
+    .msg {
+      padding: 9px 12px;
+      border-radius: 8px;
+      max-width: 88%;
+      font-size: 13px;
+    }
+    .msg.caller { align-self: flex-start; background: var(--panel-2); border: 1px solid var(--border); }
+    .msg.agent { align-self: flex-end; background: #0c2d48; border: 1px solid #0369a1; }
+    .meta { font-size: 11px; color: var(--muted); margin-bottom: 3px; }
+    .notepad-box {
+      flex: 1;
+      overflow-y: auto;
+      background: var(--bg);
+      border: 1px solid var(--border);
+      border-radius: 8px;
+      padding: 10px;
+      font-family: Consolas, monospace;
+      font-size: 12px;
+      white-space: pre-wrap;
+    }
+    .metrics {
+      display: grid;
+      grid-template-columns: repeat(3, 1fr);
+      gap: 8px;
+      margin-bottom: 10px;
+    }
+    .metric {
+      background: var(--bg);
+      border: 1px solid var(--border);
+      border-radius: 6px;
+      padding: 8px;
+      text-align: center;
+    }
+    .metric .val { font-size: 16px; font-weight: 700; color: var(--accent); }
+    .metric .lbl { font-size: 11px; color: var(--muted); }
+  </style>
+</head>
+<body>
+  <header>
+    <div class="brand">rusty<span>Caller</span> <small style="color:var(--muted);font-weight:400;">Stateless Call Agent + Notepad</small></div>
+    <div class="pill">
+      <span id="statusDot" class="dot"></span>
+      <span id="statusText">IDLE</span>
+    </div>
+  </header>
+
+  <main>
+    <section class="card">
+      <h2>Call Setup</h2>
+      <label>Target Phone Number</label>
+      <input id="phoneNumber" value="+1 (800) 555-0199 (Example Bank)" />
+
+      <label>Call Goal</label>
+      <textarea id="callGoal" rows="3">Change the PIN on my bank card to 1001, then confirm it is updated and report back.</textarea>
+
+      <label>User Data / Verification Facts (JSON)</label>
+      <textarea id="userData" rows="5">{
+  "account_number": "4829-1039-7741",
+  "card_number": "4532-8810-2294-6105",
+  "desired_pin": "1001"
+}</textarea>
+
+      <label>Unsloth Loaded Model (127.0.0.1:8888)</label>
+      <select id="modelSelect"></select>
+
+      <div class="row">
+        <button id="warmupBtn" onclick="warmupModel()">Warmup Ping</button>
+        <button id="simBtn" class="primary" onclick="runBankSim()">Run Bank Sim</button>
+      </div>
+      <div class="row">
+        <button id="callBtn" onclick="startCall()">Start Live Call</button>
+        <button id="hangupBtn" class="danger" onclick="hangupCall()" disabled>Hang Up</button>
+      </div>
+      <p style="font-size:11px;color:var(--muted);margin-top:10px;">
+        Audio routing note: Google Voice + speech-bridge IPC hooks plug into <code>/api/turn</code>. Use <b>Run Bank Sim</b> or type caller lines below to test model latency right now.
+      </p>
+    </section>
+
+    <section class="card">
+      <h2>Live Call Transcript</h2>
+      <div class="metrics">
+        <div class="metric"><div class="val" id="mWarmup">--</div><div class="lbl">Warmup (ms)</div></div>
+        <div class="metric"><div class="val" id="mSpeak">--</div><div class="lbl">Speak-Ready (ms)</div></div>
+        <div class="metric"><div class="val" id="mTotal">--</div><div class="lbl">Turn Total (ms)</div></div>
+      </div>
+      <div id="transcript" class="transcript"></div>
+      <div class="row">
+        <input id="manualCaller" placeholder="Simulate what the other party says, then press Enter or Send..." onkeydown="if(event.key==='Enter') sendManualTurn()" />
+        <button style="flex:0 0 90px;" onclick="sendManualTurn()">Send</button>
+      </div>
+    </section>
+
+    <section class="card">
+      <h2>Agentic Notepad</h2>
+      <div id="notepadView" class="notepad-box">{}</div>
+      <h2 style="margin-top:12px;">Saved Benchmarks</h2>
+      <div id="benchView" class="notepad-box" style="max-height:180px;">Loading...</div>
+    </section>
+  </main>
+
+  <script>
+    const BANK_SCRIPT = [
+      "Thank you for calling First Example Bank automated card services. How can I help you today?",
+      "I can help you change your debit card PIN. First, please state your account number.",
+      "Thank you. Now please provide the 16-digit number on your bank card.",
+      "Got it, your identity is verified. What 4-digit PIN would you like to set?",
+      "Your new PIN 1001 has been set and is active immediately. Is there anything else I can help you with?"
+    ];
+
+    let callActive = false;
+    let notepad = { step: "idle", verified_account: false, verified_card: false, pin_updated: false, notes: "" };
+
+    function setStatus(text, cls) {
+      document.getElementById("statusText").textContent = text;
+      document.getElementById("statusDot").className = "dot " + (cls || "");
+    }
+
+    function addMsg(role, text, meta) {
+      const box = document.getElementById("transcript");
+      const div = document.createElement("div");
+      div.className = "msg " + role;
+      div.innerHTML = `<div class="meta">${meta}</div><div>${text.replace(/</g, "&lt;")}</div>`;
+      box.appendChild(div);
+      box.scrollTop = box.scrollHeight;
+    }
+
+    function renderNotepad() {
+      document.getElementById("notepadView").textContent = JSON.stringify(notepad, null, 2);
+    }
+
+    async function loadModels() {
+      const sel = document.getElementById("modelSelect");
+      try {
+        const res = await fetch("/api/models");
+        const data = await res.json();
+        const models = data.data || [];
+        sel.innerHTML = "";
+        models.sort((a, b) => (b.loaded ? 1 : 0) - (a.loaded ? 1 : 0));
+        for (const m of models) {
+          const opt = document.createElement("option");
+          opt.value = m.id;
+          opt.textContent = (m.loaded ? "[LOADED] " : "") + m.id;
+          sel.appendChild(opt);
+        }
+      } catch (e) {
+        sel.innerHTML = `<option value="">Unsloth offline (${e})</option>`;
+      }
+    }
+
+    async function loadBenchmarks() {
+      const box = document.getElementById("benchView");
+      try {
+        const res = await fetch("/api/benchmarks");
+        const data = await res.json();
+        const lines = (data.reports || []).map(r => {
+          const d = r.data;
+          return `${r.file}\n  model: ${d.model}\n  warmup: ${d.warmup_ms ?? "none"} ms\n  avg_ttft: ${d.avg_ttft_ms} ms | speak_ready: ${d.avg_speak_ready_ms ?? "--"} ms | total: ${d.avg_total_ms} ms`;
+        });
+        box.textContent = lines.length ? lines.join("\n\n") : "No benchmark reports yet.";
+      } catch (e) {
+        box.textContent = "Error loading benchmarks: " + e;
+      }
+    }
+
+    async function warmupModel() {
+      const model = document.getElementById("modelSelect").value;
+      setStatus("WARMING UP...", "busy");
+      const res = await fetch("/api/warmup", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ model })
+      });
+      const data = await res.json();
+      if (data.ok) {
+        document.getElementById("mWarmup").textContent = Math.round(data.warmup_ms);
+        setStatus("WARM / READY", "ok");
+      } else {
+        setStatus("WARMUP ERROR", "err");
+      }
+    }
+
+    function resetCallState() {
+      document.getElementById("transcript").innerHTML = "";
+      notepad = { step: "call_started", verified_account: false, verified_card: false, pin_updated: false, notes: "Call started." };
+      renderNotepad();
+    }
+
+    function startCall() {
+      callActive = true;
+      resetCallState();
+      document.getElementById("callBtn").disabled = true;
+      document.getElementById("hangupBtn").disabled = false;
+      setStatus("IN CALL: " + document.getElementById("phoneNumber").value, "ok");
+    }
+
+    function hangupCall() {
+      callActive = false;
+      document.getElementById("callBtn").disabled = false;
+      document.getElementById("hangupBtn").disabled = true;
+      setStatus("CALL ENDED", "");
+    }
+
+    async function processTurn(callerText) {
+      const model = document.getElementById("modelSelect").value;
+      const goal = document.getElementById("callGoal").value;
+      let userData = {};
+      try { userData = JSON.parse(document.getElementById("userData").value); } catch {}
+
+      addMsg("caller", callerText, "CALLER");
+      setStatus("THINKING...", "busy");
+
+      const res = await fetch("/api/turn", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ model, goal, user_data: userData, notepad, caller_said: callerText })
+      });
+      const data = await res.json();
+      if (data.error) {
+        addMsg("agent", "Error: " + data.error, "SYSTEM");
+        setStatus("ERROR", "err");
+        return "error";
+      }
+
+      notepad = data.notepad || notepad;
+      renderNotepad();
+      document.getElementById("mSpeak").textContent = Math.round(data.speak_ready_ms);
+      document.getElementById("mTotal").textContent = Math.round(data.total_ms);
+
+      addMsg("agent", data.spoken_reply, `AGENT | TTFT ${Math.round(data.ttft_ms)} ms | Speak ${Math.round(data.speak_ready_ms)} ms | Total ${Math.round(data.total_ms)} ms`);
+      setStatus(data.status === "completed" ? "GOAL COMPLETED" : "IN CALL", data.status === "completed" ? "ok" : "busy");
+      return data.status;
+    }
+
+    async function sendManualTurn() {
+      const inp = document.getElementById("manualCaller");
+      const text = inp.value.trim();
+      if (!text) return;
+      inp.value = "";
+      if (!callActive) startCall();
+      await processTurn(text);
+    }
+
+    async function runBankSim() {
+      document.getElementById("simBtn").disabled = true;
+      startCall();
+      await warmupModel();
+      for (const line of BANK_SCRIPT) {
+        if (!callActive) break;
+        const st = await processTurn(line);
+        if (st === "completed") break;
+      }
+      hangupCall();
+      setStatus("SIMULATION COMPLETE", "ok");
+      document.getElementById("simBtn").disabled = false;
+    }
+
+    loadModels();
+    loadBenchmarks();
+    renderNotepad();
+  </script>
+</body>
+</html>

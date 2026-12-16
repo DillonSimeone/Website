@@ -9,7 +9,7 @@ export class ProgressionSystem {
 
     this.level = 1;
     this.xp = 0;
-    this.baseXp = 60;
+    this.baseXp = 150;
     this.xpNext = this.calculateNextThreshold(1);
     this.xpMultiplier = 1.0;
 

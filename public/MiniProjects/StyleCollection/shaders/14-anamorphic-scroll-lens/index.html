@@ -1,0 +1,60 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>14 - Chromatic Lens & Anamorphic Bloom Scroll</title>
+  <link rel="stylesheet" href="../shared/shader-hud.css" />
+  <link rel="stylesheet" href="style.css" />
+</head>
+<body>
+  <canvas id="lens-canvas" aria-hidden="true"></canvas>
+
+  <nav class="lens-topbar" aria-label="Editorial chapters">
+    <div class="lens-brand">
+      <span class="lens-badge">ANAMORPHIC 2.39:1</span>
+      <span class="lens-meter" id="vel-meter">VEL 0 px/s</span>
+    </div>
+    <div class="lens-nav-actions">
+      <button type="button" class="l-btn" data-jump="0">01 Optics</button>
+      <button type="button" class="l-btn" data-jump="0.33">02 Aperture</button>
+      <button type="button" class="l-btn" data-jump="0.66">03 Dispersion</button>
+      <button type="button" class="l-btn" data-jump="1">04 Streak</button>
+      <button type="button" class="l-btn l-btn-accent" id="btn-whip">Whip Scroll</button>
+    </div>
+  </nav>
+
+  <!-- Native scroll container + CSS fallback editorial layout -->
+  <main class="editorial-scroll" id="editorial-scroll">
+    <section class="ed-chapter">
+      <span class="ed-kicker">CHAPTER 01 / CYLINDRICAL OPTICS</span>
+      <h1>Anamorphic Scroll Lens</h1>
+      <p>Scroll briskly up or down to drive the GPU optical shader. High scroll velocity engages barrel curvature, radial RGB dispersion, and wide horizontal cyan-amber anamorphic streaks. Pause to watch the frame lock back to razor-sharp clarity.</p>
+      <div class="ed-plate plate-1"><span>F/1.4 CINEMA ELEMENT</span></div>
+    </section>
+
+    <section class="ed-chapter">
+      <span class="ed-kicker">CHAPTER 02 / BARREL CURVATURE</span>
+      <h2>Radial Lens Warping</h2>
+      <p>UV coordinates bend outward proportionally to squared radial distance and smoothed scroll momentum, compressing peripheral typography like a wide-angle prime lens in motion.</p>
+      <div class="ed-plate plate-2"><span>BARREL K1 POLYNOMIAL</span></div>
+    </section>
+
+    <section class="ed-chapter">
+      <span class="ed-kicker">CHAPTER 03 / CHROMATIC FRINGE</span>
+      <h2>Spectral Channel Split</h2>
+      <p>Red, green, and blue channels sample slightly offset radial radii during velocity spikes, producing optical fringing that vanishes completely at rest.</p>
+      <div class="ed-plate plate-3"><span>R / G / B REFRACTION</span></div>
+    </section>
+
+    <section class="ed-chapter">
+      <span class="ed-kicker">CHAPTER 04 / HORIZONTAL BLOOM</span>
+      <h2>Anamorphic Highlight Streaks</h2>
+      <p>A 9-tap horizontal luminance threshold kernel stretches bright typography and highlight bars into classic cinema flares across the viewport.</p>
+      <div class="ed-plate plate-4"><span>9-TAP HORIZONTAL KERNEL</span></div>
+    </section>
+  </main>
+
+  <script type="module" src="script.js"></script>
+</body>
+</html>

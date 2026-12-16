@@ -113,6 +113,17 @@ impl Supervisor {
             pid: haptics_pid,
         });
 
+        // 5. LLM Token Tracker
+        let tt_dir = self.base_dir.join("..").join("token-tracker");
+        let tt_pid = self.check_pid_running(&tt_dir.join("token_tracker.pid"));
+        list.push(DaemonInfo {
+            id: "token_tracker",
+            title: "LLM Token Tracker",
+            enabled: self.config.toggles.token_tracker,
+            running: tt_pid.is_some(),
+            pid: tt_pid,
+        });
+
         list
     }
 
@@ -148,6 +159,14 @@ impl Supervisor {
                     self.start_audio_haptics();
                 } else {
                     self.stop_audio_haptics();
+                }
+            }
+            "token_tracker" => {
+                self.config.toggles.token_tracker = !self.config.toggles.token_tracker;
+                if self.config.toggles.token_tracker {
+                    self.start_token_tracker();
+                } else {
+                    self.stop_token_tracker();
                 }
             }
             _ => {}
@@ -190,6 +209,14 @@ impl Supervisor {
             let p_legacy = self.base_dir.join("..").join("..").join("Daemons").join("AudioToSmartphoneHaptics").join("haptics.pid");
             if self.check_pid_running(&p_rust).is_none() && self.check_pid_running(&p_legacy).is_none() {
                 self.start_audio_haptics();
+            }
+        }
+
+        // LLM Token Tracker
+        if self.config.toggles.token_tracker {
+            let p_tt = self.base_dir.join("..").join("token-tracker").join("token_tracker.pid");
+            if self.check_pid_running(&p_tt).is_none() {
+                self.start_token_tracker();
             }
         }
     }
@@ -329,11 +356,45 @@ impl Supervisor {
         }
     }
 
+    pub fn start_token_tracker(&self) {
+        let p_tt = self.base_dir.join("..").join("token-tracker").join("token_tracker.pid");
+        if self.check_pid_running(&p_tt).is_some() {
+            return;
+        }
+        if let Some(exe) = self.get_daemon_path("token-tracker", "token-tracker.exe") {
+            let _ = Command::new(&exe)
+                .arg("--tray")
+                .current_dir(exe.parent().unwrap_or(Path::new(".")))
+                .creation_flags(CREATE_NO_WINDOW)
+                .stdin(Stdio::null())
+                .stdout(Stdio::null())
+                .stderr(Stdio::null())
+                .spawn();
+        }
+    }
+
+    pub fn stop_token_tracker(&self) {
+        let p_tt = self.base_dir.join("..").join("token-tracker").join("token_tracker.pid");
+        if let Ok(c) = fs::read_to_string(&p_tt) {
+            if let Ok(pid) = c.trim().parse::<u32>() {
+                let _ = Command::new("taskkill")
+                    .args(["/F", "/PID", &pid.to_string()])
+                    .creation_flags(CREATE_NO_WINDOW)
+                    .stdin(Stdio::null())
+                    .stdout(Stdio::null())
+                    .stderr(Stdio::null())
+                    .output();
+            }
+        }
+        let _ = fs::remove_file(&p_tt);
+    }
+
     pub fn restart_all_active(&self) {
         self.stop_wifi_sentinel();
         self.stop_usb_tether();
         self.stop_energy_daemon();
         self.stop_audio_haptics();
+        self.stop_token_tracker();
         std::thread::sleep(std::time::Duration::from_millis(600));
         if self.config.toggles.wifi_sentinel {
             self.start_wifi_sentinel();
@@ -346,6 +407,9 @@ impl Supervisor {
         }
         if self.config.toggles.audio_haptics {
             self.start_audio_haptics();
+        }
+        if self.config.toggles.token_tracker {
+            self.start_token_tracker();
         }
     }
 }

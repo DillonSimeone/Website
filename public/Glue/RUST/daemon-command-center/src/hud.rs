@@ -21,7 +21,7 @@ use windows_sys::Win32::UI::WindowsAndMessaging::{
 };
 
 pub const HUD_WIDTH: i32 = 320;
-pub const HUD_HEIGHT: i32 = 376;
+pub const HUD_HEIGHT: i32 = 408;
 
 pub struct HudState {
     pub supervisor: Supervisor,
@@ -205,7 +205,7 @@ unsafe fn handle_hud_click(hwnd: HWND, x: i32, y: i32) {
     let action = {
         if let Ok(lock) = HUD_STATE.lock() {
             if let Some(_state) = lock.as_ref() {
-                let daemon_ids = ["wifi_sentinel", "usb_tether", "energy_daemon", "audio_haptics"];
+                let daemon_ids = ["wifi_sentinel", "usb_tether", "energy_daemon", "audio_haptics", "token_tracker"];
                 let row_start_y = 120;
                 let row_h = 32;
 
@@ -220,9 +220,9 @@ unsafe fn handle_hud_click(hwnd: HWND, x: i32, y: i32) {
 
                 if let Some(act) = matched {
                     act
-                } else if y >= 276 && y <= 314 {
+                } else if y >= 308 && y <= 346 {
                     Action::ToggleTuning
-                } else if y >= 324 && y <= 362 {
+                } else if y >= 356 && y <= 394 {
                     if x >= 14 && x <= 104 {
                         Action::Nudge5G
                     } else if x >= 112 && x <= 202 {
@@ -399,11 +399,11 @@ unsafe fn render_hud(_hwnd: HWND, hdc: HDC) {
                 DrawTextW(mem_dc, u16_btn.as_ptr(), (u16_btn.len() - 1) as i32, &mut r_btn, DT_CENTER | DT_SINGLELINE | DT_VCENTER);
             }
 
-            // 4. AudioToSmartphoneHaptics Tuning Drawer Button (y = 276..312)
+            // 4. AudioToSmartphoneHaptics Tuning Drawer Button (y = 308..344)
             draw_hud_button(
                 mem_dc,
                 14,
-                276,
+                308,
                 HUD_WIDTH - 28,
                 34,
                 "⚡ AudioToSmartphoneHaptics Tuning ◀️",
@@ -413,10 +413,10 @@ unsafe fn render_hud(_hwnd: HWND, hdc: HDC) {
                 rgb(75, 45, 80),
             );
 
-            // 5. Action Buttons (y = 324..358)
-            draw_hud_button(mem_dc, 14, 324, 90, 32, "⚡ 5G Nudge", rgb(79, 195, 247), norm_font, rgb(30, 30, 42), rgb(50, 50, 68));
-            draw_hud_button(mem_dc, 112, 324, 90, 32, "🔄 Tether", rgb(105, 240, 174), norm_font, rgb(30, 30, 42), rgb(50, 50, 68));
-            draw_hud_button(mem_dc, 210, 324, 96, 32, "♻️ Restart", rgb(255, 215, 64), norm_font, rgb(30, 30, 42), rgb(50, 50, 68));
+            // 5. Action Buttons (y = 356..390)
+            draw_hud_button(mem_dc, 14, 356, 90, 32, "⚡ 5G Nudge", rgb(79, 195, 247), norm_font, rgb(30, 30, 42), rgb(50, 50, 68));
+            draw_hud_button(mem_dc, 112, 356, 90, 32, "🔄 Tether", rgb(105, 240, 174), norm_font, rgb(30, 30, 42), rgb(50, 50, 68));
+            draw_hud_button(mem_dc, 210, 356, 96, 32, "♻️ Restart", rgb(255, 215, 64), norm_font, rgb(30, 30, 42), rgb(50, 50, 68));
 
             SelectObject(mem_dc, old_font);
         }

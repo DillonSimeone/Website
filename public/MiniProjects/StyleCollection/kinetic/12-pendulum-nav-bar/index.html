@@ -1,0 +1,87 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Pendulum Nav Bar</title>
+  <link rel="stylesheet" href="../shared/kinetic-demo-ui.css" />
+  <link rel="stylesheet" href="style.css" />
+</head>
+<body>
+  <div class="stage">
+    <nav class="rail-wrap" aria-label="Pendulum navigation">
+      <div class="rail-bar" aria-hidden="true"></div>
+      <div class="pendulum-row" id="pendulum-row">
+        <div class="pendulum-mount" data-route="studio">
+          <span class="pivot-pin" aria-hidden="true"></span>
+          <button type="button" class="pendulum-arm is-active" data-index="0">
+            <span class="rod" aria-hidden="true"></span>
+            <span class="plaque">
+              <span class="plaque-num">01</span>
+              <span class="plaque-title">Studio</span>
+            </span>
+          </button>
+        </div>
+
+        <div class="pendulum-mount" data-route="archive">
+          <span class="pivot-pin" aria-hidden="true"></span>
+          <button type="button" class="pendulum-arm" data-index="1">
+            <span class="rod" aria-hidden="true"></span>
+            <span class="plaque">
+              <span class="plaque-num">02</span>
+              <span class="plaque-title">Archive</span>
+            </span>
+          </button>
+        </div>
+
+        <div class="pendulum-mount" data-route="systems">
+          <span class="pivot-pin" aria-hidden="true"></span>
+          <button type="button" class="pendulum-arm" data-index="2">
+            <span class="rod" aria-hidden="true"></span>
+            <span class="plaque">
+              <span class="plaque-num">03</span>
+              <span class="plaque-title">Systems</span>
+            </span>
+          </button>
+        </div>
+
+        <div class="pendulum-mount" data-route="journal">
+          <span class="pivot-pin" aria-hidden="true"></span>
+          <button type="button" class="pendulum-arm" data-index="3">
+            <span class="rod" aria-hidden="true"></span>
+            <span class="plaque">
+              <span class="plaque-num">04</span>
+              <span class="plaque-title">Journal</span>
+            </span>
+          </button>
+        </div>
+
+        <div class="pendulum-mount" data-route="contact">
+          <span class="pivot-pin" aria-hidden="true"></span>
+          <button type="button" class="pendulum-arm" data-index="4">
+            <span class="rod" aria-hidden="true"></span>
+            <span class="plaque">
+              <span class="plaque-num">05</span>
+              <span class="plaque-title">Contact</span>
+            </span>
+          </button>
+        </div>
+      </div>
+    </nav>
+
+    <main class="content-card" aria-live="polite">
+      <p class="eyebrow" id="route-code">SECTION 01</p>
+      <h1 id="route-title">Studio</h1>
+      <p class="route-desc" id="route-desc">
+        Sweep your cursor swiftly across the hanging brass plaques above to impart rotational torque, or click any plaque to strike it and switch sections.
+      </p>
+      <div class="torque-meter">
+        <span class="meter-label">Peak Rail Angular Velocity</span>
+        <span class="meter-val" id="omega-readout">0.00 rad/s</span>
+      </div>
+    </main>
+  </div>
+
+  <script type="module" src="script.js"></script>
+</body>
+</html>

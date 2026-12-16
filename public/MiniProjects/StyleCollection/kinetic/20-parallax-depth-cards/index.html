@@ -1,0 +1,96 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Parallax Depth Cards</title>
+  <link rel="stylesheet" href="../shared/kinetic-demo-ui.css" />
+  <link rel="stylesheet" href="style.css" />
+</head>
+<body>
+  <main class="stage">
+    <header class="header">
+      <p class="eyebrow">Kinetic Study 20</p>
+      <h1>Parallax Depth Cards</h1>
+      <p class="subtitle">
+        Hover across each card to shift five internal Z-planes independently. Toggle Inspect Z-Layers in the drawer to view the separated 3D stack from the side.
+      </p>
+    </header>
+
+    <section class="card-row" id="card-row">
+      <article class="depth-card" style="--card-accent: #38bdf8; --orb: rgba(56, 189, 248, 0.32);">
+        <div class="card-inner">
+          <div class="layer layer-grid" data-depth="-24"></div>
+          <div class="layer layer-orb" data-depth="-8"></div>
+          <div class="layer layer-wire" data-depth="16">
+            <svg viewBox="0 0 220 220" aria-hidden="true">
+              <circle cx="110" cy="110" r="76" />
+              <circle cx="110" cy="110" r="46" />
+              <line x1="20" y1="110" x2="200" y2="110" />
+              <line x1="110" y1="20" x2="110" y2="200" />
+            </svg>
+          </div>
+          <div class="layer layer-copy" data-depth="34">
+            <span class="card-num">PLANE 01</span>
+            <h2>Orbital Optics</h2>
+            <p>Background grid recedes behind the glass plane while typography and vector reticles float forward in true 3D space.</p>
+          </div>
+          <div class="layer layer-float" data-depth="56">
+            <span class="float-chip">Z: +56 px</span>
+            <span class="float-corner"></span>
+          </div>
+          <div class="card-glare"></div>
+        </div>
+      </article>
+
+      <article class="depth-card" style="--card-accent: #f97316; --orb: rgba(249, 115, 22, 0.3);">
+        <div class="card-inner">
+          <div class="layer layer-grid" data-depth="-24"></div>
+          <div class="layer layer-orb" data-depth="-8"></div>
+          <div class="layer layer-wire" data-depth="16">
+            <svg viewBox="0 0 220 220" aria-hidden="true">
+              <polygon points="110,28 190,172 30,172" />
+              <polygon points="110,66 158,152 62,152" />
+            </svg>
+          </div>
+          <div class="layer layer-copy" data-depth="34">
+            <span class="card-num">PLANE 02</span>
+            <h2>Thermal Prism</h2>
+            <p>Spring-damped pointer interpolation prevents abrupt jumps when entering or leaving the card perimeter.</p>
+          </div>
+          <div class="layer layer-float" data-depth="56">
+            <span class="float-chip">Z: +56 px</span>
+            <span class="float-corner"></span>
+          </div>
+          <div class="card-glare"></div>
+        </div>
+      </article>
+
+      <article class="depth-card" style="--card-accent: #34d399; --orb: rgba(52, 211, 153, 0.3);">
+        <div class="card-inner">
+          <div class="layer layer-grid" data-depth="-24"></div>
+          <div class="layer layer-orb" data-depth="-8"></div>
+          <div class="layer layer-wire" data-depth="16">
+            <svg viewBox="0 0 220 220" aria-hidden="true">
+              <rect x="44" y="44" width="132" height="132" rx="18" />
+              <rect x="74" y="74" width="72" height="72" rx="10" />
+            </svg>
+          </div>
+          <div class="layer layer-copy" data-depth="34">
+            <span class="card-num">PLANE 03</span>
+            <h2>Spatial Matrix</h2>
+            <p>Specular glare tracks the opposite vector of the card tilt, reinforcing the illusion of a beveled optical lens.</p>
+          </div>
+          <div class="layer layer-float" data-depth="56">
+            <span class="float-chip">Z: +56 px</span>
+            <span class="float-corner"></span>
+          </div>
+          <div class="card-glare"></div>
+        </div>
+      </article>
+    </section>
+  </main>
+
+  <script type="module" src="script.js"></script>
+</body>
+</html>
