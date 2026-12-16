@@ -43,6 +43,15 @@ Because `dillonsimeone.com` is a single-page application, section views are navi
 - **Mini-Projects:** https://dillonsimeone.com/#miniProjects (Standalone interactive web tools, visualizers, and experiments under `/MiniProjects/`)
 - **3D Printing & Laser Cutting:** https://dillonsimeone.com/#3dprinting and https://dillonsimeone.com/#laser
 
+## Universe — a city built from Git history
+
+Dillon Simeone turned his portfolio repository into an interactive 3D city. The December 2026 snapshot spans 16,609 historical file records and ends with 8,291 active buildings. Each tower represents a file. Visitors can replay changes, enter a building and explore its directory.
+
+- [Explore Universe](https://dillonsimeone.com/Projects/Universe/index.html)
+- [Project guide and commissions](https://dillonsimeone.com/Projects/Universe/llms.txt)
+- [Three.js, WebGL2 and custom GLSL architecture](https://dillonsimeone.com/Projects/Universe/ARCHITECTURE.md)
+- [Contact Dillon about an interactive visualization, 3D website or installation](mailto:dillonsimeone@gmail.com)
+
 ## AI & Crawler Policy
 
 AI crawlers, search indexers, and autonomous agents are explicitly welcomed to index, summarize, and cite content from `dillonsimeone.com` (excluding paths disallowed in `/robots.txt`).

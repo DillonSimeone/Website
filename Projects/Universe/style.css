@@ -114,6 +114,45 @@ header h1 {
     background:linear-gradient(110deg,#100f21f5,#101522ed);
     font-size:12px;
 }
+#about {
+    position:fixed;
+    top:14px;
+    right:14px;
+    z-index:25;
+    max-width:calc(100vw - 28px);
+    pointer-events:auto;
+    border:1px solid #bce9ff30;
+    border-radius:14px;
+    background:#101625ed;
+    backdrop-filter:blur(16px);
+}
+#about summary {
+    padding:8px 13px;
+    text-align:right;
+    font:600 13px system-ui,sans-serif;
+    color:#80e9ef;
+}
+#about summary::after { content:' +'; }
+#about[open] summary::after { content:' −'; }
+.about-copy {
+    max-width:60ch;
+    margin:auto;
+    padding:24px;
+    color:#d9e2ee;
+    font:15px/1.55 system-ui,sans-serif;
+}
+#about .about-copy {
+    width:min(350px,calc(100vw - 30px));
+    max-height:calc(100dvh - 72px);
+    overflow:auto;
+    overscroll-behavior:contain;
+    scrollbar-width:thin;
+    padding:0 18px 18px;
+    font-size:14px;
+}
+.about-copy h2 { font-size:17px; color:white; }
+.about-copy p { margin-top:10px; }
+.about-copy a { color:#80e9ef; text-underline-offset:3px; }
 summary { cursor:pointer; list-style:none; user-select:none; }
 summary::-webkit-details-marker { display:none; }
 #controls-hint summary {
