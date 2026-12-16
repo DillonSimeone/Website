@@ -1,8 +1,63 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import {readFileSync} from 'node:fs';
-import {normalize, loadCity, snapshot} from './data.mjs';
+import {readFileSync,writeFileSync,mkdtempSync,rmSync,copyFileSync} from 'node:fs';
+import {execFileSync} from 'node:child_process';
+import {join,dirname} from 'node:path';
+import {fileURLToPath} from 'node:url';
+import {normalize, loadCity, snapshot,repositoryURL} from './data.mjs';
 import {historyPlayer} from './history.mjs';
+
+test('source picker accepts GitHub URLs or shorthand, rejects unrelated sites',()=>{
+    assert.equal(repositoryURL(' owner/project '),'https://github.com/owner/project');
+    assert.equal(repositoryURL('https://github.com/owner/project.git'),'https://github.com/owner/project');
+    assert.throws(()=>repositoryURL('https://example.com/owner/project'));
+    assert.throws(()=>repositoryURL('owner/..'));
+});
+
+test('downloaded exporter and local import replay a Git fixture without network access',async t=>{
+    const base=dirname(fileURLToPath(import.meta.url));
+    const cwd=mkdtempSync(join(base,'.export-test-'));
+    t.after(()=>{
+        if(dirname(cwd)===base&&cwd.startsWith(join(base,'.export-test-')))rmSync(cwd,{recursive:true,force:true});
+    });
+    let stamp;
+    const git=(...args)=>execFileSync('git',args,{cwd,stdio:'pipe',env:{...process.env,GIT_COMMITTER_DATE:stamp}});
+    git('init','-q');
+    const commit=date=>{
+        stamp=date;
+        git('-c','user.name=Fixture','-c','user.email=fixture@example.com',
+            '-c','commit.gpgsign=false','commit','-qm','Example','--date='+date);
+    };
+    writeFileSync(join(cwd,'old.js'),'// private source text\n');
+    writeFileSync(join(cwd,'gone.txt'),'temporary');
+    git('add','old.js','gone.txt');
+    commit('2025-01-01T00:00:00Z');
+    git('mv','old.js','new.js');
+    git('rm','gone.txt');
+    writeFileSync(join(cwd,'entry.js'),"import './new.js';\n");
+    git('add','entry.js');
+    commit('2025-02-01T00:00:00Z');
+    writeFileSync(join(cwd,'new.js'),'// private source text\nexport default 1;\n');
+    git('add','new.js');
+    commit('2025-03-01T00:00:00Z');
+    copyFileSync(join(base,'universe-export.mjs'),join(cwd,'universe-export.mjs'));
+    const run=()=>execFileSync(process.execPath,['universe-export.mjs'],{cwd,stdio:'pipe'});
+    run();
+    const raw=readFileSync(join(cwd,'universe.json'),'utf8');
+    assert.doesNotMatch(raw,/private source text|fixture@example.com|universe-export/);
+    assert.throws(run,/Move or rename/);
+    const local=text=>loadCity({file:{name:'test.json',text:async()=>text}},()=>assert.fail('network access'));
+    const city=await local(raw);
+    assert.equal(city.source,'local');
+    assert.equal(city.timeline.mode,'history');
+    assert.ok(city.timeline.start<city.timeline.asOf);
+    assert.equal(snapshot(city.files.find(f=>f.name==='gone.txt'),city.timeline.start,'history').size,9);
+    assert.equal(city.files.find(f=>f.name==='new.js').lines,2);
+    assert.equal(city.edges.length,2);
+    assert.equal(snapshot(city.files.find(f=>f.name==='gone.txt'),city.timeline.asOf,'history'),null);
+    await assert.rejects(local('{oops'),/Cannot read/);
+    await assert.rejects(local('{"version":1,"files":[]}'),/No files/);
+});
 
 test('history playback groups changes, reverses, pauses on scrub and stops at bounds',()=>{
     const files=[{history:[[1],[4],[20]]},{history:[[4],[9],[20]]}];

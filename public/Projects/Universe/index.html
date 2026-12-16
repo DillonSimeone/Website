@@ -109,6 +109,11 @@
                 <label><input type="checkbox" id="glare"> Reduce glare</label></div>
                 <span id="cost"></span>
             </div>
+            <div id="sources" role="group" aria-label="Open another universe">
+                <span>Your universe</span>
+                <button type="button" data-source="github" aria-haspopup="dialog">GitHub</button>
+                <button type="button" data-source="local" aria-haspopup="dialog">Open JSON</button>
+            </div>
         </details>
         
         <div id="file-info" class="panel">
@@ -168,6 +173,35 @@
         </div>
     </div>
 
+    <dialog id="source-picker" aria-labelledby="source-title">
+        <button type="button" id="source-close" aria-label="Close and cancel">×</button>
+        <h2 id="source-title">Create your universe</h2>
+        <form id="github-source">
+            <label for="repository">Public GitHub repository</label>
+            <div class="source-line">
+                <input id="repository" required placeholder="owner/repository or GitHub URL"
+                       autocapitalize="none" spellcheck="false" autocomplete="off">
+                <button>Explore</button>
+            </div>
+            <p>See the latest file tree. For history playback, use the local exporter below.</p>
+        </form>
+        <div class="local-source">
+            <button id="choose-json" type="button">Choose JSON file</button>
+            <input type="file" accept=".json,application/json" id="source-file" hidden>
+            <p>Open a Universe export in this tab. The file stays on your device. Refresh to return to the default city.</p>
+        </div>
+        <details id="export-help">
+            <summary>How do I export a repository with history?</summary>
+            <ol>
+                <li><a href="./universe-export.mjs" download="universe-export.mjs">Download the exporter</a> and move it into the root of a full Git checkout.</li>
+                <li>Open a terminal there with Git and Node.js 18+ installed. Run <code>node universe-export.mjs</code></li>
+                <li>Choose the resulting <strong>universe.json</strong> above.</li>
+            </ol>
+            <p>Only committed changes are included. The export contains file paths, including deleted names, sizes, dates and metrics. It omits source text. Review it before sharing.</p>
+        </details>
+        <output id="source-status" role="status"></output>
+        <button type="button" id="source-reset">Return to Dillon’s universe</button>
+    </dialog>
     <div id="loading-screen">
         <div class="loader">
             <div class="spinner"></div>

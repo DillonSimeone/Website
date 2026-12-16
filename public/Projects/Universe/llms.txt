@@ -9,6 +9,12 @@
 - [Meet the procession](https://dillonsimeone.com/Projects/Universe/index.html?view=procession) — Watch the ghosts follow the streets. Change the weather to rain and look for ripples and reflections.
 - Select a tower to see its file path, size and available history. Enter opens a room with an interactive directory. File previews depend on the current site still serving the asset.
 
+## Create your own city
+
+Open the lower-right menu and choose GitHub to explore a public repository by URL or owner/repository. This shows a snapshot of the default branch. GitHub API limits apply.
+
+For history playback, [download the standalone exporter](https://dillonsimeone.com/Projects/Universe/universe-export.mjs) and save it in the root of a full Git checkout. Run `node universe-export.mjs` there with Node.js 18+ and Git installed. Choose Open JSON in Universe and select the resulting universe.json. The browser processes the file locally. Review historical filenames, including deleted paths, before sharing the export.
+
 ## What makes this project technically interesting
 
 The bundled December 2026 snapshot tracks 16,609 historical file records across 678 distinct timestamps. It ends with 8,291 active buildings. A deleted file can return when playback runs backward. Keeping its lot reserved lets visitors recognize the neighborhood as the data changes.

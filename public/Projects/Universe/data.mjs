@@ -175,7 +175,21 @@ async function github(url, ref, request) {
     return normalize({version:1,repo,ref:commit.sha,files}, 'github');
 }
 
-export async function loadCity({repo, ref} = {}, request = fetch) {
+export function repositoryURL(value){
+    const clean=value.trim().replace(/\/$/,'').replace(/\.git$/i,'');
+    const ownerRepo=parseRepo(clean.includes('://')?clean:'https://github.com/'+clean);
+    return 'https://github.com/'+ownerRepo;
+}
+
+export async function loadCity({repo, ref, file} = {}, request = fetch) {
+    if(file){
+        let raw;
+        try{raw=JSON.parse((await file.text()).replace(/^\uFEFF/,''));}
+        catch{throw Error('Cannot read this JSON. Choose a Universe export.');}
+        const city=normalize(raw,'local');
+        city.filename=file.name;
+        return city;
+    }
     if (repo) return github(repo, ref, request);
     const manifest = await request('./universe-manifest.json');
     // Static SPA hosts can return the HTML entry point for missing JSON.

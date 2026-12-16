@@ -6,6 +6,7 @@ const utc = seconds=>{
 };
 
 export function link(data,file) {
+    if(data.source==='local')return null;
     if(!data.repo && /^\/public\//i.test(file.path)){
         return 'https://dillonsimeone.com'+encode(file.path.slice(7));
     }
@@ -44,7 +45,8 @@ import {historyPlayer} from './history.mjs';
 export function hud(city,uniforms,zoom,navigation) {
     const {files,timeline:t,source,repo,ref}=city.data;
     const cursor=el('cursor'), panel=el('file-info');
-    document.querySelector('.subtitle').textContent=repo?repo+' @ '+ref:source==='legacy'?'universe-data.json':'universe-manifest.json';
+    document.querySelector('.subtitle').textContent=source==='local'?city.data.filename:
+        repo?repo+' @ '+ref.slice(0,8):source==='legacy'?'universe-data.json':'universe-manifest.json';
     const label={history:'File history',filter:'Last-change filter',disabled:'No dates available'};
     el('coverage').textContent=t.mode==='disabled'?'Sky & weather':label[t.mode];
     el('coverage').title=t.dated+'/'+files.length+' dated · '+t.histories+' histories';
@@ -84,7 +86,7 @@ export function hud(city,uniforms,zoom,navigation) {
         const record=city.records[id];
         if(!record?.state) id=null;
         const file=files[id];
-        if(selected!==id) preview(repo?null:file);
+        if(selected!==id) preview(repo||source==='local'?null:file);
         if(id!==null&&selected===null&&matchMedia('(max-width: 768px), (pointer: coarse)').matches)
             el('timeline').open=false;
         selected=id;
@@ -99,7 +101,9 @@ export function hud(city,uniforms,zoom,navigation) {
         path.dir='ltr';
         path.textContent=file.path;
         el('node-path').replaceChildren(path);
-        el('node-path').href=link(city.data,file);
+        const url=link(city.data,file);
+        if(url)el('node-path').href=url;
+        else el('node-path').removeAttribute('href');
         el('node-size').textContent=s.size==null?'Unknown':s.size.toLocaleString()+' bytes';
         el('node-type').textContent=file.ext||'No extension';
         el('metrics').textContent=[
@@ -147,7 +151,7 @@ export function hud(city,uniforms,zoom,navigation) {
     let running=!query.has('phase')&&!matchMedia('(prefers-reduced-motion: reduce)').matches;
     slider.oninput=()=>{phase=slider.valueAsNumber;running=false;};
     play.onclick=()=>{running=!running;};
-    return {select,snapshot:()=>({phase,running,weather:weather.value,
+    return {select,dispose(){changes.disconnect();preview(null);},snapshot:()=>({phase,running,weather:weather.value,
         blend:Object.fromEntries(['clear','rain','fog','snow'].map((key,i)=>[key,sky.weights[i]])),
         selected:files[selected]?.path??null,history:replay}),update(dt,seconds=dt){
         sky.update(dt);
