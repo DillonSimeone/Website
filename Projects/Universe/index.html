@@ -16,10 +16,36 @@
         <header>
             <h1>UNIVERSE</h1>
             <p class="subtitle">Repository City Visualizer</p>
+            <p id="counts"></p>
+            <div id="navigation">
+                <button id="walk" aria-pressed="false" title="Toggle walking (G)">Walk · G</button>
+                <button id="door" disabled>Enter ↵</button>
+                <button id="files" hidden title="Toggle project files (B)">Files · B</button>
+                <span id="occupancy" role="status"></span>
+            </div>
         </header>
+        <details id="timeline" open>
+            <summary id="coverage"></summary>
+            <input type="range" id="cursor" aria-label="UTC timeline" step="1">
+            <output id="date" for="cursor"></output>
+            <div id="celestial">
+                <button type="button" id="play">Play</button>
+                <input type="range" min="0" max="1" step="0.001" id="phase" aria-label="Celestial cycle">
+                <output id="sky-state" for="phase"></output>
+                <label>Weather <select id="weather">
+                    <option value="clear">Clear</option>
+                    <option value="rain">Rain</option>
+                    <option value="fog">Fog</option>
+                    <option value="snow">Snow</option>
+                    <option value="auto">Auto</option>
+                </select></label>
+                <label><input type="checkbox" id="glare"> Reduce glare</label>
+                <span id="cost"></span>
+            </div>
+        </details>
         
         <div id="file-info" class="panel">
-            <div class="panel-header">FILE SYSTEM NODE</div>
+            <div class="panel-header">FILE SYSTEM NODE<button id="close" aria-label="Close file details">×</button></div>
             <div class="panel-content">
                 <div class="info-row">
                     <span class="label">NAME:</span>
@@ -27,7 +53,7 @@
                 </div>
                 <div class="info-row">
                     <span class="label">PATH:</span>
-                    <a id="node-path" class="value link-value" target="_blank" href="#">--</a>
+                    <a id="node-path" class="value link-value" target="_blank" rel="noopener noreferrer" href="#">--</a>
                 </div>
                 <div class="info-row">
                     <span class="label">SIZE:</span>
@@ -37,6 +63,8 @@
                     <span class="label">TYPE:</span>
                     <span id="node-type" class="value">--</span>
                 </div>
+                <p id="metrics"></p>
+                <div id="preview"></div>
                 <div class="info-row zoom-row">
                     <button id="zoom-btn" class="action-btn">ZOOM IN</button>
                 </div>
@@ -77,44 +105,6 @@
         </div>
     </div>
 
-    <!-- Shaders -->
-    <script id="building-vs" type="x-shader/x-vertex">
-        varying vec2 vUv;
-        varying vec3 vNormal;
-        varying vec3 vPosition;
-        
-        void main() {
-            vUv = uv;
-            vNormal = normalize(normalMatrix * normal);
-            vPosition = position;
-            gl_Position = projectionMatrix * modelViewMatrix * instanceMatrix * vec4(position, 1.0);
-        }
-    </script>
-
-    <script id="building-fs" type="x-shader/x-fragment">
-        uniform vec3 color;
-        uniform float time;
-        varying vec2 vUv;
-        varying vec3 vNormal;
-        varying vec3 vPosition;
-
-        void main() {
-            float glow = 0.5 + 0.5 * sin(time * 2.0 + vPosition.y * 0.1);
-            float rim = 1.0 - max(dot(vNormal, vec3(0.0, 0.0, 1.0)), 0.0);
-            
-            vec3 finalColor = color;
-            
-            // Add grid windows
-            float windows = step(0.8, fract(vUv.x * 4.0)) * step(0.8, fract(vUv.y * 10.0));
-            finalColor += windows * 0.3 * color;
-            
-            // Add glow edges
-            finalColor += color * pow(rim, 3.0) * 0.5;
-            
-            gl_FragColor = vec4(finalColor, 0.9);
-        }
-    </script>
-
     <script type="importmap">
         {
             "imports": {
@@ -123,6 +113,13 @@
             }
         }
     </script>
-    <script type="module" src="universe.js"></script>
+    <script type="module">
+        if (new URLSearchParams(location.search).get('legacy') === '1') {
+            await import('./legacy.js');
+        } else {
+            document.body.classList.add('city');
+            await import('./universe.js');
+        }
+    </script>
 </body>
 </html>

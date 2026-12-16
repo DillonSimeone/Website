@@ -19,6 +19,12 @@ export class AudioEngine {
     this.isInitialized = false;
     this.isDemoPlaying = false;
     this.demoInterval = null;
+    this.demoBpm = 128;
+    this.demoNextNoteTime = 0;
+    this.demoStep = 0;
+    this.demoBus = null;
+    this.demoMasterGain = null;
+    this.fileGain = null;
     this.fftSize = 2048;
     this.dataArray = null;
     this.timeDomainArray = null;
@@ -55,6 +61,7 @@ export class AudioEngine {
       transientAttack: 0.0,
       isClipping: false,
       beatPhase: 0.0,   // 0.0 -> 1.0 cycle
+      estimatedBPM: 0,
       primaryColor: { r: 1.0, g: 0.0, b: 0.2 },
       secondaryColor: { r: 0.6, g: 0.0, b: 1.0 },
       spectrumGradient: []
@@ -64,15 +71,16 @@ export class AudioEngine {
     this.prevMid = 0.0;
     this.prevEnergy = 0.0;
     this.lastBeatTime = 0;
-    this.estimatedBPM = 128;
+    this.beatIntervals = [];
+    this.estimatedBPM = 0;
   }
 
-  async init(useMic = true) {
+  async ensureContext() {
     if (!this.ctx) {
       const AudioContextClass = window.AudioContext || window.webkitAudioContext;
       this.ctx = new AudioContextClass();
     }
-    
+
     if (this.ctx.state === 'suspended') {
       await this.ctx.resume();
     }
@@ -84,11 +92,28 @@ export class AudioEngine {
       this.dataArray = new Uint8Array(this.analyser.frequencyBinCount);
       this.timeDomainArray = new Uint8Array(this.analyser.fftSize);
     }
+  }
+
+  disconnectSource() {
+    if (this.source) {
+      try {
+        if (typeof this.source.stop === 'function') this.source.stop();
+      } catch (_) {}
+      try {
+        this.source.disconnect();
+      } catch (_) {}
+      this.source = null;
+    }
+  }
+
+  async init(useMic = true) {
+    await this.ensureContext();
 
     if (useMic) {
       try {
+        this.stopDemoSynth();
         const stream = await navigator.mediaDevices.getUserMedia({ audio: true, video: false });
-        if (this.source) this.source.disconnect();
+        this.disconnectSource();
         this.source = this.ctx.createMediaStreamSource(stream);
         this.source.connect(this.analyser);
         this.isInitialized = true;
@@ -100,33 +125,38 @@ export class AudioEngine {
         return { success: true, mode: 'demo', warning: 'Microphone permission denied. Playing procedural demo beat.' };
       }
     } else {
+      this.disconnectSource();
       this.startDemoSynth();
       this.isInitialized = true;
       return { success: true, mode: 'demo' };
     }
   }
 
-  loadFile(file) {
-    if (!this.ctx) return;
+  async loadFile(file) {
+    await this.ensureContext();
     const reader = new FileReader();
     reader.onload = async (e) => {
       try {
         this.stopDemoSynth();
         const arrayBuffer = e.target.result;
         const audioBuffer = await this.ctx.decodeAudioData(arrayBuffer);
-        
-        if (this.source) {
-          try { this.source.stop(); } catch (_) {}
-          this.source.disconnect();
+
+        this.disconnectSource();
+
+        if (!this.fileGain) {
+          this.fileGain = this.ctx.createGain();
+          this.fileGain.gain.value = 1.0;
+          this.fileGain.connect(this.ctx.destination);
         }
-        
+
         const bufferSource = this.ctx.createBufferSource();
         bufferSource.buffer = audioBuffer;
         bufferSource.loop = true;
         bufferSource.connect(this.analyser);
-        this.analyser.connect(this.ctx.destination);
+        bufferSource.connect(this.fileGain);
         bufferSource.start(0);
         this.source = bufferSource;
+        this.isInitialized = true;
       } catch (err) {
         console.error('Failed to decode audio file', err);
       }
@@ -134,48 +164,71 @@ export class AudioEngine {
     reader.readAsArrayBuffer(file);
   }
 
-  startDemoSynth() {
+  setDemoBpm(bpm) {
+    const clamped = Math.max(40, Math.min(200, Math.round(Number(bpm) || 128)));
+    this.demoBpm = clamped;
+  }
+
+  startDemoSynth(bpm = null) {
+    if (bpm !== null) {
+      this.setDemoBpm(bpm);
+    }
     if (this.isDemoPlaying || !this.ctx) return;
     this.isDemoPlaying = true;
-    
-    // Connect analyser to output so demo audio is audible if desired
-    const masterGain = this.ctx.createGain();
-    masterGain.gain.value = 0.35;
-    this.analyser.connect(masterGain);
-    masterGain.connect(this.ctx.destination);
 
-    let step = 0;
-    const tempoMs = (60 / 128) * 1000 / 4; // 128 BPM 16th notes
+    // Route demo audio through demoBus to both analyser and speakers (keeping analyser isolated from destination)
+    this.demoBus = this.ctx.createGain();
+    this.demoBus.gain.value = 1.0;
+    this.demoBus.connect(this.analyser);
+
+    this.demoMasterGain = this.ctx.createGain();
+    this.demoMasterGain.gain.value = 0.35;
+    this.demoBus.connect(this.demoMasterGain);
+    this.demoMasterGain.connect(this.ctx.destination);
+
+    this.demoStep = 0;
+    this.demoNextNoteTime = this.ctx.currentTime;
+    const SCHEDULE_AHEAD_SEC = 0.1;
 
     this.demoInterval = setInterval(() => {
       if (!this.ctx || this.ctx.state !== 'running') return;
-      const now = this.ctx.currentTime;
-      const beat16 = step % 16;
 
-      // 1. Kick on 0, 4, 8, 12 (4-on-the-floor sub bass)
-      if (beat16 % 4 === 0) {
-        this.playKick(now);
+      // Guard against large catch-up bursts after tab suspension
+      if (this.demoNextNoteTime < this.ctx.currentTime - 0.1) {
+        this.demoNextNoteTime = this.ctx.currentTime;
       }
 
-      // 2. Snare / Clap on 4, 12
-      if (beat16 === 4 || beat16 === 12) {
-        this.playSnare(now);
-      }
+      while (this.demoNextNoteTime < this.ctx.currentTime + SCHEDULE_AHEAD_SEC) {
+        const now = this.demoNextNoteTime;
+        const beat16 = this.demoStep % 16;
 
-      // 3. Hi-Hat on every off-beat 16th and 8th
-      if (beat16 % 2 === 1 || beat16 % 4 === 2) {
-        this.playHiHat(now, beat16 % 4 === 2 ? 0.08 : 0.04);
-      }
+        // 1. Kick on 0, 4, 8, 12 (4-on-the-floor sub bass)
+        if (beat16 % 4 === 0) {
+          this.playKick(now);
+        }
 
-      // 4. Melodic Arp (Mid to High-Mid)
-      if (beat16 % 2 === 0) {
-        const chordNotes = [220, 261.63, 329.63, 392.00, 523.25, 659.25, 783.99, 1046.50];
-        const freq = chordNotes[(step >> 1) % chordNotes.length];
-        this.playSynthLead(now, freq);
-      }
+        // 2. Snare / Clap on 4, 12
+        if (beat16 === 4 || beat16 === 12) {
+          this.playSnare(now);
+        }
 
-      step++;
-    }, tempoMs);
+        // 3. Hi-Hat on every off-beat 16th and 8th
+        if (beat16 % 2 === 1 || beat16 % 4 === 2) {
+          this.playHiHat(now, beat16 % 4 === 2 ? 0.08 : 0.04);
+        }
+
+        // 4. Melodic Arp (Mid to High-Mid)
+        if (beat16 % 2 === 0) {
+          const chordNotes = [220, 261.63, 329.63, 392.00, 523.25, 659.25, 783.99, 1046.50];
+          const freq = chordNotes[(this.demoStep >> 1) % chordNotes.length];
+          this.playSynthLead(now, freq);
+        }
+
+        const sixteenthSec = (60.0 / this.demoBpm) / 4.0;
+        this.demoNextNoteTime += sixteenthSec;
+        this.demoStep++;
+      }
+    }, 25);
   }
 
   stopDemoSynth() {
@@ -183,6 +236,14 @@ export class AudioEngine {
     if (this.demoInterval) {
       clearInterval(this.demoInterval);
       this.demoInterval = null;
+    }
+    if (this.demoMasterGain) {
+      try { this.demoMasterGain.disconnect(); } catch (_) {}
+      this.demoMasterGain = null;
+    }
+    if (this.demoBus) {
+      try { this.demoBus.disconnect(); } catch (_) {}
+      this.demoBus = null;
     }
   }
 
@@ -194,7 +255,7 @@ export class AudioEngine {
     gain.gain.setValueAtTime(1.0 * this.gain, time);
     gain.gain.exponentialRampToValueAtTime(0.001, time + 0.28);
     osc.connect(gain);
-    gain.connect(this.analyser);
+    gain.connect(this.demoBus || this.analyser);
     osc.start(time);
     osc.stop(time + 0.3);
   }
@@ -219,7 +280,7 @@ export class AudioEngine {
 
     noise.connect(filter);
     filter.connect(gain);
-    gain.connect(this.analyser);
+    gain.connect(this.demoBus || this.analyser);
     noise.start(time);
     noise.stop(time + 0.15);
   }
@@ -232,7 +293,7 @@ export class AudioEngine {
     gain.gain.setValueAtTime(0.4 * this.gain, time);
     gain.gain.exponentialRampToValueAtTime(0.0001, time + dur);
     osc.connect(gain);
-    gain.connect(this.analyser);
+    gain.connect(this.demoBus || this.analyser);
     osc.start(time);
     osc.stop(time + dur);
   }
@@ -245,7 +306,7 @@ export class AudioEngine {
     gain.gain.setValueAtTime(0.25 * this.gain, time);
     gain.gain.exponentialRampToValueAtTime(0.001, time + 0.2);
     osc.connect(gain);
-    gain.connect(this.analyser);
+    gain.connect(this.demoBus || this.analyser);
     osc.start(time);
     osc.stop(time + 0.2);
   }
@@ -337,15 +398,44 @@ export class AudioEngine {
     this.smoothCentroid = lerp(this.smoothCentroid, rawCentroid, 0.15);
     const spectralCentroid = this.smoothCentroid;
 
-    // 3. Transient & Beat Detection
+    // 3. Transient & Beat Detection + Real-Time BPM Estimation
     const now = performance.now();
     const bassDelta = rawBass - this.prevBass;
     const midDelta = rawMid - this.prevMid;
     const isBeat = bassDelta > 0.18 && (now - this.lastBeatTime > 220);
 
     if (isBeat) {
+      const prevBeatTime = this.lastBeatTime;
       this.lastBeatTime = now;
+
+      if (prevBeatTime > 0) {
+        const interval = now - prevBeatTime;
+        if (interval >= 300 && interval <= 1500) {
+          this.beatIntervals.push(interval);
+          if (this.beatIntervals.length > 8) this.beatIntervals.shift();
+
+          if (this.beatIntervals.length >= 2) {
+            const sorted = [...this.beatIntervals].sort((a, b) => a - b);
+            const median = sorted[Math.floor(sorted.length / 2)];
+            const inliers = sorted.filter(v => v >= median * 0.75 && v <= median * 1.25);
+            const avgInterval = inliers.reduce((a, b) => a + b, 0) / inliers.length;
+            const rawBpm = Math.max(40, Math.min(200, 60000 / avgInterval));
+            this.estimatedBPM = this.estimatedBPM > 0
+              ? this.estimatedBPM + (rawBpm - this.estimatedBPM) * 0.25
+              : rawBpm;
+          }
+        } else if (interval > 1500 && interval <= 3000) {
+          this.beatIntervals = [];
+        }
+      }
+    } else if (this.lastBeatTime > 0 && (now - this.lastBeatTime > 3000)) {
+      this.beatIntervals = [];
+      this.estimatedBPM = 0;
     }
+
+    const beatPhase = (this.estimatedBPM > 0 && this.lastBeatTime > 0)
+      ? ((now - this.lastBeatTime) % (60000 / this.estimatedBPM)) / (60000 / this.estimatedBPM)
+      : 0.0;
 
     const transientAttack = Math.max(0, Math.max(bassDelta, midDelta) * 2.5);
     this.prevBass = rawBass;
@@ -379,6 +469,8 @@ export class AudioEngine {
     this.telemetry.dominantFreq = dominantFreq;
     this.telemetry.spectralCentroid = spectralCentroid;
     this.telemetry.isBeat = isBeat;
+    this.telemetry.beatPhase = beatPhase;
+    this.telemetry.estimatedBPM = Math.round(this.estimatedBPM);
     this.telemetry.transientAttack = Math.min(1.0, transientAttack);
     this.telemetry.isClipping = isClipping;
     this.telemetry.primaryColor = primaryRGB;
