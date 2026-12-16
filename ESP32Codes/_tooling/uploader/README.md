@@ -22,30 +22,28 @@ node start-wrapper.js
 | Control | What it does |
 |--------|----------------|
 | Project list | Scans `PlatformIO/` (+ MicroPython) for `platformio.ini` projects |
-| ENV dropdown | PlatformIO environments from that project's `platformio.ini`, with feature-flag labels when present (e.g. Haxel `c3WIFILED_MASTER — WiFi · LED · Audio · Mesh Master`) |
-| Port / Baud | Target serial port and monitor baud |
-| **BUILD & FLASH DEVICE** | `pio run -t upload` (and `-t uploadfs` when that env needs LittleFS — WiFi/Master portals; skipped for BLE and mesh Followers) |
-| **QUICK FLASH** | Reuses an existing `.pio/build/<env>/` binary when present |
-| Serial monitor tab | Live `pio device monitor`; paused during flash, auto-resumes after |
+| ENV dropdown | PlatformIO environments from that project's `platformio.ini`, with feature-flag labels when present (e.g. Haxel `c3WIFI — WiFi · LED · Audio · Knobs · OLED · ESP32-C3`) |
+| Port / Baud | Target serial port (auto-scanned on startup) and monitor baud |
+| **BUILD & FLASH DEVICE** | `pio run -t upload` (and `-t uploadfs` when that env needs LittleFS — WiFi portals; skipped for BLE) |
+| **QUICK FLASH** | Reuses an up-to-date `.pio/build/<env>/` binary via `esptool` directly when source files haven't changed |
+| Serial monitor tab | Live `pyserial` monitor (opens with DTR/RTS low to avoid unintended resets); paused during flash, auto-resumes after |
 | Kill | Stops the active build/monitor process |
 
-### Haxel Command Mode (example)
+### Shared Platform Isolation
+
+All PlatformIO toolchains and frameworks stay under one root (`~/.platformio`), automatically grouped by platform family so switching projects never clobbers or re-downloads packages:
+
+- Standard PlatformIO (`espressif32@6.6.0`, `raspberrypi`, `ch32v`, etc.) → `~/.platformio`
+- `pioarduino` projects (e.g. Haxel on `61.04.00`, HumanDetector on `54.03.20`) → `~/.platformio/pioarduino/v<major>`
+
+### Haxel Profiles (example)
 
 In the catalog pick **Haxel/firmware**, then:
 
 | ENV | Role | Flash notes |
 |-----|------|-------------|
-| `c3WIFILED_MASTER` | SoftAP portal + ESP-NOW fleet leader | upload + uploadfs |
-| `c3WIFILED_FOLLOWER` | ESP-NOW follower (no portal) | upload only |
-| `c3BLULED` | Standalone BLE (outside fleet) | upload only |
-| `c3WIFILED` | Single-unit WiFi portal | upload + uploadfs |
-
-```bat
-cd PlatformIO\02_Audio_Haptics\Haxel\firmware
-pio run -e c3WIFILED_MASTER -t upload
-pio run -e c3WIFILED_MASTER -t uploadfs
-pio run -e c3WIFILED_FOLLOWER -t upload
-```
+| `c3WIFI` / `c6WIFI` / `s3WIFI` / `devWIFI` | WiFi portal + ESP-NOW mesh | `upload` + `uploadfs` |
+| `c3BLU` / `c6BLU` / `s3BLU` / `devBLU` | Standalone BLE | `upload` only |
 
 ## Manual PlatformIO (no uploader)
 

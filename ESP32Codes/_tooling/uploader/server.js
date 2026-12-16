@@ -89,12 +89,13 @@ console.log(`[Uploader Backend] PlatformIO core: ${PLATFORMIO_CORE_DIR}`);
 console.log(`[Uploader Backend] Resolved pio path: ${PIO_PATH}`);
 
 // Windows cp932 consoles crash PlatformIO when esptool prints Unicode progress bars.
-function childEnv() {
+function childEnv(coreDir = PLATFORMIO_CORE_DIR) {
+  const effectiveCoreDir = coreDir || PLATFORMIO_CORE_DIR;
   const pioBinDir = PIO_PATH.includes(path.sep) ? path.dirname(PIO_PATH) : '';
   const pathPrefix = pioBinDir ? `${pioBinDir}${path.delimiter}` : '';
   return {
     ...process.env,
-    PLATFORMIO_CORE_DIR,
+    PLATFORMIO_CORE_DIR: effectiveCoreDir,
     PYTHONIOENCODING: 'utf-8',
     PYTHONUTF8: '1',
     PYTHONLEGACYWINDOWSSTDIO: 'utf-8',
@@ -102,12 +103,59 @@ function childEnv() {
   };
 }
 
-function runPioTargets(projectDir, env, port, targets, wasMonitoring, runId = currentBuildRunId) {
+function isInsideWorkspace(targetPath) {
+  if (!targetPath) return false;
+  const workspaceRoot = path.resolve(WORKSPACE_DIR);
+  const resolved = path.resolve(targetPath);
+  if (process.platform === 'win32') {
+    const rootLower = workspaceRoot.toLowerCase();
+    const resLower = resolved.toLowerCase();
+    return resLower === rootLower || resLower.startsWith(rootLower + path.sep);
+  }
+  return resolved === workspaceRoot || resolved.startsWith(workspaceRoot + path.sep);
+}
+
+/**
+ * Isolate incompatible PlatformIO platform families (e.g. pioarduino vs standard espressif32)
+ * into shared profile subdirs under PLATFORMIO_CORE_DIR so switching projects never clobbers
+ * or re-downloads toolchains/frameworks, while all projects on the same platform share one cache.
+ */
+function resolveCoreDirForPlatform(platformSpec) {
+  const spec = String(platformSpec || '').trim();
+  if (!spec) return PLATFORMIO_CORE_DIR;
+  if (/pioarduino/i.test(spec)) {
+    const verMatch = spec.match(/\/download\/([^/]+)\//i) || spec.match(/@([0-9A-Za-z._-]+)/);
+    let track = 'default';
+    if (verMatch && verMatch[1]) {
+      const tag = verMatch[1].trim();
+      const majorMatch = tag.match(/^(\d+)\./);
+      track = majorMatch ? `v${majorMatch[1]}` : tag.replace(/[^A-Za-z0-9._-]/g, '_');
+    }
+    return path.join(PLATFORMIO_CORE_DIR, 'pioarduino', track);
+  }
+  return PLATFORMIO_CORE_DIR;
+}
+
+function resolveCoreDirForProject(projectDir, envName) {
+  const iniPath = path.join(projectDir, 'platformio.ini');
+  if (!fs.existsSync(iniPath)) return PLATFORMIO_CORE_DIR;
+  try {
+    const iniContent = fs.readFileSync(iniPath, 'utf8');
+    const parsed = parsePlatformioIni(iniContent, projectDir);
+    const meta = parsed.envMeta && parsed.envMeta[envName];
+    return resolveCoreDirForPlatform(meta && meta.platform);
+  } catch {
+    return PLATFORMIO_CORE_DIR;
+  }
+}
+
+function runPioTargets(projectDir, env, port, targets, wasMonitoring, runId = currentBuildRunId, coreDir = null) {
   // `pio run` resolves environment-specific packages directly without `pio pkg install`
   // overriding global tool-scons (e.g. pioarduino/scons breaking standard espressif32 builds).
-  checkExternalPioWarning('build').then(() => {
+  const effectiveCoreDir = coreDir || resolveCoreDirForProject(projectDir, env);
+  checkExternalPioWarning('build', effectiveCoreDir).then(() => {
     if (runId !== currentBuildRunId) return;
-    runPioTargetsAfterPackages(projectDir, env, port, targets, wasMonitoring, runId);
+    runPioTargetsAfterPackages(projectDir, env, port, targets, wasMonitoring, runId, effectiveCoreDir);
   });
 }
 
@@ -140,114 +188,112 @@ const FLAG_LABELS = {
 
 /**
  * Parse platformio.ini into flashable env metadata.
- * Returns { envs: string[], envMeta: { [name]: { label, flags, needsUploadFs, flashable } }, libs: string[] }
+ * Properly follows `extends = ...`, `[env]` inheritance, and `${section.key}` interpolation.
+ * Returns { envs: string[], envMeta: { [name]: { label, flags, flagLabels, needsUploadFs, flashable, libs, platform, board, mcu, partitions } }, libs: string[] }
  */
 function parsePlatformioIni(iniContent, projectDir) {
-  const lines = iniContent.split(/\r?\n/);
+  const lines = String(iniContent || '').split(/\r?\n/);
   const sections = {};
   let current = null;
-  let inLibDeps = false;
-  let collectingFlags = false;
+  let currentKey = null;
 
   for (const raw of lines) {
     const trimmed = raw.trim();
     const headerMatch = trimmed.match(/^\[([^\]]+)\](?:\s*[;#].*)?$/);
     if (headerMatch) {
       current = headerMatch[1].trim();
-      sections[current] = { lines: [], buildFlags: [], libDeps: [] };
-      inLibDeps = false;
-      collectingFlags = false;
+      sections[current] = { lines: [], props: {}, buildFlags: [], libDeps: [] };
+      currentKey = null;
       continue;
     }
     if (!current || !sections[current]) continue;
     sections[current].lines.push(raw);
 
-    if (trimmed.startsWith('lib_deps')) {
-      inLibDeps = true;
-      collectingFlags = false;
-      const val = trimmed.substring(trimmed.indexOf('=') + 1).trim();
-      if (val) sections[current].libDeps.push(val);
-      continue;
-    }
-    if (trimmed.startsWith('build_flags')) {
-      collectingFlags = true;
-      inLibDeps = false;
-      const val = trimmed.substring(trimmed.indexOf('=') + 1).trim();
-      if (val) sections[current].buildFlags.push(val);
-      continue;
-    }
-    if (inLibDeps) {
-      if (trimmed.startsWith(';') || trimmed.startsWith('#')) continue;
-      if (trimmed.includes('=') && !trimmed.startsWith('-')) {
-        inLibDeps = false;
-      } else if (trimmed) {
-        sections[current].libDeps.push(trimmed);
+    if (!trimmed || trimmed.startsWith(';') || trimmed.startsWith('#')) continue;
+
+    // Continuation line (indented) vs new key = value
+    const isIndented = /^\s+/.test(raw);
+    const kvMatch = !isIndented ? trimmed.match(/^([A-Za-z0-9_.-]+)\s*=\s*(.*)$/) : null;
+    if (kvMatch) {
+      currentKey = kvMatch[1].trim().toLowerCase();
+      const val = kvMatch[2].trim();
+      if (!sections[current].props[currentKey]) {
+        sections[current].props[currentKey] = [];
       }
+      if (val) sections[current].props[currentKey].push(val);
+      if (currentKey === 'build_flags' && val) sections[current].buildFlags.push(val);
+      if (currentKey === 'lib_deps' && val) sections[current].libDeps.push(val);
       continue;
     }
-    if (collectingFlags) {
-      if (trimmed.startsWith(';') || trimmed.startsWith('#')) continue;
-      if (/^[a-zA-Z_][a-zA-Z0-9_]*\s*=/.test(trimmed) && !trimmed.startsWith('-')) {
-        collectingFlags = false;
-      } else if (trimmed) {
-        sections[current].buildFlags.push(trimmed);
+
+    if (currentKey) {
+      if (!sections[current].props[currentKey]) {
+        sections[current].props[currentKey] = [];
       }
+      sections[current].props[currentKey].push(trimmed);
+      if (currentKey === 'build_flags') sections[current].buildFlags.push(trimmed);
+      if (currentKey === 'lib_deps') sections[current].libDeps.push(trimmed);
     }
   }
 
-  function resolveFlags(sectionName, depth = 0) {
-    if (!sectionName || depth > 8 || !sections[sectionName]) return [];
+  function getParents(sectionName) {
     const sec = sections[sectionName];
-    const out = [...sec.buildFlags];
-    for (const line of sec.lines) {
-      const m = line.trim().match(/^extends\s*=\s*(.+)$/);
-      if (!m) continue;
-      for (const part of m[1].split(',')) {
-        const parent = part.trim();
-        if (parent) out.unshift(...resolveFlags(parent, depth + 1));
+    if (!sec) return [];
+    const extendsVals = sec.props['extends'] || [];
+    const parents = [];
+    for (const val of extendsVals) {
+      for (const part of val.split(',')) {
+        const p = part.trim();
+        if (p && sections[p]) parents.push(p);
       }
     }
-    return out;
+    return parents;
   }
 
-  function resolveLibDeps(sectionName, depth = 0, visited = new Set()) {
-    if (!sectionName || depth > 8 || !sections[sectionName] || visited.has(sectionName)) return [];
-    visited.add(sectionName);
+  function resolvePropList(sectionName, propKey, depth = 0, visited = new Set()) {
+    const visitKey = `${sectionName}::${propKey}`;
+    if (!sectionName || depth > 10 || !sections[sectionName] || visited.has(visitKey)) return [];
+    const nextVisited = new Set(visited);
+    nextVisited.add(visitKey);
+
     const sec = sections[sectionName];
-    const rawDeps = [...sec.libDeps];
+    const ownRaw = sec.props[propKey] || [];
+    const rawItems = [];
 
-    // Check extends = ...
-    for (const line of sec.lines) {
-      const m = line.trim().match(/^extends\s*=\s*(.+)$/);
-      if (!m) continue;
-      for (const part of m[1].split(',')) {
-        const parent = part.trim();
-        if (parent && sections[parent]) {
-          rawDeps.unshift(...resolveLibDeps(parent, depth + 1, visited));
+    // Inherit from [env] base when resolving an [env:*] section (unless explicitly overridden via ${...})
+    if (sectionName.startsWith('env:') && sectionName !== 'env' && sections['env']) {
+      rawItems.push(...resolvePropList('env', propKey, depth + 1, nextVisited));
+    }
+    // Inherit from extends = ...
+    for (const parent of getParents(sectionName)) {
+      rawItems.push(...resolvePropList(parent, propKey, depth + 1, nextVisited));
+    }
+    // Append own values (later values override earlier ones for scalar/flag keys)
+    rawItems.push(...ownRaw);
+
+    const expanded = [];
+    for (const item of rawItems) {
+      const refMatches = [...item.matchAll(/\$\{([^}]+)\}/g)];
+      if (refMatches.length > 0 && item.trim().startsWith('${') && item.trim().endsWith('}') && refMatches.length === 1) {
+        const varRef = refMatches[0][1].trim();
+        const dotIdx = varRef.indexOf('.');
+        if (dotIdx > 0) {
+          const targetSec = varRef.slice(0, dotIdx).trim();
+          const targetKey = varRef.slice(dotIdx + 1).trim().toLowerCase();
+          if (sections[targetSec]) {
+            expanded.push(...resolvePropList(targetSec, targetKey, depth + 1, nextVisited));
+          }
         }
+      } else if (item.trim()) {
+        expanded.push(item.trim());
       }
     }
+    return expanded;
+  }
 
-    // Include base [env] section if this is [env:name] and env is not visited
-    if (sectionName.startsWith('env:') && sectionName !== 'env' && sections['env'] && !visited.has('env')) {
-      rawDeps.unshift(...resolveLibDeps('env', depth + 1, visited));
-    }
-
-    const out = [];
-    for (const dep of rawDeps) {
-      const m = dep.match(/\$\{([^}]+)\}/);
-      if (m) {
-        // e.g. wifi_libs.lib_deps or env.lib_deps
-        const varRef = m[1].trim();
-        const targetSec = varRef.split('.')[0];
-        if (targetSec && sections[targetSec]) {
-          out.push(...resolveLibDeps(targetSec, depth + 1, visited));
-        }
-      } else if (dep.trim()) {
-        out.push(dep.trim());
-      }
-    }
-    return out;
+  function resolveScalar(sectionName, propKey) {
+    const vals = resolvePropList(sectionName, propKey);
+    return vals.length ? vals[vals.length - 1] : null;
   }
 
   function extractActiveFlags(flagLines) {
@@ -284,12 +330,16 @@ function parsePlatformioIni(iniContent, projectDir) {
     const envName = name.slice(4);
     if (envName === 'native-test') continue; // host unit tests — not flashable
 
-    const flags = extractActiveFlags(resolveFlags(name));
+    const flags = extractActiveFlags(resolvePropList(name, 'build_flags'));
     const labels = flags.map(f => FLAG_LABELS[f]).filter(Boolean);
     const hasHaxelFlags = flags.some(f => f.startsWith('HAXEL_'));
     const hasWifi = flags.includes('HAXEL_WIFI') || flags.includes('HAXEL_FEATURE_MESH_MASTER');
     const needsUploadFs = hasHaxelFlags ? (hasFs && hasWifi) : hasFs;
-    const envLibs = [...new Set(resolveLibDeps(name).filter(l => l && !l.includes('${')))];
+    const envLibs = [...new Set(resolvePropList(name, 'lib_deps').filter(l => l && !l.includes('${')))];
+    const platform = resolveScalar(name, 'platform');
+    const board = resolveScalar(name, 'board');
+    const mcu = resolveScalar(name, 'board_build.mcu');
+    const partitions = resolveScalar(name, 'board_build.partitions');
     allLibs.push(...envLibs);
 
     envs.push(envName);
@@ -299,7 +349,11 @@ function parsePlatformioIni(iniContent, projectDir) {
       flagLabels: labels,
       needsUploadFs,
       flashable: true,
-      libs: envLibs
+      libs: envLibs,
+      platform,
+      board,
+      mcu,
+      partitions
     };
   }
 
@@ -547,7 +601,13 @@ function startSerialMonitorProcess(projectDir, port, baud, logExit = false) {
   const baudRate = String(baud || 115200);
   const pyScript = [
     'import sys, serial',
-    'ser = serial.Serial(sys.argv[1], int(sys.argv[2]), timeout=0.1)',
+    'ser = serial.Serial()',
+    'ser.port = sys.argv[1]',
+    'ser.baudrate = int(sys.argv[2])',
+    'ser.timeout = 0.1',
+    'ser.dtr = False',
+    'ser.rts = False',
+    'ser.open()',
     'try:',
     '    while True:',
     '        data = ser.read(1024)',
@@ -601,9 +661,17 @@ function resumeMonitor(wasMonitoring) {
   }, 2000);
 }
 
-function runPioTargetsAfterPackages(projectDir, env, port, targets, wasMonitoring, runId = currentBuildRunId) {
+function runPioTargetsAfterPackages(projectDir, env, port, targets, wasMonitoring, runId = currentBuildRunId, coreDir = PLATFORMIO_CORE_DIR) {
   let step = 0;
   const triedRecovery = new Set();
+  const effectiveCoreDir = coreDir || PLATFORMIO_CORE_DIR;
+  if (effectiveCoreDir !== PLATFORMIO_CORE_DIR) {
+    broadcast({
+      type: 'log',
+      stream: 'build',
+      text: `[System] Using isolated PlatformIO profile: ${effectiveCoreDir}\n`
+    });
+  }
 
   const runNext = () => {
     if (runId !== currentBuildRunId) return;
@@ -626,7 +694,7 @@ function runPioTargetsAfterPackages(projectDir, env, port, targets, wasMonitorin
     });
 
     let outputTail = '';
-    const proc = spawn(PIO_PATH, args, { cwd: projectDir, env: childEnv() });
+    const proc = spawn(PIO_PATH, args, { cwd: projectDir, env: childEnv(effectiveCoreDir) });
     activeProcesses.build = proc;
     attachBuildOutput(proc, (chunk) => {
       outputTail = (outputTail + chunk).slice(-16384);
@@ -699,22 +767,30 @@ function probeEsptoolCandidate(cmd, baseArgs) {
 }
 
 // Resolve a working esptool invocation (verifies execution so broken python -m esptool is skipped)
-function resolveEsptool() {
+function resolveEsptool(coreDir = PLATFORMIO_CORE_DIR) {
   const isWin = process.platform === 'win32';
   const exeName = isWin ? 'esptool.exe' : 'esptool';
-  const pioPython = isWin
-    ? path.join(PLATFORMIO_CORE_DIR, 'penv/Scripts/python.exe')
-    : path.join(PLATFORMIO_CORE_DIR, 'penv/bin/python');
+  const searchCores = coreDir && coreDir !== PLATFORMIO_CORE_DIR
+    ? [coreDir, PLATFORMIO_CORE_DIR]
+    : [PLATFORMIO_CORE_DIR];
 
-  const toolDirs = [
-    ...listToolDirs(path.join(PLATFORMIO_CORE_DIR, 'tools'), 'tool-esptoolpy'),
-    ...listToolDirs(path.join(PLATFORMIO_CORE_DIR, 'packages'), 'tool-esptoolpy'),
-  ];
-
-  const exeCandidates = [
-    path.join(PLATFORMIO_CORE_DIR, isWin ? 'penv/Scripts/esptool.exe' : 'penv/bin/esptool'),
-    ...toolDirs.map(d => path.join(d, exeName)),
-  ];
+  const toolDirs = [];
+  const exeCandidates = [];
+  const pythonCandidates = [];
+  for (const dir of searchCores) {
+    const dirs = [
+      ...listToolDirs(path.join(dir, 'tools'), 'tool-esptoolpy'),
+      ...listToolDirs(path.join(dir, 'packages'), 'tool-esptoolpy'),
+    ];
+    toolDirs.push(...dirs);
+    exeCandidates.push(
+      path.join(dir, isWin ? 'penv/Scripts/esptool.exe' : 'penv/bin/esptool'),
+      ...dirs.map(d => path.join(d, exeName)),
+    );
+    pythonCandidates.push(
+      path.join(dir, isWin ? 'penv/Scripts/python.exe' : 'penv/bin/python')
+    );
+  }
 
   for (const exe of exeCandidates) {
     if (!fs.existsSync(exe)) continue;
@@ -722,7 +798,8 @@ function resolveEsptool() {
     if (ok) return ok;
   }
 
-  if (fs.existsSync(pioPython)) {
+  for (const pioPython of pythonCandidates) {
+    if (!fs.existsSync(pioPython)) continue;
     for (const dir of toolDirs) {
       const script = path.join(dir, 'esptool.py');
       if (!fs.existsSync(script)) continue;
@@ -742,12 +819,8 @@ function buildEsptoolFlashArgs(resolved, chip, port, flashTargets) {
   if (port) args.push('--port', port);
   args.push('--baud', '921600');
   args.push(resolved.major >= 5 ? 'write-flash' : 'write_flash', '--no-progress');
-  if (Array.isArray(flashTargets)) {
-    for (const item of flashTargets) {
-      args.push(item.offset, item.path);
-    }
-  } else {
-    args.push(arguments[3], arguments[4]);
+  for (const item of flashTargets) {
+    args.push(item.offset, item.path);
   }
   return args;
 }
@@ -785,12 +858,18 @@ function parsePartitionsBin(binPath) {
   }
 }
 
-function findBootApp0Bin() {
-  const candidates = [
-    path.join(PLATFORMIO_CORE_DIR, 'packages/framework-arduinoespressif32/tools/partitions/boot_app0.bin'),
-    ...listToolDirs(path.join(PLATFORMIO_CORE_DIR, 'packages'), 'framework-arduinoespressif32')
-      .map(d => path.join(d, 'tools/partitions/boot_app0.bin')),
-  ];
+function findBootApp0Bin(coreDir = PLATFORMIO_CORE_DIR) {
+  const searchCores = coreDir && coreDir !== PLATFORMIO_CORE_DIR
+    ? [coreDir, PLATFORMIO_CORE_DIR]
+    : [PLATFORMIO_CORE_DIR];
+  const candidates = [];
+  for (const dir of searchCores) {
+    candidates.push(
+      path.join(dir, 'packages/framework-arduinoespressif32/tools/partitions/boot_app0.bin'),
+      ...listToolDirs(path.join(dir, 'packages'), 'framework-arduinoespressif32')
+        .map(d => path.join(d, 'tools/partitions/boot_app0.bin')),
+    );
+  }
   for (const p of candidates) {
     if (fs.existsSync(p)) return p;
   }
@@ -800,91 +879,51 @@ function findBootApp0Bin() {
 function detectChipFromEnv(iniContent, projectDir, envName) {
   if (!iniContent) return 'esp32';
 
-  // 1. Check parsed envMeta flags if available (e.g., HAXEL_TARGET_*)
+  // 1. Use extends-aware parsed envMeta (flags, mcu, board)
   const parsed = parsePlatformioIni(iniContent, projectDir);
-  if (parsed.envMeta && parsed.envMeta[envName]) {
-    const flags = parsed.envMeta[envName].flags || [];
+  const meta = parsed.envMeta && parsed.envMeta[envName];
+  if (meta) {
+    const flags = meta.flags || [];
     if (flags.includes('HAXEL_TARGET_C3')) return 'esp32c3';
     if (flags.includes('HAXEL_TARGET_S3')) return 'esp32s3';
     if (flags.includes('HAXEL_TARGET_C6')) return 'esp32c6';
     if (flags.includes('HAXEL_TARGET_CLASSIC')) return 'esp32';
-  }
 
-  // 2. Parse section lines for target env, extended sections, or general env
-  const lines = iniContent.split(/\r?\n/);
-  const targetSections = new Set([`env:${envName}`, 'env']);
-  let inTargetSec = false;
-  let envLines = [];
-
-  for (const raw of lines) {
-    const trimmed = raw.trim();
-    if (trimmed.startsWith('[') && trimmed.endsWith(']')) {
-      const section = trimmed.slice(1, -1);
-      inTargetSec = targetSections.has(section);
-      continue;
+    if (meta.mcu) {
+      const mcu = meta.mcu.toLowerCase().replace(/[-_]/g, '');
+      if (['esp32c3', 'esp32s3', 'esp32c6', 'esp32s2', 'esp32h2', 'esp32'].includes(mcu)) {
+        return mcu;
+      }
     }
-    if (inTargetSec && trimmed && !trimmed.startsWith(';') && !trimmed.startsWith('#')) {
-      envLines.push(trimmed);
+    if (meta.board) {
+      const board = meta.board.toLowerCase();
+      if (board.includes('esp32-c3') || board.includes('esp32c3') || board.includes('xiao_esp32c3')) return 'esp32c3';
+      if (board.includes('esp32-s3') || board.includes('esp32s3')) return 'esp32s3';
+      if (board.includes('esp32-c6') || board.includes('esp32c6')) return 'esp32c6';
+      if (board.includes('esp32-s2') || board.includes('esp32s2')) return 'esp32s2';
+      if (board.includes('esp32-h2') || board.includes('esp32h2')) return 'esp32h2';
+      if (board.includes('esp32dev') || board.includes('wrover') || board.includes('nodemcu') || board.includes('pico')) return 'esp32';
     }
   }
 
-  const envText = envLines.join('\n').toLowerCase();
-
-  // Check board_build.mcu = ...
-  const mcuMatch = envText.match(/board_build\.mcu\s*=\s*([a-z0-9_-]+)/);
-  if (mcuMatch) {
-    const mcu = mcuMatch[1].replace(/[-_]/g, '');
-    if (['esp32c3', 'esp32s3', 'esp32c6', 'esp32s2', 'esp32h2', 'esp32'].includes(mcu)) {
-      return mcu;
-    }
-  }
-
-  // Check board = ...
-  const boardMatch = envText.match(/board\s*=\s*([a-z0-9_-]+)/);
-  if (boardMatch) {
-    const board = boardMatch[1];
-    if (board.includes('esp32-c3') || board.includes('esp32c3') || board.includes('xiao_esp32c3')) return 'esp32c3';
-    if (board.includes('esp32-s3') || board.includes('esp32s3')) return 'esp32s3';
-    if (board.includes('esp32-c6') || board.includes('esp32c6')) return 'esp32c6';
-    if (board.includes('esp32-s2') || board.includes('esp32s2')) return 'esp32s2';
-    if (board.includes('esp32dev') || board.includes('wrover') || board.includes('nodemcu') || board.includes('pico')) return 'esp32';
-  }
-
-  // Check env name itself
+  // 2. Check env name itself
   const lowerEnv = (envName || '').toLowerCase();
   if (lowerEnv.includes('c3')) return 'esp32c3';
   if (lowerEnv.includes('s3')) return 'esp32s3';
   if (lowerEnv.includes('c6')) return 'esp32c6';
   if (lowerEnv.includes('s2')) return 'esp32s2';
-
-  // Fallback to checking target section text
-  if (envText.includes('esp32-c3') || envText.includes('esp32c3')) return 'esp32c3';
-  if (envText.includes('esp32-s3') || envText.includes('esp32s3')) return 'esp32s3';
-  if (envText.includes('esp32-c6') || envText.includes('esp32c6')) return 'esp32c6';
+  if (lowerEnv.includes('h2')) return 'esp32h2';
 
   return 'esp32';
 }
 
 function getCustomPartitionCsvPath(projectDir, iniContent, envName) {
   if (!iniContent) return null;
-  const lines = iniContent.split(/\r?\n/);
-  let inTarget = false;
-  const secName = `env:${envName}`;
-  for (const raw of lines) {
-    const trimmed = raw.trim();
-    if (trimmed.startsWith('[') && trimmed.endsWith(']')) {
-      const section = trimmed.slice(1, -1);
-      inTarget = (section === secName || section === 'env');
-      continue;
-    }
-    if (inTarget && trimmed.startsWith('board_build.partitions')) {
-      const parts = trimmed.split('=');
-      if (parts.length > 1) {
-        const val = parts[1].trim();
-        const csvPath = path.join(projectDir, val);
-        if (fs.existsSync(csvPath)) return csvPath;
-      }
-    }
+  const parsed = parsePlatformioIni(iniContent, projectDir);
+  const meta = parsed.envMeta && parsed.envMeta[envName];
+  if (meta && meta.partitions) {
+    const csvPath = path.join(projectDir, meta.partitions);
+    if (fs.existsSync(csvPath)) return csvPath;
   }
   return null;
 }
@@ -986,7 +1025,7 @@ function getEnvBuildFreshness(projectDir, env, cachedSource) {
   };
 }
 
-function spawnEsptoolFlash(resolved, projectDir, chip, port, flashTargets, runId, onClose) {
+function spawnEsptoolFlash(resolved, projectDir, chip, port, flashTargets, runId, onClose, coreDir = PLATFORMIO_CORE_DIR) {
   if (runId !== currentBuildRunId) return null;
   const args = buildEsptoolFlashArgs(resolved, chip, port, flashTargets);
   broadcast({
@@ -994,7 +1033,7 @@ function spawnEsptoolFlash(resolved, projectDir, chip, port, flashTargets, runId
     stream: 'build',
     text: `[System] esptool ${args.join(' ')}\n\n`
   });
-  const proc = spawn(resolved.cmd, args, { cwd: projectDir, env: childEnv() });
+  const proc = spawn(resolved.cmd, args, { cwd: projectDir, env: childEnv(coreDir) });
   activeProcesses.build = proc;
   attachBuildOutput(proc);
   let finished = false;
@@ -1012,12 +1051,13 @@ function spawnEsptoolFlash(resolved, projectDir, chip, port, flashTargets, runId
   return proc;
 }
 
-function spawnPioTarget(projectDir, env, port, target, runId, onClose, triedRecovery = new Set()) {
+function spawnPioTarget(projectDir, env, port, target, runId, onClose, triedRecovery = new Set(), coreDir = PLATFORMIO_CORE_DIR) {
   if (runId !== currentBuildRunId) return null;
+  const effectiveCoreDir = coreDir || resolveCoreDirForProject(projectDir, env);
   const args = ['run', '-t', target, '-e', env];
   if (port) args.push('--upload-port', port);
   broadcast({ type: 'log', stream: 'build', text: `[System] pio ${args.join(' ')}\n\n` });
-  const proc = spawn(PIO_PATH, args, { cwd: projectDir, env: childEnv() });
+  const proc = spawn(PIO_PATH, args, { cwd: projectDir, env: childEnv(effectiveCoreDir) });
   activeProcesses.build = proc;
   let outputTail = '';
   attachBuildOutput(proc, (chunk) => {
@@ -1032,7 +1072,7 @@ function spawnPioTarget(projectDir, env, port, target, runId, onClose, triedReco
       const recovered = await tryRecoverPioFailure(outputTail, runId, triedRecovery);
       if (runId !== currentBuildRunId) return;
       if (recovered) {
-        spawnPioTarget(projectDir, env, port, target, runId, onClose, triedRecovery);
+        spawnPioTarget(projectDir, env, port, target, runId, onClose, triedRecovery, effectiveCoreDir);
         return;
       }
     }
@@ -1054,7 +1094,7 @@ function finishBuildJob(wasMonitoring, ok, message, runId) {
   if (ok) resumeMonitor(wasMonitoring);
 }
 
-function checkExternalPioWarning(stream = 'build') {
+function checkExternalPioWarning(stream = 'build', coreDir = PLATFORMIO_CORE_DIR) {
   if (process.platform !== 'win32') return Promise.resolve();
   return new Promise(resolve => {
     const cmd = "Get-CimInstance Win32_Process -Filter \"Name='pio.exe' OR Name='platformio.exe'\" | Select-Object ProcessId,CommandLine | ConvertTo-Json -Compress";
@@ -1070,7 +1110,7 @@ function checkExternalPioWarning(stream = 'build') {
             broadcast({
               type: 'log',
               stream,
-              text: `[System] WARNING: Another PlatformIO process is already running (${summary}). Concurrent builds share ${PLATFORMIO_CORE_DIR}\\packages and can cause Access Denied / package mismatch errors!\n\n`
+              text: `[System] WARNING: Another PlatformIO process is already running (${summary}). Concurrent builds share ${coreDir}\\packages and can cause Access Denied / package mismatch errors!\n\n`
             });
           }
         } catch {}
@@ -1119,7 +1159,8 @@ function isFsBinUpToDate(projectDir, fsBinPath) {
 
 function runQuickFlash(projectDir, env, port, wasMonitoring, runId, options = {}) {
   if (runId !== currentBuildRunId) return;
-  const resolved = resolveEsptool();
+  const coreDir = resolveCoreDirForProject(projectDir, env);
+  const resolved = resolveEsptool(coreDir);
   const iniPath = path.join(projectDir, 'platformio.ini');
   const iniContent = fs.existsSync(iniPath) ? fs.readFileSync(iniPath, 'utf8') : '';
   const chip = detectChipFromEnv(iniContent, projectDir, env);
@@ -1139,7 +1180,7 @@ function runQuickFlash(projectDir, env, port, wasMonitoring, runId, options = {}
     });
     const targets = ['upload'];
     if (needFs) targets.push('uploadfs');
-    checkExternalPioWarning('build').then(() => runPioTargets(projectDir, env, port, targets, wasMonitoring, runId));
+    runPioTargets(projectDir, env, port, targets, wasMonitoring, runId, coreDir);
     return;
   }
 
@@ -1148,7 +1189,7 @@ function runQuickFlash(projectDir, env, port, wasMonitoring, runId, options = {}
     broadcast({ type: 'log', stream: 'build', text: `[System] ${why} — falling back to pio upload...\n` });
     const targets = ['upload'];
     if (needFs) targets.push('uploadfs');
-    checkExternalPioWarning('build').then(() => runPioTargets(projectDir, env, port, targets, wasMonitoring, runId));
+    runPioTargets(projectDir, env, port, targets, wasMonitoring, runId, coreDir);
     return;
   }
 
@@ -1167,7 +1208,7 @@ function runQuickFlash(projectDir, env, port, wasMonitoring, runId, options = {}
   if (fs.existsSync(bootloaderBin)) flashTargets.push({ offset: getBootloaderOffset(chip), path: bootloaderBin });
   if (fs.existsSync(partitionsBin)) flashTargets.push({ offset: '0x8000', path: partitionsBin });
   if (binParts && binParts.otaOffset) {
-    const bootApp0 = findBootApp0Bin();
+    const bootApp0 = findBootApp0Bin(coreDir);
     if (bootApp0) flashTargets.push({ offset: binParts.otaOffset, path: bootApp0 });
   }
   flashTargets.push({ offset: appOffset, path: binPath });
@@ -1187,7 +1228,7 @@ function runQuickFlash(projectDir, env, port, wasMonitoring, runId, options = {}
     }
 
     broadcast({ type: 'log', stream: 'build', text: '[System] Firmware OK — building LittleFS image from data/...\n' });
-    checkExternalPioWarning('build').then(() => {
+    checkExternalPioWarning('build', coreDir).then(() => {
       if (runId !== currentBuildRunId) return;
       spawnPioTarget(projectDir, env, port, 'buildfs', runId, (buildFsCode) => {
         if (buildFsCode !== 0) {
@@ -1206,7 +1247,7 @@ function runQuickFlash(projectDir, env, port, wasMonitoring, runId, options = {}
               return;
             }
             finishBuildJob(wasMonitoring, true, '\n[System] Quick flash SUCCESSFUL (firmware + LittleFS)!\n', runId);
-          });
+          }, coreDir);
           return;
         }
 
@@ -1217,10 +1258,10 @@ function runQuickFlash(projectDir, env, port, wasMonitoring, runId, options = {}
             return;
           }
           finishBuildJob(wasMonitoring, true, '\n[System] Quick flash SUCCESSFUL (firmware + LittleFS)!\n', runId);
-        });
-      });
+        }, new Set(), coreDir);
+      }, new Set(), coreDir);
     });
-  });
+  }, coreDir);
 }
 
 // WS client broadcasting helper
@@ -1302,7 +1343,7 @@ function killProcess(type, notify = true) {
   if (activeProcesses[type]) {
     try {
       if (process.platform === 'win32') {
-        execSync(`taskkill /pid ${activeProcesses[type].pid} /f /t`, { stdio: 'ignore' });
+        execFileSync('taskkill', ['/pid', String(activeProcesses[type].pid), '/f', '/t'], { stdio: 'ignore', windowsHide: true });
       } else {
         activeProcesses[type].kill('SIGTERM');
       }
@@ -1419,14 +1460,32 @@ app.get('/api/projects', (req, res) => {
 
   scan(searchDir);
 
-  logLines.push(`=== Catalog Scan End. Found ${projects.length} projects. ===\n`);
-  try {
-    fs.writeFileSync(path.join(__dirname, 'catalog.log'), logLines.join('\n'), 'utf8');
-  } catch (logErr) {
-    console.error('Failed to write catalog.log:', logErr);
-  }
-
   res.json(projects);
+});
+
+// API: Lightweight freshness check for a single project (avoids rescanning the entire catalog every 5s)
+app.get('/api/project/freshness', (req, res) => {
+  const { projectPath } = req.query;
+  if (!projectPath || !isInsideWorkspace(projectPath)) {
+    return res.status(403).json({ error: 'Access denied' });
+  }
+  const resolvedPath = path.resolve(projectPath);
+  const iniPath = path.join(resolvedPath, 'platformio.ini');
+  if (!fs.existsSync(iniPath)) {
+    return res.json({ firmwareStatus: {} });
+  }
+  try {
+    const iniContent = fs.readFileSync(iniPath, 'utf8');
+    const parsed = parsePlatformioIni(iniContent, resolvedPath);
+    const cachedSource = collectNewestCodeSource(resolvedPath);
+    const firmwareStatus = {};
+    parsed.envs.forEach(env => {
+      firmwareStatus[env] = getEnvBuildFreshness(resolvedPath, env, cachedSource);
+    });
+    return res.json({ firmwareStatus, envs: parsed.envs, envMeta: parsed.envMeta });
+  } catch (err) {
+    return res.status(500).json({ error: 'Failed to check freshness', details: err.message });
+  }
 });
 
 // API: List COM ports
@@ -1457,7 +1516,7 @@ app.get('/api/project/readme', (req, res) => {
   }
 
   const resolvedPath = path.resolve(projectPath);
-  if (!resolvedPath.startsWith(path.resolve(WORKSPACE_DIR))) {
+  if (!isInsideWorkspace(resolvedPath)) {
     return res.status(403).json({ error: 'Access denied' });
   }
 
@@ -1485,7 +1544,7 @@ app.post('/api/project/env', (req, res) => {
   }
 
   const resolvedPath = path.resolve(projectPath);
-  if (!resolvedPath.startsWith(path.resolve(WORKSPACE_DIR))) {
+  if (!isInsideWorkspace(resolvedPath)) {
     return res.status(403).json({ error: 'Access denied' });
   }
 
@@ -1504,6 +1563,8 @@ app.post('/api/project/env', (req, res) => {
 
     const envMatch = content.match(/^\[env:([^\]]+)\]/m);
     const firstEnv = envMatch ? envMatch[1] : null;
+    const platformMatch = content.match(/^\s*platform\s*=\s*(.+)$/m);
+    const inheritedPlatform = platformMatch ? platformMatch[1].trim() : 'espressif32@6.6.0';
 
     let board = 'esp32dev';
     if (envName === 'esp32c3') {
@@ -1513,7 +1574,7 @@ app.post('/api/project/env', (req, res) => {
     }
 
     let newEnvBlock = `\n[env:${envName}]\n`;
-    newEnvBlock += `platform = espressif32@6.6.0\n`;
+    newEnvBlock += `platform = ${inheritedPlatform}\n`;
     newEnvBlock += `board = ${board}\n`;
     newEnvBlock += `framework = arduino\n`;
     newEnvBlock += `monitor_speed = 115200\n`;
@@ -1539,7 +1600,7 @@ app.post('/api/project/readme', (req, res) => {
   }
 
   const resolvedPath = path.resolve(projectPath);
-  if (!resolvedPath.startsWith(path.resolve(WORKSPACE_DIR))) {
+  if (!isInsideWorkspace(resolvedPath)) {
     return res.status(403).json({ error: 'Access denied' });
   }
 
@@ -1588,58 +1649,32 @@ app.post('/api/project/open-explorer', (req, res) => {
   }
 
   const resolvedPath = path.resolve(projectPath);
-  const workspacePath = path.resolve(WORKSPACE_DIR);
-  console.log(`[API] Resolved Project Path: ${resolvedPath}`);
-  console.log(`[API] Workspace Path: ${workspacePath}`);
-
-  if (!resolvedPath.startsWith(workspacePath)) {
-    console.log('[API] Error: Access denied (path is outside workspace)');
+  if (!isInsideWorkspace(resolvedPath)) {
     return res.status(403).json({ error: 'Access denied' });
   }
 
   try {
     const files = fs.readdirSync(resolvedPath);
-    let readmeFile = files.find(f => f.toLowerCase() === 'readme.md');
-    let targetPath;
-    if (readmeFile) {
-      targetPath = path.join(resolvedPath, readmeFile);
-    } else {
-      targetPath = resolvedPath;
-    }
-    console.log(`[API] Target Path for Explorer: ${targetPath}`);
-
-    const { exec } = require('child_process');
-    let command = '';
+    const readmeFile = files.find(f => f.toLowerCase() === 'readme.md');
+    const targetPath = readmeFile ? path.join(resolvedPath, readmeFile) : resolvedPath;
 
     if (process.platform === 'win32') {
       const winPath = targetPath.replace(/\//g, '\\');
-      command = `start "" explorer.exe /select,"${winPath}"`;
+      execFile('explorer.exe', [`/select,${winPath}`], (err) => {
+        if (err && err.code !== 1) console.error('[API] explorer.exe error:', err);
+      });
     } else if (process.platform === 'linux') {
-      const targetDir = readmeFile ? resolvedPath : resolvedPath;
-      command = `xdg-open "${targetDir}"`;
+      execFile('xdg-open', [resolvedPath], (err) => {
+        if (err) console.error('[API] xdg-open error:', err);
+      });
     } else if (process.platform === 'darwin') {
-      command = `open -R "${targetPath}"`;
+      execFile('open', ['-R', targetPath], (err) => {
+        if (err) console.error('[API] open error:', err);
+      });
     } else {
-      console.log(`[API] Error: Unsupported platform (${process.platform})`);
       return res.status(500).json({ error: 'Unsupported platform' });
     }
 
-    console.log(`[API] Spawning Command: ${command}`);
-
-    exec(command, (err, stdout, stderr) => {
-      console.log(`[API] Command completed: "${command}"`);
-      if (err) {
-        console.error(`[API] Command error details:`, err);
-      }
-      if (stdout) {
-        console.log(`[API] Command stdout: ${stdout}`);
-      }
-      if (stderr) {
-        console.warn(`[API] Command stderr: ${stderr}`);
-      }
-    });
-
-    console.log('[API] Responding success: true');
     return res.json({ success: true });
   } catch (err) {
     console.error(`[API] Exception caught:`, err);
@@ -1673,7 +1708,7 @@ wss.on('connection', ws => {
 
       let { projectDir, port, baud } = msg.payload || {};
       const resolvedProj = projectDir ? path.resolve(projectDir) : WORKSPACE_DIR;
-      if (!resolvedProj.startsWith(path.resolve(WORKSPACE_DIR))) {
+      if (!isInsideWorkspace(resolvedProj)) {
         broadcast({ type: 'log', stream: 'monitor', text: '[System] Invalid project directory.\n' });
         broadcast({ type: 'status', stream: 'monitor', active: false });
         return;
@@ -1701,7 +1736,7 @@ wss.on('connection', ws => {
     else if (msg.type === 'run-upload') {
       let { projectDir, env, port, quick, forceQuick } = msg.payload || {};
       const resolvedProj = projectDir ? path.resolve(projectDir) : '';
-      if (!resolvedProj || !resolvedProj.startsWith(path.resolve(WORKSPACE_DIR)) || !fs.existsSync(path.join(resolvedProj, 'platformio.ini'))) {
+      if (!resolvedProj || !isInsideWorkspace(resolvedProj) || !fs.existsSync(path.join(resolvedProj, 'platformio.ini'))) {
         broadcast({ type: 'log', stream: 'build', text: '[System] Upload aborted: missing or invalid PlatformIO project.\n' });
         broadcast({ type: 'status', stream: 'build', active: false });
         return;
