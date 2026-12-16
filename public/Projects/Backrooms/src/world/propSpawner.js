@@ -93,7 +93,7 @@ export class PropSpawner {
    * Spawn an Office Chair with stochastic mutation:
    * mutations: 'normal', 'ceiling_inverted', 'wall_embedded', 'spiral_stack', 'oversized'
    */
-  spawnChair(x, y, z, mutation = 'normal') {
+  spawnChair(x, y, z, mutation = 'normal', angle = 0) {
     const chairGroup = new THREE.Group();
 
     // 1. Five-point Caster Base
@@ -121,6 +121,7 @@ export class PropSpawner {
     chairGroup.add(backMesh);
 
     chairGroup.position.set(x, y, z);
+    chairGroup.rotation.y = angle;
 
     // Apply Anomalous Mutation
     let title = 'Molded Office Chair';
@@ -129,7 +130,7 @@ export class PropSpawner {
 
     if (mutation === 'ceiling_inverted') {
       chairGroup.rotation.x = Math.PI;
-      chairGroup.rotation.y = Math.random() * Math.PI;
+      chairGroup.rotation.y = angle;
       title = 'Ceiling-Anchored Inverted Chair';
       hp = 30;
     } else if (mutation === 'wall_embedded') {

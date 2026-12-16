@@ -122,8 +122,8 @@
                         <div class="param-row" data-param="cylWall">
                             <div class="param-info"><span class="param-label">Cylinder Wall Thickness</span><span
                                     class="param-value"><input type="number" id="val-cylWall" class="param-num-input"
-                                        step="any" value="1.0"> mm</span></div>
-                            <input type="range" id="input-cylWall" min="1.0" max="4.0" step="0.5" value="1.0">
+                                        step="any" value="2.0"> mm</span></div>
+                            <input type="range" id="input-cylWall" min="2.0" max="4.0" step="0.5" value="2.0">
                         </div>
                         <div class="param-row" data-param="ledSectionLen">
                             <div class="param-info"><span class="param-label">Max LED Strip Length</span><span
@@ -134,7 +134,7 @@
                             <div class="param-info"><span class="param-label">Max Cylinder Section Length</span><span
                                     class="param-value" style="display: flex; align-items: center; gap: 8px;">
                                     <input type="number" id="val-maxCylLen" class="param-num-input"
-                                        step="any" min="10" value="120.0"> mm
+                                        step="any" min="40" max="245" value="120.0"> mm
                                     <button class="btn btn-accent" id="btn-update-cylinder" style="padding: 2px 8px; font-size: 0.65rem; margin: 0; height: 20px; line-height: 14px;">UPDATE</button>
                                 </span></div>
                         </div>
@@ -149,7 +149,7 @@
                             <div class="param-info"><span class="param-label">Ring Height</span><span
                                     class="param-value"><input type="number" id="val-ringHeight" class="param-num-input"
                                         step="any" value="28.0"> mm</span></div>
-                            <input type="range" id="input-ringHeight" min="10" max="40" step="1" value="28.0">
+                            <input type="range" id="input-ringHeight" min="24" max="40" step="1" value="28.0">
                         </div>
                         <div class="param-row" data-param="ringCenterOD">
                             <div class="param-info"><span class="param-label">Ring Center Flange OD</span><span
@@ -211,16 +211,16 @@
                     <div class="control-group">
                         <div class="control-group-title">Fastener Configuration</div>
                         <div class="param-row" data-param="m3Diam">
-                            <div class="param-info"><span class="param-label">M3 Hole Diameter</span><span
+                            <div class="param-info"><span class="param-label">Nominal screw diameter</span><span
                                     class="param-value"><input type="number" id="val-m3Diam" class="param-num-input"
                                         step="any" value="3.0"> mm</span></div>
                             <input type="range" id="input-m3Diam" min="2.8" max="3.6" step="0.1" value="3.0">
                         </div>
                         <div class="param-row" data-param="screwDepth">
-                            <div class="param-info"><span class="param-label">Screw Thread Depth</span><span
+                            <div class="param-info"><span class="param-label">Ring pilot depth</span><span
                                     class="param-value"><input type="number" id="val-screwDepth" class="param-num-input"
-                                        step="any" value="5.0"> mm</span></div>
-                            <input type="range" id="input-screwDepth" min="3" max="10" step="0.5" value="5.0">
+                                        step="any" value="1.5"> mm</span></div>
+                            <input type="range" id="input-screwDepth" min="1" max="3" step="0.1" value="1.5">
                         </div>
                     </div>
                 </div>
@@ -233,7 +233,7 @@
                             <div class="param-info"><span class="param-label">Handle Length</span><span
                                     class="param-value"><input type="number" id="val-handleLength" class="param-num-input"
                                         step="any" value="110.0"> mm</span></div>
-                            <input type="range" id="input-handleLength" min="50" max="300" step="5" value="110.0">
+                            <input type="range" id="input-handleLength" min="50" max="240" step="5" value="110.0">
                         </div>
                         <div class="param-row" data-param="lanyardHoleDiam">
                             <div class="param-info"><span class="param-label">Lanyard Hole Diameter</span><span
@@ -250,6 +250,7 @@
         <!-- Middle Panel: Viewport -->
         <div id="viewport-container">
             <div id="canvas3d"></div>
+            <a href="Commercial-v7.mp4" target="_blank" style="position:absolute;right:16px;top:12px;z-index:6;color:#80f5ff">&#9654; Watch commercial</a>
             <svg id="dimensions-overlay"></svg>
         </div>
 
@@ -352,9 +353,12 @@
                     <div class="spec-item">
                         <span class="spec-label">Total Screws:</span>
                         <span class="spec-val" id="spec-total-screws"
-                            style="color: var(--bp-accent); text-shadow: 0 0 5px var(--bp-accent);">28× M3</span>
+                            style="color: var(--bp-accent); text-shadow: 0 0 5px var(--bp-accent);">18 x M3</span>
                     </div>
 
+                    <button class="btn btn-accent" id="btn-test">Download lock test plate (STL)</button>
+                    <small id="lock-summary"></small>
+                    <small>Check both ends. Measure screw reach through trim and sleeve. Verify retention off-body before use.</small>
                     <button class="btn btn-accent" id="btn-export-all"
                         style="margin-bottom: 12px; font-weight: bold; background: linear-gradient(135deg, var(--bp-accent), #00f2ff); color: #000; border: none; box-shadow: 0 0 10px rgba(191, 0, 255, 0.4);">Download All (Bed Layout)</button>
                     <button class="btn btn-accent" id="btn-export-guard"

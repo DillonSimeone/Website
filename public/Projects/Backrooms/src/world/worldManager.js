@@ -1,4 +1,8 @@
-import * as THREE from 'three';
+import { Journal, refreshSeam } from './seams.js';
+import { layout, stratum, roomHeight } from './layout.js';
+import { Navigation } from '../navigation.js';
+import { roll, openings } from './seed.js';
+import { CollisionGrid } from './collisionGrid.js';
 import { Chunk } from './chunk.js';
 import { Level0MonoYellowBiome } from './biomes/level0_monoyellow.js';
 import { Level1IndustrialBiome } from './biomes/level1_industrial.js';
@@ -10,25 +14,21 @@ import { SubbasementBiome } from './biomes/subbasement.js';
  * WorldManager: Coordinates dynamic 3D chunk streaming across infinite X, Y, Z.
  * Selects biomes procedurally, handles chunk lifecycle, and aggregates spatial queries.
  *
- * Canonical Multi-Strata Backrooms Architecture:
- * - Each vertical stratum (cy) is a distinct Backrooms level with uniform ceiling height
- *   and contiguous ceilings, eliminating floating ceiling artifacts.
- * - Vertical strata baseline separation is 20.0m, ensuring a generous structural interstitial
- *   slab between levels so lower ceilings never clip into upper floors.
- * - Sinking or breaching down through subfloors advances progressively through the levels:
- *   cy = 1:  Level -1: Utility Crawlspaces & Plenum
- *   cy = 0:  Level 0: Monosodium Yellow Labyrinth
- *   cy = -1: Level 1: Industrial Pipe Dreams
- *   cy = -2: Level 37: The Poolrooms
- *   cy = -3: Level -2: Subbasement Crypt & Vaults
- *   cy <= -4: Deep Sub-Plenum Catacombs
  */
 export class WorldManager {
   constructor(scene, options = {}) {
     this.scene = scene;
+    this.seed = String(options.seed ?? 'backrooms');
+    this.biomePhase = roll(this.seed, 'biome-phase') * Math.PI * 2;
+    this.collisions = new CollisionGrid();
+    this.navigation = new Navigation(this);
+    this.objectOwners = new WeakMap();
+    this.buildBudgetMs = options.buildBudgetMs ?? 2;
+    this.buildCount = this.maxBuildMs = 0;
     this.voxelSize = options.voxelSize || 1.5;
     this.gridWidth = options.gridWidth || 8;
-    this.layerHeight = options.layerHeight || 20.0;
+    this.journal = new Journal();
+    this.actors = options.actors ?? (()=>[]);
 
     this.chunkWidth = this.gridWidth * this.voxelSize; // 12.0m per chunk
     this.chunkDepth = this.gridWidth * this.voxelSize; // 12.0m per chunk
@@ -76,105 +76,38 @@ export class WorldManager {
       if (Math.abs(cx) <= 1 && Math.abs(cz) <= 1) {
         return this.biomes.level0;
       }
-      const sample = Math.sin(cx * 0.35 + cz * 0.22) + Math.cos(cx * 0.18 - cz * 0.41);
+      const sample = Math.sin(this.biomePhase + cx * 0.35 + cz * 0.22) + Math.cos(cx * 0.18 - cz * 0.41);
       if (sample > 0.82) return this.biomes.poolrooms;
       return this.biomes.level0;
     }
 
-    // All other vertical strata (above or below Level 0) procedurally select random Backrooms levels
-    // using a deterministic per-stratum + regional hash so digging down reveals varied, unpredictable biomes!
+    // Other strata share a biome within each two-by-two block.
     const regionX = Math.floor(cx / 2);
     const regionZ = Math.floor(cz / 2);
-    const h = Math.sin(regionX * 19.7 + cy * 73.1 + regionZ * 37.3) * 43758.5453;
-    const roll = h - Math.floor(h);
+    const sample = roll(this.seed, 'region', regionX, cy, regionZ);
 
-    if (roll < 0.22) return this.biomes.level0;
-    if (roll < 0.44) return this.biomes.level1;
-    if (roll < 0.64) return this.biomes.poolrooms;
-    if (roll < 0.84) return this.biomes.subbasement;
+    if (sample < 0.22) return this.biomes.level0;
+    if (sample < 0.44) return this.biomes.level1;
+    if (sample < 0.64) return this.biomes.poolrooms;
+    if (sample < 0.84) return this.biomes.subbasement;
     return this.biomes.crawlspace;
   }
 
-  /**
-   * Deterministic room template selector for a given chunk coordinate.
-   * Uses stable hashing so neighbor queries produce consistent results.
-   */
-  getRoomType(cx, cy, cz) {
-    const hash = Math.sin(cx * 71.9 + cy * 43.1 + cz * 89.3) * 43758.5453;
-    const seed = hash - Math.floor(hash);
-
-    // Spawn chunk (0, 0, 0) is guaranteed to be a classic open standard office lobby
-    if (cx === 0 && cy === 0 && cz === 0) return 'standard_office';
-
-    const biome = this.selectBiome(cx, cy, cz);
-    if (biome.id === 'level37_poolrooms') return 'poolrooms';
-    if (biome.id === 'crawlspaces') return 'narrow_crevice';
-    if (biome.id === 'level1_industrial') {
-      if (seed < 0.4) return 'vaulted_hall';
-      if (seed < 0.7) return 'pillar_forest';
-      return 'standard_office';
-    }
-    if (biome.id === 'subbasement') {
-      if (seed < 0.5) return 'pillar_forest';
-      return 'standard_office';
-    }
-
-    // Level 0 (Office): Rich surreal office topologies
-    if (seed < 0.16) return 'pillar_forest';
-    if (seed < 0.32) return 'stairs_to_drywall';
-    if (seed < 0.46) return 'isolated_structure';
-    if (seed < 0.60) return 'standard_tall';
-    return 'standard_office';
-  }
-
-  /**
-   * Get the ceiling height for a given stratum.
-   * Uniform within each stratum to guarantee flat, contiguous ceilings across chunks!
-   */
-  getRoomHeight(roomType, cy = 0) {
-    if (cy > 0) return 2.0;       // Crawlspaces: low 2.0m plenum
-    if (cy === 0) return 3.2;      // Level 0: uniform 3.2m acoustic drop-tile ceiling
-    if (cy === -1) return 4.2;     // Level 1: uniform 4.2m concrete industrial ceiling
-    if (cy === -2) return 5.0;     // Level 37: uniform 5.0m ceramic vaulted ceiling
-    if (cy === -3) return 3.8;     // Level -2: uniform 3.8m masonry crypt ceiling
-    return 3.5;                    // Deep catacombs
-  }
-
-  /**
-   * Compute which cardinal edges (N, S, E, W) should have doorway openings.
-   * Ensures connectivity between adjacent chunks.
-   */
   getConnectivity(cx, cy, cz) {
-    const openings = { north: false, south: false, east: false, west: false };
-
-    // North wall (z-): edge key = min(cz, cz-1) paired with cx
-    const nHash = Math.sin((cx * 31.7 + cy * 19.3 + Math.min(cz, cz - 1) * 53.1) * 0.7) * 43758.5453;
-    openings.north = (nHash - Math.floor(nHash)) < 0.75; // 75% chance of doorway opening
-
-    // South wall (z+): edge key = min(cz, cz+1) paired with cx
-    const sHash = Math.sin((cx * 31.7 + cy * 19.3 + Math.min(cz, cz + 1) * 53.1) * 0.7) * 43758.5453;
-    openings.south = (sHash - Math.floor(sHash)) < 0.75;
-
-    // West wall (x-): edge key = min(cx, cx-1) paired with cz
-    const wHash = Math.sin((Math.min(cx, cx - 1) * 31.7 + cy * 19.3 + cz * 53.1) * 0.7) * 43758.5453;
-    openings.west = (wHash - Math.floor(wHash)) < 0.75;
-
-    // East wall (x+): edge key = min(cx, cx+1) paired with cz
-    const eHash = Math.sin((Math.min(cx, cx + 1) * 31.7 + cy * 19.3 + cz * 53.1) * 0.7) * 43758.5453;
-    openings.east = (eHash - Math.floor(eHash)) < 0.75;
-
-    return openings;
+    return openings(this.seed,cx,cy,cz);
   }
 
   getChunkCoords(position) {
     return {
       cx: Math.floor(position.x / this.chunkWidth),
-      cy: Math.floor(position.y / this.layerHeight),
+      cy: stratum(position.y),
       cz: Math.floor(position.z / this.chunkDepth)
     };
   }
 
   update(playerPos) {
+    this.playerPos = playerPos;
+    const deadline = performance.now() + this.buildBudgetMs;
     const { cx, cy, cz } = this.getChunkCoords(playerPos);
 
     if (cx !== this.lastChunkCoords.cx || cy !== this.lastChunkCoords.cy || cz !== this.lastChunkCoords.cz) {
@@ -182,34 +115,44 @@ export class WorldManager {
       this.streamChunks(cx, cy, cz);
     }
 
-    // Time-sliced chunk building: build up to 2 queued chunks per frame to prevent hitches
-    let builtThisFrame = 0;
-    while (this.buildQueue.length > 0 && builtThisFrame < 2) {
+    // A synchronous build may overrun. Always prioritize the occupied chunk.
+    while (this.buildQueue.length && performance.now() < deadline) {
       const item = this.buildQueue.shift();
       if (!this.loadedChunks.has(item.key)) {
         this._buildAndRegisterChunk(item.cx, item.cy, item.cz, item.key);
-        builtThisFrame++;
       }
     }
   }
 
   _buildAndRegisterChunk(cx, cy, cz, key) {
+    const start = performance.now();
     const biome = this.selectBiome(cx, cy, cz);
-    const roomType = this.getRoomType(cx, cy, cz);
-    const roomHeight = this.getRoomHeight(roomType, cy);
-    const connectivity = this.getConnectivity(cx, cy, cz);
+    const plan = layout(this.seed,cx,cy,cz,biome.id);
 
     const chunk = new Chunk(cx, cy, cz, biome, {
       voxelSize: this.voxelSize,
       gridWidth: this.gridWidth,
-      layerHeight: this.layerHeight,
-      roomType,
-      roomHeight,
-      connectivity
+      plan,
+      seed: this.seed,
+      roomType: plan.purpose,
+      roomHeight: roomHeight(cy),
+      connectivity: plan.openings
     });
     chunk.build(this.scene);
+    this.journal.prepare(chunk,performance.now(),()=>[this.playerPos,...this.actors()].some(p=>
+      p && Math.abs(p.x-(cx+0.5)*this.chunkWidth)<=this.chunkWidth/2+1 &&
+      Math.abs(p.z-(cz+0.5)*this.chunkDepth)<=this.chunkDepth/2+1 && Math.abs(stratum(p.y)-cy)<=1));
+    for (const col of chunk.collidables) this.collisions.add(col);
+    for (const obj of chunk.objects) {
+      this.objectOwners.set(obj, chunk);
+    }
+    this.buildCount++;
     this.loadedChunks.set(key, chunk);
+    refreshSeam(this,cx,cy,cz);
+    refreshSeam(this,cx,cy+1,cz);
+    this.navigation.invalidate();
     this.dirtyCaches = true;
+    this.maxBuildMs = Math.max(this.maxBuildMs, performance.now() - start);
     return chunk;
   }
 
@@ -228,7 +171,7 @@ export class WorldManager {
 
           if (!this.loadedChunks.has(key)) {
             const distSq = dx * dx + dz * dz + dy * dy * 4;
-            // Immediate chunk (and its direct vertical neighbors) build synchronously
+            // Build the occupied chunk synchronously.
             if (distSq === 0) {
               this._buildAndRegisterChunk(cx, cy, cz, key);
             } else {
@@ -246,8 +189,12 @@ export class WorldManager {
     // Unload chunks outside radius
     for (const [key, chunk] of this.loadedChunks.entries()) {
       if (!activeKeys.has(key)) {
+        for (const col of chunk.collidables) this.collisions.remove(col);
+        for (const link of chunk.passages??[]) this.navigation.links.delete(link);
         chunk.dispose(this.scene);
         this.loadedChunks.delete(key);
+        refreshSeam(this,chunk.cx,chunk.cy+1,chunk.cz);
+        this.navigation.invalidate(chunk);
         this.dirtyCaches = true;
       }
     }
@@ -262,7 +209,7 @@ export class WorldManager {
     out.length = 0;
 
     const ccx = Math.floor(position.x / this.chunkWidth);
-    const ccy = Math.floor(position.y / this.layerHeight);
+    const ccy = stratum(position.y);
     const ccz = Math.floor(position.z / this.chunkDepth);
 
     for (let dx = -radiusH; dx <= radiusH; dx++) {
@@ -292,7 +239,7 @@ export class WorldManager {
     out.length = 0;
 
     const ccx = Math.floor(position.x / this.chunkWidth);
-    const ccy = Math.floor(position.y / this.layerHeight);
+    const ccy = stratum(position.y);
     const ccz = Math.floor(position.z / this.chunkDepth);
 
     for (let dx = -radiusH; dx <= radiusH; dx++) {
@@ -322,7 +269,7 @@ export class WorldManager {
     out.length = 0;
 
     const ccx = Math.floor(position.x / this.chunkWidth);
-    const ccy = Math.floor(position.y / this.layerHeight);
+    const ccy = stratum(position.y);
     const ccz = Math.floor(position.z / this.chunkDepth);
 
     for (let dx = -radiusH; dx <= radiusH; dx++) {
@@ -396,21 +343,31 @@ export class WorldManager {
   removeObject(target) {
     if (!target) return;
 
+    const object = target.instancedMesh ? target : (target.mesh || target).userData?.worldObject;
+    const owner = this.objectOwners.get(object);
+    if (owner) {
+      this.journal.record(owner,object,performance.now());
+      if (!object.instancedMesh) this.objectOwners.delete(object);
+    }
+
     // Handle instanced WorldObject directly
     if (target.instancedMesh) {
-      const pos = target.position;
-      const { cx, cy, cz } = this.getChunkCoords(pos);
-      const chunk = this.loadedChunks.get(`${cx},${cy},${cz}`);
+      const chunk = this.objectOwners.get(target);
       if (chunk) {
+        const col = chunk.collidables.find(c => c.worldObject === target);
+        if (col) this.collisions.remove(col);
         chunk.removeObject(target);
-      } else {
-        for (const ch of this.loadedChunks.values()) {
-          ch.removeObject(target);
-        }
+        const above = ['ceiling','fixture'].includes(target.type);
+        if (above || ['floor','subfloor'].includes(target.type))
+          refreshSeam(this,chunk.cx,chunk.cy+Number(above),chunk.cz);
+        this.navigation.invalidate(chunk);
+        this.objectOwners.delete(target);
+        this.dirtyCaches = true;
       }
       return;
     }
 
+    this.dirtyCaches = true;
     const mesh = target.mesh || target;
     const root = mesh.userData?.rootMesh || mesh;
     const meshesToRemove = new Set([mesh, root]);
@@ -418,11 +375,17 @@ export class WorldManager {
       root.traverse(c => meshesToRemove.add(c));
     }
 
+    for (const m of meshesToRemove) this.collisions.remove(m);
     // 1. Remove from parent chunk records
     for (const chunk of this.loadedChunks.values()) {
       for (const m of meshesToRemove) {
         chunk.removeObject(m);
       }
+    }
+
+    if (owner && object.type==='stair') {
+      refreshSeam(this,owner.cx,owner.cy+1,owner.cz);
+      this.navigation.invalidate(owner);
     }
 
     // 2. Remove from player-placed extra lists & legacy caches

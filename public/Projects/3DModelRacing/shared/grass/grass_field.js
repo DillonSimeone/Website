@@ -201,7 +201,8 @@ export class GrassField {
 
     _calculateBaseRingCellSize(ring) {
         const fadeOut = ring.fadeOutMax || 64.0;
-        const minPatchRequired = Math.ceil(fadeOut * 2.15);
+        const padding = (this.config.boundaryMargin ?? 8) + (this.config.radialJitterAmp ?? 6.5);
+        const minPatchRequired = Math.ceil(Math.max(fadeOut * 2.15, 2 * (fadeOut + padding)));
         const patchSize = Math.max(ring.patchSize || 0, minPatchRequired);
 
         const adCfg = this.config.adaptiveDensity;
@@ -221,7 +222,7 @@ export class GrassField {
             const adaptiveCell = patchSize / cellsAxis;
 
             const baseCell = ring.cellSize || 0.5;
-            const minCell = Math.max(0.18, baseCell * 0.85);
+            const minCell = Math.max(0.20, baseCell * 0.85);
             const maxCell = Math.max(minCell, baseCell * 1.35);
             cellSize = Math.min(maxCell, Math.max(minCell, adaptiveCell));
         }
@@ -238,6 +239,19 @@ export class GrassField {
         }
 
         return { patchSize, cellSize };
+    }
+
+    refreshPatchBounds() {
+        // Most slider edits fit the existing buffers. Rebuild only when the
+        // effective patch or adaptive spacing has actually changed.
+        const scale = this._computeRingPoolScale();
+        const changed = this.getRingConfigs().some((cfg, i) => {
+            const ring = this.rings[i];
+            const { patchSize, cellSize } = this._calculateBaseRingCellSize(cfg);
+            return !ring || ring.uniforms.uPatchSize.value !== patchSize ||
+                ring.cellSize !== Math.max(0.20, cellSize * scale);
+        });
+        if (changed) this._scheduleRebuild(350);
     }
 
     _computeRingPoolScale() {
@@ -272,7 +286,7 @@ export class GrassField {
         } = opts;
 
         const { patchSize, cellSize: baseCell } = this._calculateBaseRingCellSize(opts);
-        const cellSize = Math.max(0.18, baseCell * poolCellMultiplier);
+        const cellSize = Math.max(0.20, baseCell * poolCellMultiplier);
 
         const floraConfig = this.config.flora || {};
         const flowerFreq = floraConfig.flowerFrequency !== undefined ? floraConfig.flowerFrequency : 0.08;
@@ -425,6 +439,7 @@ export class GrassField {
             uCoordMode:            { value: this.coordMode },
             uTerrainRelief:        { value: this.terrainRelief },
             uTerrainOffset:        { value: this.terrainOffset.clone() },
+            uGroundBlendEnabled:   { value: 0 },
             uFrustumCosCutoff:     { value: -1.0 },
             uDayTime:              { value: 0.15 },
             uColRoot:              { value: new THREE.Vector3(...this.config.colors.colRoot) },
@@ -471,6 +486,7 @@ export class GrassField {
             geometry,
             material,
             opts,
+            cellSize,
             tuftCount,
             maxInstances: totalBlades,
             trisPerBlade: TRIS_PER_BLADE
@@ -917,6 +933,7 @@ export class GrassField {
 
             u.uTime.value = this.elapsedTime;
             u.uSeasonTime.value = this.elapsedSeason;
+            u.uGroundBlendEnabled.value = this.viewMode === 'ALL' ? 1 : 0;
             u.uFrustumCosCutoff.value = cosCutoff;
             if (playerPos) u.uPlayerPosition.value.copy(playerPos);
             if (dayTime !== undefined) u.uDayTime.value = dayTime;

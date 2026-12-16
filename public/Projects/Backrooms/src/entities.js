@@ -1,3 +1,6 @@
+import { Director } from './director.js';
+import { stratum } from './world/layout.js';
+import { advance, personality, attackPose } from './encounter.js';
 import * as THREE from 'three';
 import { buildOrganEntityRig, animateOrganEntity, computeEntityStats } from './entityRigs.js';
 
@@ -30,11 +33,10 @@ export class EntityManager {
     this.portals = [];
     this.wave = 1;
     this.kills = 0;
-    this.waveCooldown = 14.0;
+    this.director = new Director(worldManager.seed, this.onNotification);
     this.waveActive = false;
     this.toSpawn = 0;
     this.spawnTimer = 0;
-    this.deepestStrataSeen = 0;
     this.animTime = 0;
 
     this.blueprints = FALLBACK_BLUEPRINTS.map(bp => ({ ...bp, stats: computeEntityStats(bp.nodes) }));
@@ -43,9 +45,7 @@ export class EntityManager {
     this._waveEl = document.getElementById('wave-info');
     this._scratchVec = new THREE.Vector3();
     this._scratchDir = new THREE.Vector3();
-    this._entBox = new THREE.Box3();
-    this._entMin = new THREE.Vector3();
-    this._entMax = new THREE.Vector3();
+    this.spawnOrder = 0;
 
     this._portalGeo = new THREE.TorusGeometry(1.15, 0.12, 10, 28);
     this._portalMat = new THREE.MeshBasicMaterial({ color: 0x00f0ff });
@@ -112,23 +112,35 @@ export class EntityManager {
 
   _updateWaveHUD() {
     if (!this._waveEl) return;
+    if (!this.waveActive && this.director.remaining > 7) {
+      this._waveEl.style.display = 'none';
+      return;
+    }
     this._waveEl.style.display = 'inline';
     if (this.waveActive) {
       this._waveEl.innerText = `WAVE ${this.wave} // HOSTILES: ${this.entities.length + this.toSpawn}`;
     } else {
-      this._waveEl.innerText = `WAVE ${this.wave} IN ${Math.ceil(this.waveCooldown)}s`;
+      this._waveEl.innerText = `WAVE ${this.wave} IN ${Math.ceil(this.director.remaining)}s`;
     }
   }
 
   _spawnEntity(blueprint, playerPos, isBoss = false) {
-    const angle = Math.random() * Math.PI * 2;
-    const dist = 12 + Math.random() * 10;
-    const x = playerPos.x + Math.cos(angle) * dist;
-    const z = playerPos.z + Math.sin(angle) * dist;
-    const floorY = Math.floor(playerPos.y / 20.0) * 20.0;
-
     const rig = buildOrganEntityRig(blueprint, { uniqueMaterials: true });
-    rig.root.position.set(x, floorY, z);
+    // Pitch into the strike along the actor's facing at every yaw.
+    rig.root.rotation.order = 'YXZ';
+    const nav = this.worldManager.navigation;
+    // Quantize the torso footprint so similar rigs share a field.
+    const navHalfW = rig.bounds.halfW > 0.85 ? 0.55 : 0.38;
+    const navHeight = rig.bounds.height > 2 ? 2.2 : 1.7;
+    const layer = nav.layer(playerPos, navHalfW, navHeight);
+    const p = rig.root.position;
+    for (let attempt = 0; attempt < 32; attempt++) {
+      const angle = Math.random() * Math.PI * 2;
+      const dist = 12 + Math.random() * 10;
+      p.set(playerPos.x + Math.cos(angle)*dist, layer.y, playerPos.z + Math.sin(angle)*dist);
+      if (layer.clear(p,p) && layer.anchor(p)) break;
+      if (attempt === 31) return;
+    }
     this.scene.add(rig.root);
 
     const s = blueprint.stats || computeEntityStats(blueprint.nodes);
@@ -142,7 +154,9 @@ export class EntityManager {
       danger: s.danger,
       canPhase: s.canPhase,
       halfW: rig.bounds.halfW,
-      navHalfW: Math.min(0.38, rig.bounds.halfW),
+      navHalfW, navHeight,
+      style: personality(blueprint,s),
+      order: this.spawnOrder++,
       height: rig.bounds.height,
       rig,
       mesh: rig.root,
@@ -152,15 +166,14 @@ export class EntityManager {
       damage: Math.round(s.damage * (1 + (this.wave - 1) * 0.12)),
       xp: Math.max(18, Math.round(s.danger * 1.6)),
       attackCd: 0,
+      lungeCd: 0,
       attackAnim: 0,
       hitTimer: 0,
       dying: false,
       deathTimer: 0,
       knockX: 0,
       knockZ: 0,
-      steerAngle: 0,
-      steerTimer: 0,
-      phaseCd: 0
+      search: 0
     });
   }
 
@@ -178,7 +191,7 @@ export class EntityManager {
     this.toSpawn = 4 + this.wave * 2;
     this.spawnTimer = 0.2;
     if (isBossWave) {
-      const depth = Math.abs(Math.floor(playerPos.y / 20.0));
+      const depth = Math.abs(stratum(playerPos.y));
       const bossBp = this._pickBlueprintForDepth(depth, true);
       this._spawnEntity(bossBp, playerPos, true);
       this.onNotification(`⚠ MILESTONE BOSS: ${bossBp.name.toUpperCase()} [WAVE ${this.wave}]`, 'red');
@@ -188,10 +201,28 @@ export class EntityManager {
     this._updateWaveHUD();
   }
 
+  _flash(ent, color, intensity) {
+    for (const m of ent.rig.meshes) {
+      if (!m.material?.emissive) continue;
+      m.userData._baseEmissive ??= m.material.emissive.getHex();
+      m.userData._baseEmissiveInt ??= m.material.emissiveIntensity;
+      m.material.emissive.setHex(color ?? m.userData._baseEmissive);
+      m.material.emissiveIntensity = intensity ?? m.userData._baseEmissiveInt;
+    }
+  }
+
   damageEntity(ent, amount, player, particleEmitter) {
     if (!ent || ent.dying || ent.hp <= 0) return false;
     this._lastKillerPlayer = player || this._lastKillerPlayer;
+    const critical = ent.attackAnim > 0 && ent.attackAnim <= ent.attack.recovery;
+    if (critical) amount *= 1.5;
     ent.hp -= amount;
+    if (!ent.attackAnim && !(ent.staggerCd > 0)) {
+      ent.stagger = ent.isBoss ? 0.06 : 0.14;
+      ent.staggerCd = 0.85;
+    }
+    player?.feedback?.impact(ent, amount, critical);
+    this.audio?.playHitSound('flesh', ent.mesh.position);
     ent.hitTimer = 0.22;
 
     // Knockback away from player
@@ -206,16 +237,7 @@ export class EntityManager {
     }
 
     // Emissive hit-flash on all meshes
-    for (const m of ent.rig.meshes) {
-      if (m.material && m.material.emissive) {
-        if (m.userData._baseEmissive === undefined) {
-          m.userData._baseEmissive = m.material.emissive.getHex();
-          m.userData._baseEmissiveInt = m.material.emissiveIntensity;
-        }
-        m.material.emissive.setHex(0xffffff);
-        m.material.emissiveIntensity = 1.8;
-      }
-    }
+    this._flash(ent,0xffffff,1.8);
 
     if (particleEmitter) {
       const p = ent.mesh.position;
@@ -225,7 +247,7 @@ export class EntityManager {
       ent.dying = true;
       ent.deathTimer = 0.55;
       ent.hitTimer = 0;
-      if (this.audio) this.audio.playBreakSound('fixture');
+      if (this.audio) this.audio.playBreakSound('fixture', ent.mesh.position);
       return true;
     }
     return false;
@@ -260,33 +282,8 @@ export class EntityManager {
 
     if (ent.isBoss) {
       this._spawnPortal(pos);
-      this.onNotification(`BOSS BANISHED: ${ent.name}!`, 'amber');
+      this.onNotification(`BOSS DEFEATED: ${ent.name}!`, 'amber');
     }
-  }
-
-  tryMeleeHit(origin, dir, range, damage, player, particleEmitter) {
-    let best = null;
-    let bestDist = range;
-    for (let i = 0; i < this.entities.length; i++) {
-      const ent = this.entities[i];
-      if (ent.dying) continue;
-      this._scratchVec.copy(ent.mesh.position);
-      this._scratchVec.y += ent.height * 0.5;
-      const d = this._scratchVec.distanceTo(origin);
-      if (d <= bestDist + ent.halfW * 0.5) {
-        this._scratchDir.subVectors(this._scratchVec, origin).normalize();
-        if (this._scratchDir.dot(dir) > 0.55) {
-          best = ent;
-          bestDist = d;
-        }
-      }
-    }
-    if (best) {
-      this.damageEntity(best, damage, player, particleEmitter);
-      if (this.audio) this.audio.playHitSound('metal');
-      return true;
-    }
-    return false;
   }
 
   hitInSphere(center, radius, damage, player, particleEmitter) {
@@ -304,35 +301,6 @@ export class EntityManager {
     return hitCount;
   }
 
-  _collidesAt(x, y, z, halfW, height, collidables, ent) {
-    if (ent.canPhase) return false;
-    this._entMin.set(x - halfW, y + 0.15, z - halfW);
-    this._entMax.set(x + halfW, y + height - 0.1, z + halfW);
-    this._entBox.set(this._entMin, this._entMax);
-
-    for (let c = 0; c < collidables.length; c++) {
-      const col = collidables[c];
-      if (!col.userData?.bbox) continue;
-      if (Math.abs(col.position.x - x) > 4.0 || Math.abs(col.position.z - z) > 4.0) continue;
-      if (col.userData.bbox.intersectsBox(this._entBox)) {
-        if (col.userData.isBarricade && col.userData.worldObject) {
-          if (ent.attackCd <= 0) {
-            ent.attackCd = 0.7;
-            ent.attackAnim = 0.35;
-            const broke = col.userData.worldObject.damage(ent.damage);
-            if (broke) {
-              this.scene.remove(col);
-              const ci = this.worldManager.extraCollidables.indexOf(col);
-              if (ci !== -1) this.worldManager.extraCollidables.splice(ci, 1);
-            }
-          }
-        }
-        return true;
-      }
-    }
-    return false;
-  }
-
   getEntitiesForRadar() {
     return this.entities;
   }
@@ -340,17 +308,16 @@ export class EntityManager {
   update(dt, player, particleEmitter) {
     this.animTime += dt;
     const playerPos = player.camera.position;
-    const strataDepth = Math.abs(Math.floor(playerPos.y / 20.0));
+    const strataDepth = Math.abs(stratum(playerPos.y));
 
-    if (strataDepth >= this.deepestStrataSeen + 3) {
-      this.deepestStrataSeen = strataDepth;
-      this.startNextWave(playerPos, true);
-    }
+    const director = this.director;
+    director.tick(dt, strataDepth);
+    if (player.isOnGround) director.visit(playerPos, stratum(playerPos.y), player, this.progression);
 
     if (!this.waveActive) {
-      this.waveCooldown -= dt;
-      if (this.waveCooldown <= 0) {
-        this.startNextWave(playerPos, false);
+      if (director.remaining <= 0) {
+        this.startNextWave(playerPos, director.pendingBoss);
+        director.pendingBoss = false;
       }
     } else {
       if (this.toSpawn > 0) {
@@ -364,8 +331,7 @@ export class EntityManager {
       } else if (this.entities.length === 0) {
         this.waveActive = false;
         this.wave++;
-        this.waveCooldown = 16.0;
-        this.onNotification(`WAVE CLEARED! Next wave in 16s.`, 'green');
+        director.recover(this.wave, player);
       }
     }
     this._updateWaveHUD();
@@ -393,7 +359,6 @@ export class EntityManager {
       }
     }
 
-    const collidables = this.worldManager.getNearbyCollidables(playerPos, 1, 1);
     for (let i = this.entities.length - 1; i >= 0; i--) {
       const ent = this.entities[i];
       const pos = ent.mesh.position;
@@ -409,114 +374,35 @@ export class EntityManager {
         continue;
       }
 
-      if (ent.attackCd > 0) ent.attackCd -= dt;
-      if (ent.attackAnim > 0) ent.attackAnim = Math.max(0, ent.attackAnim - dt);
-      if (ent.phaseCd > 0) ent.phaseCd -= dt;
-
       if (ent.hitTimer > 0) {
         ent.hitTimer = Math.max(0, ent.hitTimer - dt);
         if (ent.hitTimer === 0) {
-          for (const m of ent.rig.meshes) {
-            if (m.material && m.material.emissive && m.userData._baseEmissive !== undefined) {
-              m.material.emissive.setHex(m.userData._baseEmissive);
-              m.material.emissiveIntensity = m.userData._baseEmissiveInt;
-            }
-          }
+          this._flash(ent);
         }
       }
 
       this._scratchVec.set(playerPos.x - pos.x, 0, playerPos.z - pos.z);
       const distSq = this._scratchVec.lengthSq();
 
-      if (distSq > 2304) {
+      if (ent.stranded > 12 || distSq > 2304 || Math.abs(stratum(pos.y)-stratum(playerPos.y)) > 1) {
         this.scene.remove(ent.mesh);
         this.entities.splice(i, 1);
         continue;
       }
 
-      const dist = Math.sqrt(distSq);
-      const standoffDist = ent.halfW + 0.85; // ~0.5m+ clear gap in front of player
-      let movingSpeed = 0;
-
-      if (dist > 0.01) {
-        this._scratchVec.divideScalar(dist);
-        let moveDirX = this._scratchVec.x;
-        let moveDirZ = this._scratchVec.z;
-
-        if (ent.steerTimer > 0) {
-          ent.steerTimer = Math.max(0, ent.steerTimer - dt);
-          const cos = Math.cos(ent.steerAngle);
-          const sin = Math.sin(ent.steerAngle);
-          moveDirX = this._scratchVec.x * cos - this._scratchVec.z * sin;
-          moveDirZ = this._scratchVec.x * sin + this._scratchVec.z * cos;
-        }
-
-        ent.mesh.rotation.y = Math.atan2(moveDirX, moveDirZ);
-
-        // Apply knockback + chase velocity with separate-axis AABB wall collision
-        let vx = ent.knockX;
-        let vz = ent.knockZ;
-        ent.knockX *= Math.max(0, 1 - dt * 10);
-        ent.knockZ *= Math.max(0, 1 - dt * 10);
-
-        if (dist > standoffDist) {
-          vx += moveDirX * ent.speed;
-          vz += moveDirZ * ent.speed;
-          movingSpeed = ent.speed;
-        } else if (dist < standoffDist - 0.15) {
-          // Gently back off if player walks into entity so entity stays aimable
-          vx -= this._scratchVec.x * 2.5;
-          vz -= this._scratchVec.z * 2.5;
-        }
-
-        const navW = ent.navHalfW || 0.38;
-        const stepX = vx * dt;
-        const stepZ = vz * dt;
-        let movedDist = 0;
-
-        if (Math.abs(stepX) > 0.0001 && !this._collidesAt(pos.x + stepX, pos.y, pos.z, navW, ent.height, collidables, ent)) {
-          pos.x += stepX;
-          movedDist += Math.abs(stepX);
-        }
-        if (Math.abs(stepZ) > 0.0001 && !this._collidesAt(pos.x, pos.y, pos.z + stepZ, navW, ent.height, collidables, ent)) {
-          pos.z += stepZ;
-          movedDist += Math.abs(stepZ);
-        }
-
-        // Corner/doorway steering probe if pinned against a wall
-        if (dist > standoffDist && movedDist < ent.speed * dt * 0.25 && ent.steerTimer <= 0) {
-          const probeAngles = [0.78, -0.78, 1.45, -1.45, 2.2, -2.2];
-          const probeDist = 0.9;
-          for (const ang of probeAngles) {
-            const c = Math.cos(ang);
-            const s = Math.sin(ang);
-            const px = this._scratchVec.x * c - this._scratchVec.z * s;
-            const pz = this._scratchVec.x * s + this._scratchVec.z * c;
-            if (!this._collidesAt(pos.x + px * probeDist, pos.y, pos.z + pz * probeDist, navW, ent.height, collidables, ent)) {
-              ent.steerAngle = ang;
-              ent.steerTimer = 0.65;
-              break;
-            }
-          }
-        }
+      const wasCharging = ent.charging;
+      const movingSpeed = advance(ent, this.entities, this.worldManager, player, dt, this.animTime, this.onNotification);
+      const pose = attackPose(ent);
+      if (!wasCharging && pose.charge > 0) this.audio?.playHitSound('warning', pos);
+      if (!ent.hitTimer || pose.charge > 0) {
+        if (pose.charge > 0) this._flash(ent,0xff7400,0.25+pose.charge);
+        else if (ent.charging) this._flash(ent);
       }
-
-      const targetFloorY = Math.floor(playerPos.y / 20.0) * 20.0;
-      pos.y += (targetFloorY - pos.y) * Math.min(1, dt * 3.0);
-
+      ent.charging = pose.charge > 0;
       animateOrganEntity(ent.rig, this.animTime + i * 0.7, movingSpeed, {
-        attackProgress: ent.attackAnim > 0 ? 1 - (ent.attackAnim / 0.35) : 0,
+        ...pose,
         hitProgress: ent.hitTimer > 0 ? (ent.hitTimer / 0.22) : 0
       });
-
-      // Attack Player from standoff range (~0.5m+ away)
-      const pdy = Math.abs((playerPos.y - 1.6) - pos.y);
-      if (dist <= standoffDist + 0.35 && pdy < ent.height + 0.6 && ent.attackCd <= 0) {
-        ent.attackCd = 0.95;
-        ent.attackAnim = 0.35;
-        player.takeDamage(ent.damage);
-        this.onNotification(`HIT BY ${ent.name.toUpperCase()} (-${ent.damage} HP)`, 'red');
-      }
     }
   }
 }

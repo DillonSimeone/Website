@@ -45,7 +45,7 @@ export class LabUI {
             'sim-player-btn', 'cam-follow-cb', 'randomize-terrain-btn', 'reset-cam-btn',
             'save-config-btn', 'copy-json-btn', 'capture-btn',
             'speciesPresetSelect', 'floraPresetSelect',
-            'meadowViewMode', 'coordMode', 'ringSelect',
+            'meadowViewMode', 'coordMode', 'ringSelect', 'linkFades',
             'maxBladeHeight', 'bladeWidth', 'curvature', 'stiffness', 'translucency', 'patchiness',
             'cellSize', 'bladesPerTuft', 'segments', 'patchSize',
             'fadeInMin', 'fadeInMax', 'fadeOutMin', 'fadeOutMax',
@@ -214,7 +214,11 @@ export class LabUI {
             };
             if (rng && num) {
                 rng.addEventListener('input', () => { num.value = rng.value; handle(rng.value); });
-                num.addEventListener('input', () => { rng.value = num.value; handle(num.value); });
+                // Wait for a complete number before enforcing the linked fade span.
+                num.addEventListener(id.startsWith('fade') ? 'change' : 'input', () => {
+                    rng.value = num.value;
+                    handle(num.value);
+                });
             } else if (num) {
                 num.addEventListener('input', () => handle(num.value));
             }
@@ -388,7 +392,7 @@ export class LabUI {
         this.dumpConfig(cfg);
     }
 
-    syncUiToConfig(ringIdx, cfg) {
+    syncUiToConfig(ringIdx, cfg, changedId = '') {
         const r = cfg.rings[ringIdx] || cfg.rings[0];
         if (r) {
             r.cellSize = parseFloat(this.el.cellSize?.value || r.cellSize);
@@ -401,6 +405,23 @@ export class LabUI {
             r.fadeInMax = parseFloat(this.el.fadeInMax?.value || r.fadeInMax);
             r.fadeOutMin = parseFloat(this.el.fadeOutMin?.value || r.fadeOutMin);
             r.fadeOutMax = parseFloat(this.el.fadeOutMax?.value || r.fadeOutMax);
+            if (changedId.startsWith('fade') && this.el.linkFades?.checked) {
+                const incoming = changedId.startsWith('fadeIn');
+                const side = incoming ? 'fadeIn' : 'fadeOut';
+                const other = incoming ? 'fadeOut' : 'fadeIn';
+                const neighbor = cfg.rings[ringIdx + (incoming ? -1 : 1)];
+                if (neighbor) {
+                    const start = side + 'Min', end = side + 'Max';
+                    // The shader needs at least eight meters for the outgoing fade.
+                    r[start] = Math.max(0, r[start]);
+                    if (changedId === end) r[start] = Math.max(0, Math.min(r[start], r[end] - 8));
+                    r[end] = Math.max(r[end], r[start] + 8);
+                    neighbor[other + 'Min'] = r[start];
+                    neighbor[other + 'Max'] = r[end];
+                    this.setVal(start, r[start]);
+                    this.setVal(end, r[end]);
+                }
+            }
             r.leanMin = parseFloat(this.el.leanMin?.value || r.leanMin);
             r.leanMax = parseFloat(this.el.leanMax?.value || r.leanMax);
             r.curveMin = parseFloat(this.el.curveMin?.value || r.curveMin);

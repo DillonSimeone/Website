@@ -4,6 +4,7 @@
  * Shares GrassField, PerformanceGovernor, VisualModes, WeatherManager,
  * AudioBeatAnalyser, and raycast ground utilities with the main 3D Racer.
  */
+import { attachGrassGround } from '../../shared/grass/grass_ground.js';
 import * as THREE from 'three';
 import { getTerrainHeight, getTerrainOffsetForSeed } from '../../shared/terrain.js';
 import {
@@ -270,6 +271,7 @@ class GrassStudyApp {
 
         const mat = new THREE.MeshLambertMaterial({ vertexColors: true });
         this.terrainMesh = new THREE.Mesh(geo, mat);
+        attachGrassGround(this.terrainMesh, () => this.grass);
         this.terrainMesh.receiveShadow = true;
         this.terrainMesh.updateMatrixWorld(true);
         this.scene.add(this.terrainMesh);
@@ -385,7 +387,10 @@ class GrassStudyApp {
     }
 
     _handleLiveUniformChange(id, value) {
-        this.ui.syncUiToConfig(this.currentRingIdx, this.grass.config);
+        this.ui.syncUiToConfig(this.currentRingIdx, this.grass.config, id);
+        if (id.startsWith('fade') || id === 'boundaryMargin' || id === 'radialJitterAmp') {
+            this.grass.refreshPatchBounds();
+        }
         if (id === 'terrainRelief') {
             this.terrainRelief = value;
             this.buildTerrain();
