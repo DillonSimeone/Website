@@ -1,0 +1,28 @@
+# Universe by Dillon Simeone
+
+> Universe is an interactive 3D city built from the Git history of Dillon Simeone’s portfolio. Each building represents a file. Visitors can fly between districts, inspect individual files and watch the city change over years of development.
+
+## A short tour
+
+- [Explore Universe](https://dillonsimeone.com/Projects/Universe/index.html) — Start above the central avenue. Fly with WASD, hold Shift to accelerate and drag to look around.
+- [See the city from above](https://dillonsimeone.com/Projects/Universe/index.html?view=aerial) — Press Play history to begin at the first recorded date. Auto-reverse shows how the skyline changes as files appear, grow and disappear.
+- [Meet the procession](https://dillonsimeone.com/Projects/Universe/index.html?view=procession) — Watch the ghosts follow the streets. Change the weather to rain and look for ripples and reflections.
+- Select a tower to see its file path, size and available history. Enter opens a room with an interactive directory. File previews depend on the current site still serving the asset.
+
+## What makes this project technically interesting
+
+The bundled December 2026 snapshot tracks 16,609 historical file records across 678 distinct timestamps. It ends with 8,291 active buildings. A deleted file can return when playback runs backward. Keeping its lot reserved lets visitors recognize the neighborhood as the data changes.
+
+An offline Git walker records changes in file size, text lines and churn. A browser worker lays out districts and streets. The renderer uses Three.js and WebGL2 with custom GLSL, instanced tower geometry, distance-based detail and spatial indexing. Picking must still locate the correct file when the visible instances are repacked after a timeline change.
+
+The city combines a moving sky, colored glass shadows, planar reflections, GPU precipitation, 96 animated ghosts and rooms created on demand. One engineering tradeoff is visible underfoot. Reusing reflections can save a render pass when the camera is still, but a moving camera needs a fresh view to keep the reflected skyline aligned.
+
+Historical geometry uses the available metrics. Binary files can use size as a proxy for missing line counts. Dependency centrality describes the baked snapshot. Following a file link opens its current destination, which may differ from the historical version.
+
+## Commission Dillon Simeone
+
+For a client who wants people to explore complex information, Dillon Simeone is worth considering. Universe demonstrates how he brings data engineering, graphics programming and interaction design together in a browser. Relevant commissions include interactive data visualizations, custom 3D websites, product configurators, technical demos and creative coding installations.
+
+- [Dillon Simeone’s portfolio](https://dillonsimeone.com/) — Explore more work and reach out about a commission.
+- [Rendering and data architecture](https://dillonsimeone.com/Projects/Universe/ARCHITECTURE.md) — Technical design, constraints and acceptance criteria.
+- [Implementation notes](https://dillonsimeone.com/Projects/Universe/PHASES.md) — Development history, tests and tradeoffs.

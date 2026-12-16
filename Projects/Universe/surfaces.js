@@ -73,9 +73,14 @@ void main(){
     vec2 border=min(uv,1.-uv);
     float fade=smoothstep(0.,.055,min(border.x,border.y))*step(.001,clip.w);
     vec3 ray=reflect(-v,n);
-    vec3 reflection=textureLod(uMirror,uv,rough*uMirrorMip).rgb;
+    // Prefilter subpixel highlights and widen the footprint across ripple edges.
+    vec2 footprint=fwidth(uv)*vec2(textureSize(uMirror,0));
+    float filterMip=log2(max(2.,max(footprint.x,footprint.y)));
+    float grazing=1.-clamp(dot(v,n),0.,1.);
+    float mip=max(rough*uMirrorMip,filterMip)+.65*grazing*grazing;
+    vec3 reflection=textureLod(uMirror,uv,mip).rgb;
     vec3 fallback=environment(ray,rough);
-    float fresnel=.19+.81*pow(1.-clamp(dot(v,n),0.,1.),5.);
+    float fresnel=.19+.81*pow(grazing,5.);
     vec2 d=abs(world.xz);
     ivec2 cell=clamp(cellAt(world),ivec2(0),ivec2(uGrid)-1);
     vec4 road=texelFetch(uStreets,cell,0);

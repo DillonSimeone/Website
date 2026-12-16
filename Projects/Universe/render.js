@@ -254,11 +254,12 @@ export function pipeline(renderer,scene,city,u){
         }
         scene.overrideMaterial=null;
         ghosts.visible=sky.visible=true;
-        // Keep the old projection paired with its texture on a reused frame.
+        // A cached projection cannot correct parallax from a moving eye.
+        // Even a small turn exposes stale pixels at the edge of the mirror.
         skipped=mirrorValid&&!skipped&&(busy||average>.0175)&&
             mirrorTime===city.time&&mirrorRoom===room&&mirrorSelection===u.uSelected.value&&
             Math.abs(mirrorPhase-u.uTwilight.value)<.01&&
-            mirrorEye.distanceToSquared(camera.position)<4&&mirrorRotation.angleTo(camera.quaternion)<.035;
+            mirrorEye.equals(camera.position)&&mirrorRotation.equals(camera.quaternion);
         if(!skipped){
             timer.pass('mirror');
             mirrorValid=reflectCamera(camera,reflected,u.uMirrorMatrix.value);

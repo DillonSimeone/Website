@@ -3,7 +3,25 @@
 <head>
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
-    <title>Universe | Digital City Visualizer</title>
+    <title>Universe · A living Git city by Dillon Simeone</title>
+    <meta name="author" content="Dillon Simeone">
+    <meta name="description" content="Fly through Dillon Simeone’s Git history as a 3D city. Explore file towers, enter rooms and replay years of changes in a real-time WebGL2 scene.">
+    <link rel="author" href="https://dillonsimeone.com/">
+    <link rel="alternate" type="text/plain" href="./llms.txt" title="Universe project guide and commissions">
+    <link rel="help" type="text/markdown" href="./ARCHITECTURE.md" title="Universe rendering architecture">
+    <script type="application/ld+json">
+    {
+        "@context": "https://schema.org",
+        "@type": "WebApplication",
+        "name": "Universe",
+        "author": {"@type":"Person","name":"Dillon Simeone","url":"https://dillonsimeone.com/"},
+        "applicationCategory": "DeveloperApplication",
+        "operatingSystem": "Web browser",
+        "browserRequirements": "JavaScript and WebGL2",
+        "description": "An interactive 3D visualization of repository history with procedural architecture, GPU weather, planar reflections and enterable file towers.",
+        "subjectOf": {"@type":"TechArticle","name":"Universe project guide","url":"./llms.txt"}
+    }
+    </script>
     <link rel="stylesheet" href="style.css">
     <link rel="preconnect" href="https://fonts.googleapis.com">
     <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
@@ -18,28 +36,43 @@
             <p class="subtitle">Repository City Visualizer</p>
             <p id="counts"></p>
             <div id="navigation">
-                <button id="walk" aria-pressed="false" title="Toggle walking (G)">Walk · G</button>
-                <button id="door" disabled>Enter ↵</button>
+                <button id="exit-room" hidden>Exit ↵</button>
                 <button id="files" hidden title="Toggle project files (B)">Files · B</button>
                 <span id="occupancy" role="status"></span>
             </div>
         </header>
         <details id="timeline" open>
-            <summary id="coverage"></summary>
+            <summary><span id="coverage"></span><output id="date" for="cursor"></output></summary>
             <input type="range" id="cursor" aria-label="UTC timeline" step="1">
-            <output id="date" for="cursor"></output>
+            <div id="history-controls" hidden>
+                <button type="button" id="history-play">Play history</button>
+                <select id="history-direction" aria-label="History direction">
+                    <option value="1">Forward</option>
+                    <option value="-1">Reverse</option>
+                </select>
+                <select id="history-speed" aria-label="History speed">
+                    <option value="1">1×</option>
+                    <option value="2">2×</option>
+                    <option value="3">3×</option>
+                </select>
+                <select id="history-rate" aria-label="History time scale">
+                    <option value="events">4 changes/sec</option>
+                    <option value="calendar">30 days/sec</option>
+                </select>
+                <label title="Reverse automatically at both ends"><input type="checkbox" id="history-bounce"> Auto-reverse</label>
+            </div>
             <div id="celestial">
-                <button type="button" id="play">Play</button>
+                <button type="button" id="play">Play sky</button>
                 <input type="range" min="0" max="1" step="0.001" id="phase" aria-label="Celestial cycle">
                 <output id="sky-state" for="phase"></output>
-                <label>Weather <select id="weather">
+                <div class="atmosphere"><label>Weather <select id="weather">
                     <option value="clear">Clear</option>
                     <option value="rain">Rain</option>
                     <option value="fog">Fog</option>
                     <option value="snow">Snow</option>
                     <option value="auto">Auto</option>
                 </select></label>
-                <label><input type="checkbox" id="glare"> Reduce glare</label>
+                <label><input type="checkbox" id="glare"> Reduce glare</label></div>
                 <span id="cost"></span>
             </div>
         </details>
@@ -66,21 +99,24 @@
                 <p id="metrics"></p>
                 <div id="preview"></div>
                 <div class="info-row zoom-row">
+                    <button id="door" class="action-btn" hidden>Enter ↵</button>
                     <button id="zoom-btn" class="action-btn">ZOOM IN</button>
                 </div>
             </div>
         </div>
 
-        <div id="controls-hint" class="panel">
+        <details id="controls-hint" class="panel" open>
+            <summary>Controls</summary>
             <div class="panel-content">
-                <p><strong>W/A/S/D:</strong> Move Camera <span class="boost-hint">· Shift to sprint</span></p>
-                <p><strong>Q/E:</strong> Rotate</p>
-                <p><strong>F/R:</strong> Down/Up</p>
-                <p><strong>R-CLICK (Hold):</strong> Look Around</p>
-                <p><strong>L-CLICK:</strong> Select Building</p>
-                <p><strong>L-DBLCLICK:</strong> Zoom Focus</p>
+                <p><kbd>W A S D</kbd> Move camera</p>
+                <p class="boost-hint"><kbd>Shift</kbd> Sprint</p>
+                <p><kbd>Q / E</kbd> Roll</p>
+                <p><kbd>F / R</kbd> Down / up</p>
+                <p><kbd>Right drag</kbd> Look around</p>
+                <p><kbd>Click</kbd> Select building</p>
+                <p><kbd>Double click</kbd> Zoom in</p>
             </div>
-        </div>
+        </details>
         
         <div id="mobile-controls">
             <div class="d-pad">

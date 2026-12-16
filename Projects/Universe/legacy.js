@@ -2,6 +2,7 @@ import { snapshot } from './data.mjs';
 import * as THREE from 'three';
 import { FlyControls } from 'three/addons/controls/FlyControls.js';
 
+const dev=new URLSearchParams(location.search).get('dev')==='1';
 // --- Configuration & Constants ---
 const EXT_MAP = {
     '.js': 'js', '.ts': 'js', '.jsx': 'js', '.tsx': 'js', '.json': 'js',
@@ -251,7 +252,7 @@ class Universe {
 
             this.animate();
         } catch (error) {
-            console.error('Universe construction failed:', error);
+            if(dev)console.error('Universe construction failed:', error);
             document.querySelector('#loading-screen p').textContent = 'ERROR: ' + error.message;
             document.querySelector('.spinner').style.borderTopColor = "#ff0000";
         }
@@ -847,7 +848,7 @@ class Universe {
 
             pathEl.href = url;
         } catch (err) {
-            console.error("Hyperlink generation failed:", err);
+            if(dev)console.error("Hyperlink generation failed:", err);
             // Absolute fallback
             const safePath = node.path.startsWith('/') ? node.path : '/' + node.path;
             pathEl.href = `https://github.com/DillonSimeone/Website/blob/main${safePath}`;
@@ -944,14 +945,14 @@ class Universe {
                             const tex = new THREE.CanvasTexture(bitmap);
                             this.uploadQueue.push({ media, texture: tex });
                         })
-                        .catch(e => console.warn(e));
+                        .catch(e => dev&&console.warn(e));
                 } else if (media.cat === 'video') {
                     const video = document.createElement('video');
                     video.src = media.fetchPath;
                     video.crossOrigin = 'anonymous';
                     video.loop = true;
                     video.muted = true;
-                    video.play().catch(e => console.warn("Video blocked", e));
+                    video.play().catch(e => dev&&console.warn("Video blocked", e));
                     media.video = video;
 
                     const texture = new THREE.VideoTexture(video);
@@ -1066,7 +1067,7 @@ class Universe {
         }
 
         // Diagnostic Logging (Every 60 frames)
-        if (this.frameCount % 60 === 0) {
+        if (dev && this.frameCount % 60 === 0) {
             const totalInstanced = Object.values(this.instancedModels).reduce((acc, arr) => acc + arr.reduce((a, m) => a + m.count, 0), 0);
             const totalBuildings = totalInstanced + this.mediaObjects.length;
             const inRange = this.mediaObjects.filter(m => m.currentDist < (SETTINGS.useKenneyAssets ? 25 : 35)).length;

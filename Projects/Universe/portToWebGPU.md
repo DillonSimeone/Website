@@ -6,7 +6,7 @@ Status — future work. The main city uses Three.js r187 WebGLRenderer with WebG
 
 Use the Intel UHD laptop at 1528 × 732 CSS pixels with scale 1. Capture the same camera, timestamp, phase, weather and manifest commit for both renderers. The original r160 aerial sample recorded 39.3 FPS, 24.4 ms median, 26.6 ms p95, 9.73 ms for the mirror and 11.71 ms for the main pass. Those pass times came from one GPU sample. Repeat on the optimized WebGL2 build before comparing backends.
 
-Collect six five-second windows after warmup for each of `?view=aerial`, `?view=street`, `?view=procession` and an occupied room. Add rain, snow, timeline scrubbing, rapid travel and 100 room cycles. Record the actual backend, resolution, startup time, frame percentiles, draw and triangle counts, pass frequencies and resource growth. Use GPU timestamps only when supported. Keep adaptive resolution off for comparisons.
+Collect six five-second windows after warmup for each of `?view=aerial&dev=1`, `?view=street&dev=1`, `?view=procession&dev=1` and an occupied room with diagnostics enabled. Add rain, snow, timeline scrubbing, rapid travel and 100 room cycles. Record the actual backend, resolution, startup time, frame percentiles, draw and triangle counts, pass frequencies and resource growth. Use GPU timestamps only when supported. Keep adaptive resolution off for comparisons.
 
 ## Implementation order
 

@@ -209,7 +209,7 @@ Gate — report hardware, resolution, median and p95 frame times, peak memory, g
 
 ### Polish pass · laptop review
 
-The main renderer logs a copyable [Universe] JSON block every five seconds. Frames cover the reporting window. Position, weather, resource counts and draws describe its final frame. Cost includes the latest sampled GPU pass times when supported, otherwise frame timing. Resource counts do not measure VRAM. Use ?logs=0 to silence periodic reports.
+Use ?dev=1 to enable performance readouts and a copyable [Universe] JSON block every five seconds. Frames cover the reporting window. Position, weather, resource counts and draws describe its final frame. Cost includes the latest sampled GPU pass times when supported, otherwise frame timing. Resource counts do not measure VRAM. Use ?dev=1&scale=auto to profile adaptive resolution.
 
 Compare ?view=procession with ?view=procession&scale=auto. Auto lowers resolution by ten percentage points after two slow windows and restores a step after six fast windows. The range is 60–100%. Use ?scale=0.8 for a fixed scale. The default remains 1.
 
@@ -226,3 +226,15 @@ The reflection uses low-detail shells. The renderer can reuse one reflected fram
 On the baked catalog the opening camera submits 3,919 towers in 43 tower draws at 1528 × 732 versus 8,291 in 88 for the old overview. Of 37,064 lit cells, 3,365 exceed the four-lamp shader budget. The 5,054 discarded assignments include repeated lamps across cells. The highest scoring four remain. Console blocks now include pass counts and grid coverage.
 
 On Node 24 run npm ci --prefix .universe-tests once on a fresh checkout, then node --test city.test.mjs data.test.mjs. Windows x64 uses the pinned offline validator. Set GLSLANG elsewhere. The local node_modules directory is for tests only. Keep it out of published assets. All 27 tests passed including 14 GLSL links. Check the default start, Shift and blur, touch input, reflected motion during turns, shadow transitions, room exits and ?legacy=1 in a browser. Frame-time improvements still need laptop measurements.
+
+### Reflection stability and history playback
+
+The mirror now requires identical camera position and rotation for reuse. The floor filters reflected highlights using the projected pixel footprint and grazing angle. Compare reflection and frame counts during sustained forward movement with slow turns. Check dry and rainy pavement for shimmer and monitor GPU time.
+
+History playback runs independently from sky playback. The default advances four distinct change timestamps per second at 1× and preserves each snapshot on slow frames. Calendar mode advances 30 days per second at 1× and samples up to eight times per second, so short-lived changes can be skipped. Both modes support 2×, 3×, reverse and auto-reverse. Dragging the date slider pauses playback. Play from the final date starts at the beginning when moving forward.
+
+Node tests passed 29 of 29, including 14 shader links, small camera moves and playback boundaries. The baked manifest traversed all 678 timestamps. Laptop visuals and GPU impact remain for browser review.
+
+### HUD and project discovery
+
+The timeline folds at its date header. The left Controls tab toggles keyboard help. Enter lives above Zoom in the selected file panel. Exit stays available in the header inside rooms even if the panel closes. G still toggles walking. Both renderers default to quiet console output. The project head links to llms.txt and ARCHITECTURE.md and describes Dillon Simeone's work in JSON-LD. All 30 tests passed. Review the compact layout and tab on desktop and the selection flow on touch.

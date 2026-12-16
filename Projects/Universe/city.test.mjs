@@ -59,7 +59,7 @@ test('only the hem has open edges on the connected ghost shell',()=>{
 
 test('frame reports ignore suspended tabs and adaptive scale waits for sustained load',()=>{
     const reports=[],changes=[];
-    const sample=diagnostics(new URLSearchParams('scale=auto'),r=>reports.push(r),d=>changes.push(d));
+    const sample=diagnostics(new URLSearchParams('scale=auto&dev=1'),r=>reports.push(r),d=>changes.push(d));
     sample(60,false);
     for(let i=0;i<160;i++)sample(1/32,true);
     assert.equal(reports[0].p95Ms,31.25);
@@ -69,6 +69,15 @@ test('frame reports ignore suspended tabs and adaptive scale waits for sustained
     assert.deepEqual(changes,[-.1]);
     for(let i=0;i<1920;i++)sample(1/64,true);
     assert.deepEqual(changes,[-.1,.1]);
+});
+
+test('diagnostics stay silent without dev=1 while auto scaling still runs',()=>{
+    for(const query of ['', '&dev=0', '&logs=1', '&dev=true']){
+        const changes=[];
+        const sample=diagnostics(new URLSearchParams('scale=auto'+query),()=>assert.fail('unexpected log'),d=>changes.push(d));
+        for(let i=0;i<320;i++)sample(1/32,true);
+        assert.deepEqual(changes,[-.1]);
+    }
 });
 
 test('catalog IDs, both indexed shells, normals, portals and lot bounds',()=>{
@@ -426,6 +435,14 @@ test('r187 cube cameras, mip schedule, passes and resize without a GPU',()=>{
     assert.equal(moved.near,0);
     passes.render(camera,null,.05);
     assert.equal(passes.stats().near,1);
+    // The old reuse threshold admitted both of these movements.
+    for(let i=0;i<4;i++){
+        camera.position.x+=.02;
+        passes.render(camera,null,.05);
+        camera.rotateY(.002);
+        passes.render(camera,null,.05);
+    }
+    assert.equal(passes.stats().reflections,8);
     calls.length=0;
     C.phaseAt(u,.5);
     camera.position.set(0,600,600);
