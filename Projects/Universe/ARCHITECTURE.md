@@ -2,7 +2,7 @@
 
 ## Design and scope
 
-Keep Three.js r160, native ES modules, the import map and the standalone page. Target WebGL2. Keep the existing renderer available as a compatibility path during migration. The current data has 7,078 file entries. Make one file one tower, replacing repeated story instances with procedural floors. Preserve parent-folder districts, picking, links, zoom, FlyControls, touch and lazy previews. Put media in the selected file panel to avoid thousands of video surfaces. Keep the current street layout logic where possible, export its road centerlines and replace opaque asphalt with markings in the mirror floor shader.
+Keep Three.js r187 for the main city, r160 for legacy mode, native ES modules, the import map and the standalone page. Target WebGL2. Keep the existing renderer available as a compatibility path during migration. The fallback catalog has 7,078 file entries. Make one file one tower, replacing repeated story instances with procedural floors. Preserve parent-folder districts, picking, links, zoom, FlyControls, touch and lazy previews. Put media in the selected file panel to avoid thousands of video surfaces. Keep the current street layout logic where possible, export its road centerlines and replace opaque asphalt with markings in the mirror floor shader.
 
 The skyline should read from three distances. At altitude, dense folders rise around a central nave with a broad processional avenue. At street level, stepped buttresses, lancets, ribbed roofs and needle spires break up the silhouettes. Inside, dim brass, colored glass and candlelight keep the skyline visible. Use pumpkin amber and deep plum in the windows, with thin silver edges at twilight. Reserve near-white for solar glints.
 

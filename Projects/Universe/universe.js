@@ -5,6 +5,7 @@ import {uniforms} from './tower.js';
 import {pipeline} from './render.js';
 import {hud} from './hud.js';
 import {directory} from './directory.mjs';
+import {diagnostics} from './diagnostics.mjs';
 import {interiors,roomCache,kind,portal} from './interiors.js';
 
 async function load() {
@@ -23,7 +24,8 @@ async function load() {
 async function start(){
     const data=await load();
     const canvas=document.createElement('canvas');
-    const context=canvas.getContext('webgl2',{antialias:true});
+    // The canvas receives only the final fullscreen composite.
+    const context=canvas.getContext('webgl2',{antialias:false});
     if(!context||context.getParameter(context.MAX_VERTEX_ATTRIBS)<15)
         throw new Error('WebGL2 with 15 vertex attributes required. Try ?legacy=1.');
     const renderer=new T.WebGLRenderer({canvas,context});
@@ -33,18 +35,22 @@ async function start(){
     renderer.setClearColor(0,0);
     scene.add(city.group);
     const size=city.extent.getSize(new T.Vector3());
+    const params=new URLSearchParams(location.search);
+    let scale=Math.min(1,Math.max(.6,Number(params.get('scale'))||1));
     let passes;
     function resize(){
         camera.aspect=innerWidth/innerHeight;
         camera.updateProjectionMatrix();
-        renderer.setSize(innerWidth,innerHeight);
+        renderer.setDrawingBufferSize(innerWidth,innerHeight,scale);
+        canvas.style.width=innerWidth+'px';
+        canvas.style.height=innerHeight+'px';
         passes?.resize();
     }
     resize();
     const distance=Math.max(75,Math.max(size.x,size.z)*.58,size.y*1.6);
     camera.position.set(distance*.31,distance*.68,distance*.85);
     camera.lookAt(0,size.y*.23,0);
-    const params=new URLSearchParams(location.search);
+    if(!params.has('view'))city.startView(camera);
     if(params.get('view')==='street'){
         const z=city.avenue;
         camera.position.set(0,2,z);
@@ -110,6 +116,7 @@ async function start(){
         ()=>passes.releaseRoom(),id=>ui.select(id),()=>{travel=null;});
     const ui=hud(city,shared,zoom,navigation);
     on(window,'keydown',e=>{
+        boost=e.shiftKey;
         if(e.repeat||e.altKey||e.ctrlKey||e.metaKey)return;
         if(e.key==='Enter')document.getElementById('door').click();
         if(e.code==='KeyG')document.getElementById('walk').click();
@@ -140,10 +147,13 @@ async function start(){
         e.stopPropagation();
         if(e.key==='Escape'){ui.select(null);e.target.blur();}
     });
+    let boost=false;
+    on(window,'keyup',e=>{boost=e.shiftKey;});
+    // FlyControls r187 exposes no public setter for the touch pad.
     function move(name,value){
-        controls.moveState[name]=value;
-        controls.updateMovementVector();
-        controls.updateRotationVector();
+        controls._moveState[name]=value;
+        controls._updateMovementVector();
+        controls._updateRotationVector();
     }
     for(const [key,name] of Object.entries({w:'forward',a:'left',s:'back',d:'right',q:'rollLeft',e:'rollRight',r:'up',f:'down'})){
         const button=document.getElementById('btn-'+key);
@@ -155,8 +165,9 @@ async function start(){
         on(button,'lostpointercapture',()=>move(name,0));
     }
     on(window,'blur',()=>{
-        for(const key in controls.moveState) move(key,0);
-        controls.status=0;
+        for(const key in controls._moveState) move(key,0);
+        controls._status=0;
+        boost=false;
     });
     let shaderError;
     renderer.debug.onShaderError=(gl,program,vs,fs)=>{
@@ -176,12 +187,38 @@ async function start(){
             camera.lookAt(focus.x,1.62,focus.z);
         }else cycles=0;
     }
-    const clock=new T.Clock();
+    let lastTick;
+    const direction=new T.Vector3();
+    const debug=context.getExtension('WEBGL_debug_renderer_info');
+    const gpu=context.getParameter(debug?debug.UNMASKED_RENDERER_WEBGL:context.RENDERER);
+    const sample=diagnostics(params,(frames,cost)=>{
+        const {room}=navigation,{info}=renderer;
+        const snapshot={
+            utc:new Date().toISOString(),simulationSeconds:shared.uTime.value,
+            timelineUTC:data.timeline.mode==='disabled'?null:new Date(city.time*1000).toISOString(),
+            source:data.repo??data.source,position:camera.position.toArray(),
+            forward:camera.getWorldDirection(direction).toArray(),mode:navigation.state(),
+            room:room?data.files[room.record.id].path:null,folder:room?.directory?.folder,
+            ...ui.snapshot(),moon:shared.uTwilight.value,wetness:shared.uWetness.value,
+            three:T.REVISION,gpu,speed:controls.movementSpeed,viewport:[innerWidth,innerHeight],buffer:[canvas.width,canvas.height],scale,
+            frames,cost,passes:passes.stats(),draws:info.render.calls,triangles:info.render.triangles,
+            submitted:city.visible,active:city.total,towerDraws:city.draws,
+            resources:{...info.memory,programs:info.programs.length}
+        };
+        console.log('[Universe] '+JSON.stringify(snapshot,(_,v)=>
+            typeof v==='number'?Number(v.toFixed(4)):v,2));
+    },delta=>{
+        const next=Math.min(1,Math.max(.6,Math.round((scale+delta)*10)/10));
+        if(next!==scale){scale=next;resize();}
+    });
+    let resumed=false;
+    on(document,'visibilitychange',()=>{resumed=true;passes.stats();});
     const previous=new T.Vector3();
     let frame;
     function tick(){
-        const dt=Math.min(clock.getDelta(),.08);
-        if(ui.update(dt)||controls.moveVector.lengthSq()||controls.rotationVector.lengthSq()){
+        const now=performance.now(),seconds=(now-(lastTick??now))/1000,dt=Math.min(seconds,.08);
+        lastTick=now;
+        if(ui.update(dt)||controls._moveVector.lengthSq()||controls._rotationVector.lengthSq()){
             cycles=0;
             travel=null;
             navigation.cancel();
@@ -191,7 +228,7 @@ async function start(){
             if(navigation.room)entered=true;
             navigation.toggle();
         }
-        controls.movementSpeed=navigation.room||navigation.walk?3.4:30;
+        controls.movementSpeed=navigation.room?3.4:navigation.walk?(boost?10:3.4):(boost?180:30);
         controls.update(dt);
         if(travel){
             travel.progress=Math.min(1,travel.progress+(reduced.matches?1:dt/.9));
@@ -209,9 +246,11 @@ async function start(){
         }
         shared.uRoomLight.value=room&&!reduced.matches&&!cycles?
             T.MathUtils.smoothstep(shared.uTime.value-room.enteredAt,0,1.35):1;
-        const cost=passes.render(camera,room);
+        const cost=passes.render(camera,room,seconds);
         if(shaderError) throw shaderError;
         ui.stats(renderer.info.render.calls,cost);
+        sample(seconds,!document.hidden&&!resumed,cost);
+        resumed=false;
         if(cycles&&!navigation.room){
             if(!entered)throw Error('Room verification failed to enter the selected portal');
             entered=false;

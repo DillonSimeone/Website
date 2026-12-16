@@ -44,22 +44,27 @@ export function processionMesh(routes,u){
     const count=routes.length/2048;
     u.uRoutes={value:table(routes,256)};
     const vertices=[],indices=[];
-    // Open hem, fluted folds, shoulder mantle and forward-facing hood opening.
-    function shell(rings,hood){
-        const base=vertices.length/3;
-        rings.forEach(([height,radius,depth],j)=>{
-            for(let k=0;k<24;k++){
-                const theta=k*Math.PI/12;
-                const fold=hood?1:1+.084*Math.sin(8*theta);
-                const x=radius*Math.sin(theta)*fold,y=depth*Math.cos(theta)*fold;
-                vertices.push(x,hood?1.67+y:height,hood?height:y);
-                const a=base+j*24+k,b=base+j*24+(k+1)%24;
-                if(j)indices.push(a-24,b-24,a,a,b-24,b);
-            }
-        });
-    }
-    shell([[0,.47,.36],[.55,.36,.27],[1.1,.29,.2],[1.33,.41,.24],[1.49,.25,.18],[1.55,.13,.12]],false);
-    shell([[-.25,.04,.05],[-.16,.19,.26],[.07,.23,.32],[.26,.18,.25],[.23,.145,.21]],true);
+    // Shared rings from hem to crown leave no interior shoulder faces.
+    // Height, half width, depth, forward offset and fold strength.
+    const rings=[
+        [0,.47,.36,0,1],[.55,.36,.27,0,1],[1.1,.29,.2,0,1],
+        [1.31,.4,.24,0,.7],[1.41,.34,.21,0,.45],[1.49,.22,.19,.01,.2],
+        [1.56,.2,.215,.025,0],[1.69,.23,.26,.035,0],
+        [1.82,.21,.235,.025,0],[1.92,.155,.17,.01,0],[1.98,.08,.09,0,0]
+    ];
+    const sides=24;
+    rings.forEach(([height,radius,depth,offset,folds],j)=>{
+        for(let k=0;k<sides;k++){
+            const theta=k*2*Math.PI/sides;
+            const fold=1+.084*folds*Math.sin(8*theta);
+            vertices.push(radius*Math.sin(theta)*fold,height,offset+depth*Math.cos(theta)*fold);
+            const a=j*sides+k,b=j*sides+(k+1)%sides;
+            if(j)indices.push(a-sides,b-sides,a,a,b-sides,b);
+        }
+    });
+    const top=vertices.length/3;
+    vertices.push(0,2,0);
+    for(let k=0;k<sides;k++)indices.push(top-sides+k,top-sides+(k+1)%sides,top);
     const geometry=new T.BufferGeometry();
     geometry.setAttribute('position',new T.Float32BufferAttribute(vertices,3));
     geometry.setIndex(indices);
@@ -72,6 +77,8 @@ export function processionMesh(routes,u){
     }
     geometry.setAttribute('aWalker',new T.InstancedBufferAttribute(walkers,4));
     const mesh=effect(u,geometry,96,ghostVertex,ghostFragment);
+    // Blend only the nearest side of the veil.
+    mesh.material.side=T.FrontSide;
     mesh.renderOrder=2;
     return mesh;
 }

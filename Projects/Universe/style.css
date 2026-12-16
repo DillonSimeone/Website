@@ -342,3 +342,5 @@ summary { cursor: pointer; }
     .city #hud:has(#file-info:not([hidden])) :is(#counts,.subtitle) { display:none; }
     .city #timeline { width: 44vw; }
 }
+
+body:not(.city) .boost-hint { display: none; }

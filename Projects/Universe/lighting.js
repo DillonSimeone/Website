@@ -48,11 +48,13 @@ export function grid(city,u){
     Object.assign(u,{uStreets:{value:markings},uOrigin:{value:origin},uGrid:{value:new T.Vector2(w,h)},
         uOwners:{value:owners},uLights:{value:lights},uPairs:{value:pairs},
         uDistrict:{value:palette}});
-    let time,overflow,count;
+    const occupancy=new Uint8Array(cells);
+    let time,overflow,count,crowded,lit;
     function update(){
         if(time===city.time)return;
         time=city.time;
-        overflow=count=0;
+        overflow=count=crowded=lit=0;
+        occupancy.fill(0);
         files.fill(0); lamps.fill(0); faces.fill(0); scores.fill(0); distances.fill(Infinity);
         const repeats=Math.ceil(256/Math.max(1,city.total));
         for(const r of city.records){
@@ -97,7 +99,11 @@ export function grid(city,u){
                     const d=dx*dx+dz*dz;
                     if(d>=R*R)continue;
                     const score=power*(1-d/(R*R))**2/Math.max(.25,d);
-                    let slot=(j*w+i)*4;
+                    const cell=j*w+i;
+                    if(!occupancy[cell])lit++;
+                    if(occupancy[cell]===4)crowded++;
+                    if(occupancy[cell]<5)occupancy[cell]++;
+                    let slot=cell*4;
                     for(let a=slot+1;a<(j*w+i)*4+4;a++)if(scores[a]<scores[slot])slot=a;
                     if(scores[slot])overflow++;
                     if(score<=scores[slot])continue;
@@ -110,6 +116,7 @@ export function grid(city,u){
     }
     update();
     return {update,get overflow(){return overflow;},get count(){return count;},
+        get crowded(){return crowded;},get lit(){return lit;},
         dispose(){for(const t of [lights,owners,pairs,markings,palette])t.dispose();}};
 }
 

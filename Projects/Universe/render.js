@@ -110,9 +110,19 @@ export function pipeline(renderer,scene,city,u){
         if(camera){state.eye.copy(camera.position);state.rotation.copy(camera.quaternion);}
         return true;
     }
-    let initialized=false;
+    let initialized=false,mirrorValid=false,skipped=false,average=.016;
+    const mirrorEye=new T.Vector3(),mirrorRotation=new T.Quaternion();
+    let mirrorTime,mirrorRoom,mirrorPhase,mirrorSelection;
+    const counts={frames:0,reflections:0,near:0,mid:0,far:0};
+    function stats(){
+        const sample={...counts,discardedLampAssignments:lights.overflow,
+            crowdedCells:lights.crowded,litCells:lights.lit};
+        for(const key in counts)counts[key]=0;
+        return sample;
+    }
     function restore(){
         cache.clear();
+        mirrorValid=false;
         initialized=false;
         for(const cube of cubes)cube.dispose();
         cubes=bake(renderer,city,u,hdr);
@@ -162,6 +172,7 @@ export function pipeline(renderer,scene,city,u){
     }
     let aerial=false;
     function resize(){
+        mirrorValid=false;
         const {width,height}=renderer.domElement;
         main.setSize(width,height);
         resolved?.setSize(width,height);
@@ -181,7 +192,9 @@ export function pipeline(renderer,scene,city,u){
             c.mesh.visible=c.mesh.count>0&&city.frustum.intersectsBox(c.bounds);
         }
     }
-    function render(camera,room){
+    function render(camera,room,seconds=0){
+        counts.frames++;
+        if(seconds>0)average+=.08*(Math.min(seconds,.05)-average);
         renderer.info.reset();
         timer.begin();
         lights.update();
@@ -199,19 +212,36 @@ export function pipeline(renderer,scene,city,u){
         ghosts.visible=weather.mesh.visible=false;
         floor.visible=sky.visible=false;
         scene.overrideMaterial=solid;
-        if(dirty('far',null,.0014,0)){
+        // Defer routine cascade updates by at most two frames. Never postpone
+        // initial fills, timeline edits, teleports or abrupt light changes.
+        let busy=false;
+        function refresh(name,eye,angle,travel){
+            const old=cache.get(name);
+            if(busy&&old&&old.time===city.time&&old.dir.distanceToSquared(u.uLightDir.value)<.0001&&
+                (!eye||(old.eye.distanceToSquared(eye.position)<400&&old.rotation.angleTo(eye.quaternion)<.15))&&
+                (old.wait??0)<2){
+                old.wait=(old.wait??0)+1;
+                return false;
+            }
+            if(old)old.wait=0;
+            if(!dirty(name,eye,angle,travel))return false;
+            busy=true;
+            counts[name]++;
+            return true;
+        }
+        if(refresh('far',null,.0014,0)){
             timer.pass('far');
             fitWide(camera,farCamera,u,radius,false);
             cull(farCamera,true);
             draw(far,scene,farCamera);
         }
-        if(y<320&&dirty('mid',camera,.00072,5)){
+        if(y<320&&refresh('mid',camera,.00072,5)){
             timer.pass('mid');
             fitWide(camera,midCamera,u,radius,true);
             cull(midCamera,true);
             draw(mid,scene,midCamera);
         }
-        if(y<145&&dirty('near',camera,.00048,3)){
+        if(y<145&&refresh('near',camera,.00048,3)){
             fit(camera,light,u);
             scene.overrideMaterial=caster;
             cull(light,true);
@@ -222,13 +252,28 @@ export function pipeline(renderer,scene,city,u){
             u.blockers.value=true;
             draw(opaque,scene,light);
         }
-        timer.pass('mirror');
         scene.overrideMaterial=null;
         ghosts.visible=sky.visible=true;
-        if(reflectCamera(camera,reflected,u.uMirrorMatrix.value)){
-            cull(reflected);
-            draw(mirror,scene,reflected);
-        }else u.uMirrorMatrix.value.makeTranslation(0,1e6,0);
+        // Keep the old projection paired with its texture on a reused frame.
+        skipped=mirrorValid&&!skipped&&(busy||average>.0175)&&
+            mirrorTime===city.time&&mirrorRoom===room&&mirrorSelection===u.uSelected.value&&
+            Math.abs(mirrorPhase-u.uTwilight.value)<.01&&
+            mirrorEye.distanceToSquared(camera.position)<4&&mirrorRotation.angleTo(camera.quaternion)<.035;
+        if(!skipped){
+            timer.pass('mirror');
+            mirrorValid=reflectCamera(camera,reflected,u.uMirrorMatrix.value);
+            if(mirrorValid){
+                mirrorEye.copy(camera.position);
+                mirrorRotation.copy(camera.quaternion);
+                mirrorTime=city.time;
+                mirrorRoom=room;
+                mirrorPhase=u.uTwilight.value;
+                mirrorSelection=u.uSelected.value;
+                cull(reflected,true);
+                draw(mirror,scene,reflected);
+                counts.reflections++;
+            }else u.uMirrorMatrix.value.makeTranslation(0,1e6,0);
+        }
         timer.pass('main');
         weather.update();
         floor.visible=true;
@@ -285,9 +330,9 @@ export function pipeline(renderer,scene,city,u){
         renderer.setRenderTarget(previous);
         renderer.setViewport(rect);
         renderer.render(plane,camera);
-        return (float?'HDR':'LDR')+' / '+timer.end()+' / grid overflow '+lights.overflow;
+        return (float?'HDR':'LDR')+' / '+timer.end()+' / crowded light cells '+lights.crowded+'/'+lights.lit;
     }
-    return {render,resize,releaseRoom,dispose(){
+    return {render,resize,releaseRoom,stats,dispose(){
         releaseRoom();
         fade.dispose();
         glass.dispose();

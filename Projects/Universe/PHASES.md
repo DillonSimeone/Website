@@ -4,7 +4,7 @@ Give a new agent the shared instructions and one numbered brief. Each phase ends
 
 ## Shared instructions to copy
 
-Work only inside public/Projects/Universe. Read PHASES.md and the relevant sections of ARCHITECTURE.md. Implement only the assigned phase. Preserve Three r160, the browser import map, vanilla ES modules, keyboard and touch interactions. No production build, parent searches, portfolio cards or browser subagents. Run node --test data.test.mjs and git diff --check -- . plus focused checks. Give the owner a short browser checklist. Do not claim a browser or GPU result without evidence. Update this handoff before stopping.
+Work only inside public/Projects/Universe. Read PHASES.md and the relevant sections of ARCHITECTURE.md. Implement only the assigned phase. Preserve Three r187 for the city and r160 for legacy mode, the browser import map, vanilla ES modules, keyboard and touch interactions. No production build, parent searches, portfolio cards or browser subagents. Run node --test data.test.mjs and git diff --check -- . plus focused checks. Give the owner a short browser checklist. Do not claim a browser or GPU result without evidence. Update this handoff before stopping.
 
 ## Frozen interfaces
 
@@ -206,3 +206,23 @@ Stop here for owner feedback before Phase 6.
 Profile full-cycle street, aerial and room views. Add adaptive quality, context recovery, fallback paths, reduced motion and source replacement with cancellation. Complete persistent caching and budgeted optional GitHub metadata enrichment. Keep an optional manifest baker local to Universe and use fixtures only unless the owner authorizes another checkout. Update data tests deliberately if the bundled dataset changes.
 
 Gate — report hardware, resolution, median and p95 frame times, peak memory, grid overflow, draw calls and fallback results. Treat 60 FPS as a measured target. Retire the legacy path only after review.
+
+### Polish pass · laptop review
+
+The main renderer logs a copyable [Universe] JSON block every five seconds. Frames cover the reporting window. Position, weather, resource counts and draws describe its final frame. Cost includes the latest sampled GPU pass times when supported, otherwise frame timing. Resource counts do not measure VRAM. Use ?logs=0 to silence periodic reports.
+
+Compare ?view=procession with ?view=procession&scale=auto. Auto lowers resolution by ten percentage points after two slow windows and restores a step after six fast windows. The range is 60–100%. Use ?scale=0.8 for a fixed scale. The default remains 1.
+
+Check ghost shoulders against bright sky and dark streets. Room files start in the tower file's own folder on its selected page. Use the header to ascend to the project root. Public paths now link directly to the deployed file. Historical files can be missing from the live site.
+
+### Engine and laptop follow-up
+
+The city and FlyControls use r187. The import map scopes legacy.js and its addon to r160. Keep that separation when bumping dependencies. The current renderer is WebGL2. See [portToWebGPU.md](portToWebGPU.md) for the future port.
+
+The default view starts 12 m above the central avenue. Use ?view=aerial for the original overview. Shift raises flying speed from 30 to 180 m/s and outside walking from 3.4 to 10 m/s. Room movement stays at 3.4 m/s. Recheck the private FlyControls input fields used for touch and cancellation on any upgrade.
+
+The reflection uses low-detail shells. The renderer can reuse one reflected frame with its original matrix during shadow updates or sustained slow frames. Rapid camera motion forces an update. Routine shadow cascades can wait up to two frames. The main view changes detail at 95 and 125 m. The final fullscreen canvas has no MSAA.
+
+On the baked catalog the opening camera submits 3,919 towers in 43 tower draws at 1528 × 732 versus 8,291 in 88 for the old overview. Of 37,064 lit cells, 3,365 exceed the four-lamp shader budget. The 5,054 discarded assignments include repeated lamps across cells. The highest scoring four remain. Console blocks now include pass counts and grid coverage.
+
+On Node 24 run npm ci --prefix .universe-tests once on a fresh checkout, then node --test city.test.mjs data.test.mjs. Windows x64 uses the pinned offline validator. Set GLSLANG elsewhere. The local node_modules directory is for tests only. Keep it out of published assets. All 27 tests passed including 14 GLSL links. Check the default start, Shift and blur, touch input, reflected motion during turns, shadow transitions, room exits and ?legacy=1 in a browser. Frame-time improvements still need laptop measurements.

@@ -7,13 +7,7 @@ const utc = seconds=>{
 
 export function link(data,file) {
     if(!data.repo && /^\/public\//i.test(file.path)){
-        let target=file.ext==='.html'?file:null;
-        let folder=file.folder;
-        while(!target && folder){
-            target=data.files.find(f=>f.ext==='.html' && f.folder===folder);
-            folder=folder.split('/').slice(0,-1).join('/');
-        }
-        if(target) return 'https://dillonsimeone.com'+encode(target.path.slice(7));
+        return 'https://dillonsimeone.com'+encode(file.path.slice(7));
     }
     return 'https://github.com/'+(data.repo??'DillonSimeone/Website')+'/blob/'+
         encodeURIComponent(data.repo?data.ref:'main')+encode(file.path);
@@ -82,10 +76,11 @@ export function hud(city,uniforms,zoom,navigation) {
         el('node-size').textContent=s.size==null?'Unknown':s.size.toLocaleString()+' bytes';
         el('node-type').textContent=file.ext||'No extension';
         el('metrics').textContent=[
-            s.lines==null?'Lines unknown (height uses size proxy)':s.lines+' lines',
-            'Churn '+(s.churn??'unknown'), 'Centrality (snapshot) '+file.centrality.toFixed(3),
+            ...(s.lines==null?[]:[s.lines+' lines']),
+            ...(s.churn==null?[]:['Churn '+s.churn]),
+            ...(file.centrality>0?['Centrality (snapshot) '+file.centrality.toFixed(3)]:[]),
             ...(file.created==null?[]:['First seen '+utc(file.created)]),
-            s.lastCommit==null?'Undated':'Last change '+utc(s.lastCommit)
+            ...(s.lastCommit==null||file.created===s.lastCommit?[]:['Last change '+utc(s.lastCommit)])
         ].join(' · ');
     }
     // Fit the real content, including late media and font loads.
@@ -123,7 +118,9 @@ export function hud(city,uniforms,zoom,navigation) {
     let running=!query.has('phase')&&!matchMedia('(prefers-reduced-motion: reduce)').matches;
     slider.oninput=()=>{phase=slider.valueAsNumber;running=false;};
     play.onclick=()=>{running=!running;};
-    return {select,update(dt){
+    return {select,snapshot:()=>({phase,running,weather:weather.value,
+        blend:Object.fromEntries(['clear','rain','fog','snow'].map((key,i)=>[key,sky.weights[i]])),
+        selected:files[selected]?.path??null}),update(dt){
         sky.update(dt);
         if(running)phase=(phase+dt/240)%1;
         phaseAt(uniforms,phase);
