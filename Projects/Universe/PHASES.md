@@ -238,3 +238,9 @@ Node tests passed 29 of 29, including 14 shader links, small camera moves and pl
 ### HUD and project discovery
 
 The timeline folds at its date header. The left Controls tab toggles keyboard help. Enter lives above Zoom in the selected file panel. Exit stays available in the header inside rooms even if the panel closes. G still toggles walking. Both renderers default to quiet console output. The project head links to llms.txt and ARCHITECTURE.md and describes Dillon Simeone's work in JSON-LD. All 30 tests passed. Review the compact layout and tab on desktop and the selection flow on touch.
+
+### Visitor repositories
+
+The main HUD offers GitHub snapshot and Open JSON actions. sources.mjs sends a repo URL or a local File to the module worker. Closing the picker terminates pending work. Local JSON is read in the worker without uploads or storage, and local file paths never trigger media requests or portfolio links. GitHub sources get a shareable URL. Refreshing a local source returns to the bundled city.
+
+The standalone universe-export.mjs uses Node.js and Git to write universe.json in a full checkout. It refuses to overwrite an existing export. The portfolio bake.mjs reuses that exporter and retains its own validation and destination. Node tests covered a standalone download in an isolated Git fixture with a rename, text edit, deletion and local dependency. Verify repeated live source changes, cancellation and GitHub network errors in the browser.

@@ -8,21 +8,9 @@ import {directory} from './directory.mjs';
 import {diagnostics} from './diagnostics.mjs';
 import {interiors,roomCache,kind,portal} from './interiors.js';
 
-async function load() {
-    const params=new URLSearchParams(location.search);
-    const worker=new Worker(new URL('./city.worker.js',import.meta.url),{type:'module'});
-    try {
-        return await new Promise((resolve,reject)=>{
-            worker.onerror=e=>reject(new Error(e.message||'City worker failed'));
-            worker.onmessageerror=()=>reject(new Error('Cannot read city data'));
-            worker.onmessage=({data})=>data.error?reject(new Error(data.error)):resolve(data.city);
-            worker.postMessage({repo:params.get('repo'),ref:params.get('ref')});
-        });
-    } finally { worker.terminate(); }
-}
+import {load,sourcePicker} from './sources.mjs';
 
-async function start(){
-    const data=await load();
+function start(data){
     const canvas=document.createElement('canvas');
     // The canvas receives only the final fullscreen composite.
     const context=canvas.getContext('webgl2',{antialias:false});
@@ -268,23 +256,56 @@ async function start(){
         }
         frame=requestAnimationFrame(tick);
     }
-    on(window,'pagehide',e=>{
-        if(e.persisted) return;
+    function dispose(){
         cancelAnimationFrame(frame);
         listeners.abort();
         controls.dispose();
-        ui.select(null);
+        ui.dispose();
         navigation.dispose();
         passes.dispose();
         city.dispose();
         renderer.dispose();
-    });
-    tick();
-    document.getElementById('loading-screen').remove();
+        renderer.forceContextLoss();
+        canvas.remove();
+    }
+    on(window,'pagehide',e=>{if(!e.persisted)dispose();});
+    try{tick();}catch(error){dispose();throw error;}
+    return dispose;
 }
 
-start().catch(error=>{
+const template=document.getElementById('hud').cloneNode(true);
+const initial=new URLSearchParams(location.search);
+load({repo:initial.get('repo'),ref:initial.get('ref')}).then(data=>{
+    let dispose=start(data);
+    document.getElementById('loading-screen').remove();
+    sourcePicker((next,source)=>{
+        const url=new URL(location.href);
+        for(const key of ['repo','ref','view','room','roomTest'])url.searchParams.delete(key);
+        if(source.repo)url.searchParams.set('repo',source.repo);
+        const previous=location.href;
+        history.replaceState(null,'',url);
+        dispose();
+        document.getElementById('hud').replaceWith(template.cloneNode(true));
+        try{
+            dispose=start(next);
+            data=next;
+        }catch(error){
+            history.replaceState(null,'',previous);
+            document.getElementById('hud').replaceWith(template.cloneNode(true));
+            dispose=start(data);
+            throw error;
+        }
+    });
+}).catch(error=>{
     if(new URLSearchParams(location.search).get('dev')==='1')console.error(error);
     document.querySelector('.spinner').remove();
-    document.querySelector('.loader p').textContent='Unable to load Universe. '+error.message;
+    const report=document.querySelector('.loader p');
+    report.textContent='Unable to load Universe. '+error.message;
+    if(initial.has('repo')){
+        const reset=document.createElement('a');
+        reset.href='./index.html';
+        reset.className='link-value';
+        reset.textContent='Open Dillon’s universe';
+        report.after(reset);
+    }
 });

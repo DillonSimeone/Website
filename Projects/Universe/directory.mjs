@@ -23,7 +23,7 @@ export function entries(city,folder){
 
 // One reusable page texture per occupied room. Ray hits stay in page UVs.
 export function directory(city,room,camera,inspect){
-    const file=city.data.files[room.record.id],root=projectRoot(file,city.data.repo);
+    const file=city.data.files[room.record.id],root=projectRoot(file,city.data.repo||city.data.source==='local');
     const canvas=document.createElement('canvas');
     canvas.width=1024;
     canvas.height=768;
