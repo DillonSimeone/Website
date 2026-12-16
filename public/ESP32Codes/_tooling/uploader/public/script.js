@@ -138,7 +138,7 @@ function updateProcessStatus(type, isActive) {
     } else {
       btnBuildFlash.textContent = 'BUILD & FLASH DEVICE';
       finishFlash();
-      loadProjects({ silent: true });
+      refreshSelectedProjectFreshness();
     }
   }
 }
@@ -481,7 +481,7 @@ function renderReadmeEditor(projectPath, existingContent = '') {
   btnOpenExplorer.style.display = 'none';
   readmeBodyEl.innerHTML = `
     <div class="readme-status-empty">NO README.md FOUND FOR THIS PROJECT.</div>
-    <textarea id="readme-input" class="readme-textarea" placeholder="Type project description, pin assignments, notes...">${existingContent}</textarea>
+    <textarea id="readme-input" class="readme-textarea" placeholder="Type project description, pin assignments, notes...">${escapeHtml(existingContent)}</textarea>
     <div class="readme-actions">
       ${existingContent ? `<button class="neo-btn neo-btn-pink btn-small" id="btn-cancel-readme-edit">CANCEL</button>` : ''}
       <button class="neo-btn neo-btn-green btn-small" id="btn-save-readme">SAVE README</button>
@@ -573,6 +573,26 @@ btnOpenExplorer.addEventListener('click', async () => {
 
 // Load COM Ports list
 let isLoadingPorts = false;
+let cachedPorts = [];
+
+function updatePortDetails() {
+  if (!portDetailsEl) return;
+  const selected = portSelectEl.value;
+  if (!selected) {
+    portDetailsEl.textContent = cachedPorts.length
+      ? `${cachedPorts.length} serial port${cachedPorts.length === 1 ? '' : 's'} detected (Auto-Detect enabled)`
+      : 'No serial ports detected yet.';
+    return;
+  }
+  const info = cachedPorts.find(p => p.port === selected);
+  if (info) {
+    const parts = [info.description, info.hwid].filter(Boolean);
+    portDetailsEl.textContent = parts.join(' · ') || selected;
+  } else {
+    portDetailsEl.textContent = selected;
+  }
+}
+
 async function loadPorts() {
   if (isLoadingPorts) return;
   isLoadingPorts = true;
@@ -583,17 +603,19 @@ async function loadPorts() {
   }
 
   try {
-    const res = await fetch('/api/ports');
+    const res = await fetch('/api/ports', { cache: 'no-store' });
     const ports = await res.json();
     
     const currentVal = portSelectEl.value;
     portSelectEl.innerHTML = '<option value="">Auto-Detect Port</option>';
     
     const seenPorts = new Set();
+    cachedPorts = [];
     if (Array.isArray(ports)) {
       ports.forEach(port => {
         if (!port || !port.port || seenPorts.has(port.port)) return;
         seenPorts.add(port.port);
+        cachedPorts.push(port);
         const opt = document.createElement('option');
         opt.value = port.port;
         opt.textContent = `${port.port} - ${port.description || 'Unknown Device'}`;
@@ -604,6 +626,7 @@ async function loadPorts() {
     if (currentVal && seenPorts.has(currentVal)) {
       portSelectEl.value = currentVal;
     }
+    updatePortDetails();
   } catch (err) {
     console.error('Failed to load ports:', err);
   } finally {
@@ -614,6 +637,8 @@ async function loadPorts() {
     }
   }
 }
+
+portSelectEl.addEventListener('change', updatePortDetails);
 
 // Start and Stop Serial Monitor WebSocket helper
 function startMonitor() {
@@ -740,7 +765,7 @@ btnQuickFlash.addEventListener('click', async () => {
   if (!selectedProject || !selectedProject.isPlatformIO) return;
   const env = envSelectEl.value;
   // Re-check disk freshness right before flashing so edits made while server was open are caught immediately.
-  await loadProjects({ silent: true });
+  await refreshSelectedProjectFreshness();
   const status = selectedProject.firmwareStatus && selectedProject.firmwareStatus[env];
   if (!status || !status.exists) {
     logBuildOutputEl.textContent += `\n[System] No firmware.bin found for "${env}". Run BUILD & FLASH first.\n`;
@@ -785,17 +810,35 @@ btnClearConsole.addEventListener('click', () => {
   }
 });
 
-// Auto-refresh project build freshness when returning to this browser tab or periodically while idle
+// Lightweight freshness check for only the selected project (avoids full catalog crawl every 5s)
+async function refreshSelectedProjectFreshness() {
+  if (!selectedProject || !selectedProject.isPlatformIO) return;
+  try {
+    const res = await fetch(`/api/project/freshness?projectPath=${encodeURIComponent(selectedProject.path)}`, { cache: 'no-store' });
+    if (!res.ok) return;
+    const data = await res.json();
+    if (!selectedProject) return;
+    if (data.firmwareStatus) selectedProject.firmwareStatus = data.firmwareStatus;
+    if (data.envMeta) selectedProject.envMeta = data.envMeta;
+    updateQuickFlashState();
+    updateEnvFlags();
+  } catch {
+    // Ignore transient network errors during background poll
+  }
+}
+
+// Auto-refresh active project build freshness when returning to this browser tab or periodically while idle
 window.addEventListener('focus', () => {
-  if (!isFlashing) loadProjects({ silent: true });
+  if (!isFlashing) refreshSelectedProjectFreshness();
 });
 setInterval(() => {
   if (!isFlashing && document.visibilityState === 'visible') {
-    loadProjects({ silent: true });
+    refreshSelectedProjectFreshness();
   }
 }, 5000);
 
 // Initialization
 connectWS();
 loadProjects();
+loadPorts();
 loadPorts();
