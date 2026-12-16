@@ -2,6 +2,52 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import {readFileSync} from 'node:fs';
 import {normalize, loadCity, snapshot} from './data.mjs';
+import {historyPlayer} from './history.mjs';
+
+test('history playback groups changes, reverses, pauses on scrub and stops at bounds',()=>{
+    const files=[{history:[[1],[4],[20]]},{history:[[4],[9],[20]]}];
+    const p=historyPlayer(files,{start:1,asOf:20});
+    assert.equal(p.toggle(),1);
+    assert.equal(p.advance(.125),null);
+    assert.equal(p.advance(.125),4);
+    p.speed=2;
+    assert.equal(p.advance(.125),9);
+    p.bounce=true;
+    p.speed=3;
+    assert.equal(p.advance(1/12),20);
+    assert.equal(p.direction,-1);
+    assert.equal(p.advance(1/12),9);
+    p.seek(8);
+    assert.equal(p.advance(1),null);
+    p.toggle();
+    assert.equal(p.advance(.1),4);
+    assert.equal(p.advance(.1),1);
+    assert.equal(p.direction,1);
+    p.bounce=false;
+    p.direction=-1;
+    assert.equal(p.advance(.1),20);
+    assert.equal(p.advance(.1),9);
+    assert.equal(p.advance(.1),4);
+    assert.equal(p.advance(.1),1);
+    assert.equal(p.playing,false);
+});
+
+test('calendar playback tracks real seconds at all speeds and clamps the final date',()=>{
+    const day=86400;
+    const p=historyPlayer([],{start:0,asOf:200*day});
+    p.calendar=true;
+    assert.equal(p.toggle(),0);
+    assert.equal(p.advance(1),30*day);
+    p.speed=2;
+    assert.equal(p.advance(1),90*day);
+    p.speed=3;
+    assert.equal(p.advance(1),180*day);
+    assert.equal(p.advance(1),200*day);
+    assert.equal(p.playing,false);
+    p.direction=-1;
+    assert.equal(p.toggle(),null);
+    assert.equal(p.advance(.5),155*day);
+});
 
 const legacy = readFileSync(new URL('./universe-data.json', import.meta.url));
 const fixture = {

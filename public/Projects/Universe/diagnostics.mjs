@@ -1,6 +1,6 @@
 // Keep the raw frame interval separate from the simulation's capped step.
 export function diagnostics(params,report,scale){
-    const verbose=params.get('logs')!=='0';
+    const verbose=params.get('dev')==='1';
     const adaptive=params.get('scale')==='auto';
     const frames=[];
     let elapsed=0,slow=0,fast=0;

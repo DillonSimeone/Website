@@ -118,8 +118,8 @@ async function start(){
     on(window,'keydown',e=>{
         boost=e.shiftKey;
         if(e.repeat||e.altKey||e.ctrlKey||e.metaKey)return;
-        if(e.key==='Enter')document.getElementById('door').click();
-        if(e.code==='KeyG')document.getElementById('walk').click();
+        if(e.key==='Enter')navigation.toggle();
+        if(e.code==='KeyG')navigation.toggleWalk();
         if(e.code==='KeyB')document.getElementById('files').click();
         if(e.key==='Escape'){travel=null;navigation.cancel();ui.select(null);}
     });
@@ -189,7 +189,8 @@ async function start(){
     }
     let lastTick;
     const direction=new T.Vector3();
-    const debug=context.getExtension('WEBGL_debug_renderer_info');
+    const dev=params.get('dev')==='1';
+    const debug=dev&&context.getExtension('WEBGL_debug_renderer_info');
     const gpu=context.getParameter(debug?debug.UNMASKED_RENDERER_WEBGL:context.RENDERER);
     const sample=diagnostics(params,(frames,cost)=>{
         const {room}=navigation,{info}=renderer;
@@ -218,7 +219,7 @@ async function start(){
     function tick(){
         const now=performance.now(),seconds=(now-(lastTick??now))/1000,dt=Math.min(seconds,.08);
         lastTick=now;
-        if(ui.update(dt)||controls._moveVector.lengthSq()||controls._rotationVector.lengthSq()){
+        if(ui.update(dt,resumed||document.hidden?0:seconds)||controls._moveVector.lengthSq()||controls._rotationVector.lengthSq()){
             cycles=0;
             travel=null;
             navigation.cancel();
@@ -257,12 +258,12 @@ async function start(){
             samples.push({cycle:101-cycles,...renderer.info.memory,programs:renderer.info.programs.length});
             cycles--;
             if(!cycles){
-                console.table(samples);
+                if(dev)console.table(samples);
                 const stable=samples.slice(1).every(s=>['textures','geometries','programs'].every(k=>s[k]===samples[0][k]));
                 const report=document.createElement('output');
-                report.textContent=stable?'100 cycles · stable counts':'100 cycles · check console';
+                report.textContent=stable?'100 cycles · stable counts':'100 cycles · resource counts changed';
                 document.getElementById('navigation').append(report);
-                console.info('Room resource counts stable after first exit',stable);
+                if(dev)console.info('Room resource counts stable after first exit',stable);
             }
         }
         frame=requestAnimationFrame(tick);
@@ -283,7 +284,7 @@ async function start(){
 }
 
 start().catch(error=>{
-    console.error(error);
+    if(new URLSearchParams(location.search).get('dev')==='1')console.error(error);
     document.querySelector('.spinner').remove();
     document.querySelector('.loader p').textContent='Unable to load Universe. '+error.message;
 });
