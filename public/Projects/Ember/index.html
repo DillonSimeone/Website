@@ -161,6 +161,15 @@
                         </div>
                     </div>
 
+                    <details id="cube-lab" style="margin:14px 0">
+                      <summary style="cursor:pointer;color:#17132b;background:#ffdb53;border:3px solid #111;border-radius:12px;padding:12px;font-weight:900;box-shadow:3px 4px #090920">Try the LED studio · Cymatic Cube + 47 patterns</summary>
+                      <iframe loading="lazy" title="Interactive Ember LED studio" allow="microphone" style="border:0;width:100%;height:78vh;margin-top:10px;border-radius:14px" src="../../ESP32Codes/_tooling/uploader/public/cube.html"></iframe>
+                    </details>
+                    <script>
+                      document.getElementById('cube-lab').ontoggle=function(){
+                        if(!this.open) this.querySelector('iframe').contentWindow.postMessage('stop-mic',location.origin);
+                      };
+                    </script>
                     <!-- PORTAL CONTAINER -->
                     <div class="portal-container">
                         <div class="portal-header">

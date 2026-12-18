@@ -6,7 +6,11 @@ const fs = require('fs');
 const path = require('path');
 const os = require('os');
 
+const setup = require('./setup');
+const tools = require('./toolchains');
 const app = express();
+app.get('/api/ember/response.js', (req,res)=>res.sendFile(path.resolve(__dirname,'../../PlatformIO/03_Visuals_Art/Ember/web_ui/response.js')));
+app.get('/api/ember/patterns', (req,res)=>res.json(setup.patterns()));
 const server = http.createServer(app);
 const wss = new WebSocket.Server({ server });
 
@@ -28,6 +32,7 @@ let activeProcesses = {
   monitor: null
 };
 let currentBuildRunId = 0;
+let probing = false;
 let pendingBuildTimer = null;
 let pendingMonitorTimer = null;
 
@@ -102,12 +107,54 @@ function childEnv() {
   };
 }
 
-function runPioTargets(projectDir, env, port, targets, wasMonitoring, runId = currentBuildRunId) {
+function metadata(projectDir, env) {
+  const ini = fs.readFileSync(path.join(projectDir,'platformio.ini'),'utf8');
+  return parsePlatformioIni(ini,projectDir).envMeta[env];
+}
+
+function buildEnv(projectDir,env) {
+  const result = childEnv();
+  result.PLATFORMIO_PACKAGES_DIR ||= tools.packageDir(PLATFORMIO_CORE_DIR,metadata(projectDir,env).platform);
+  result.PLATFORMIO_BUILD_CACHE_DIR ||= path.join(PLATFORMIO_CORE_DIR,'uploader','objects');
+  return result;
+}
+
+async function uniqueUsbPort(port) {
+  const ports = await listSerialPortsAsync();
+  if (port) {
+    if (!ports.some(p=>p.port===port)) throw Error('Selected port disconnected. Scan Ports again.');
+    return port;
+  }
+  const usb = ports.filter(p=>/USB|CP210|CH34|FTDI/i.test(p.hwid+' '+p.description));
+  if (usb.length !== 1) throw Error('Select a port first. Found '+usb.length+' USB serial devices.');
+  return usb[0].port;
+}
+
+async function checkTarget(port, runId) {
+  const selected = await uniqueUsbPort(port);
+  if (runId !== currentBuildRunId) return null;
+  const chip = await tools.identify(resolveEsptool(),selected,childEnv());
+  return {port:selected,chip};
+}
+async function scanTarget(runId,log) {
+  const usb = (await listSerialPortsAsync()).filter(p=>/303A|CP210|CH34|CH91|FTDI|1A86|10C4|0403|Espressif/i.test(p.hwid+' '+p.description))
+    .sort((a,b)=>Number(/303A/i.test(b.hwid))-Number(/303A/i.test(a.hwid)));
+  for (const {port} of usb) {
+    if (runId!==currentBuildRunId) return null;
+    try {
+      return {port,chip:await tools.identify(resolveEsptool(),port,childEnv())};
+    } catch (err) { log(port+' · '+err.message); }
+  }
+  throw Error('No ESP32 detected. Select a serial port and try Detect board.');
+}
+const hardware = {checkTarget,scanTarget};
+
+function runPioTargets(projectDir, env, port, targets, wasMonitoring, runId = currentBuildRunId, files = null) {
   // `pio run` resolves environment-specific packages directly without `pio pkg install`
   // overriding global tool-scons (e.g. pioarduino/scons breaking standard espressif32 builds).
   checkExternalPioWarning('build').then(() => {
     if (runId !== currentBuildRunId) return;
-    runPioTargetsAfterPackages(projectDir, env, port, targets, wasMonitoring, runId);
+    runPioTargetsAfterPackages(projectDir, env, port, targets, wasMonitoring, runId, files);
   });
 }
 
@@ -216,8 +263,8 @@ function parsePlatformioIni(iniContent, projectDir) {
     const sec = sections[sectionName];
     const rawDeps = [...sec.libDeps];
 
-    // Check extends = ...
-    for (const line of sec.lines) {
+    // Explicit lib_deps replaces parent lists. Interpolated lists resolve below.
+    if (!sec.libDeps.length) for (const line of sec.lines) {
       const m = line.trim().match(/^extends\s*=\s*(.+)$/);
       if (!m) continue;
       for (const part of m[1].split(',')) {
@@ -229,7 +276,7 @@ function parsePlatformioIni(iniContent, projectDir) {
     }
 
     // Include base [env] section if this is [env:name] and env is not visited
-    if (sectionName.startsWith('env:') && sectionName !== 'env' && sections['env'] && !visited.has('env')) {
+    if (!sec.libDeps.length && sectionName.startsWith('env:') && sections['env'] && !visited.has('env')) {
       rawDeps.unshift(...resolveLibDeps('env', depth + 1, visited));
     }
 
@@ -293,8 +340,11 @@ function parsePlatformioIni(iniContent, projectDir) {
     allLibs.push(...envLibs);
 
     envs.push(envName);
+    const target = tools.target(sections,name);
+    const chipLabel = target.chip.replace(/^esp32(.+)$/, 'ESP32-$1').toUpperCase();
     envMeta[envName] = {
-      label: labels.length ? `${envName} — ${labels.join(' · ')}` : envName,
+      ...target,
+      label: chipLabel ? chipLabel+' · '+envName : labels.length ? `${envName} — ${labels.join(' · ')}` : envName,
       flags,
       flagLabels: labels,
       needsUploadFs,
@@ -601,7 +651,7 @@ function resumeMonitor(wasMonitoring) {
   }, 2000);
 }
 
-function runPioTargetsAfterPackages(projectDir, env, port, targets, wasMonitoring, runId = currentBuildRunId) {
+function runPioTargetsAfterPackages(projectDir, env, port, targets, wasMonitoring, runId = currentBuildRunId, files = null) {
   let step = 0;
   const triedRecovery = new Set();
 
@@ -609,7 +659,7 @@ function runPioTargetsAfterPackages(projectDir, env, port, targets, wasMonitorin
     if (runId !== currentBuildRunId) return;
     if (step >= targets.length) {
       activeProcesses.build = null;
-      broadcast({ type: 'status', stream: 'build', active: false });
+      broadcast({ type: 'status', stream: 'build', active: false, flashed:true });
       broadcast({ type: 'log', stream: 'build', text: '\n[System] Flash SUCCESSFUL!\n' });
       resumeMonitor(wasMonitoring);
       return;
@@ -617,6 +667,9 @@ function runPioTargetsAfterPackages(projectDir, env, port, targets, wasMonitorin
 
     const target = targets[step++];
     const args = ['run', '-t', target, '-e', env];
+    // The temporary data_dir changes the project checksum. Preserve the app
+    // binary and object cache from the immediately preceding upload.
+    if (target === 'uploadfs' && files) args.push('--disable-auto-clean');
     if (port) args.push('--upload-port', port);
 
     broadcast({
@@ -626,7 +679,25 @@ function runPioTargetsAfterPackages(projectDir, env, port, targets, wasMonitorin
     });
 
     let outputTail = '';
-    const proc = spawn(PIO_PATH, args, { cwd: projectDir, env: childEnv() });
+    const options = buildEnv(projectDir,env);
+    if (files?.['settings.json']?.usbCdc===false) {
+      options.EMBER_UART_BOOT='1';
+      options.PLATFORMIO_BUILD_DIR=path.join(projectDir,'.pio','build-uart');
+    }
+    let staged;
+    if (target === 'uploadfs' && files) {
+      try {
+        staged = setup.stage(projectDir, files);
+        options.PLATFORMIO_DATA_DIR = staged.dir;
+      } catch (err) {
+        activeProcesses.build = null;
+        broadcast({ type:'log', stream:'build', text:'Setup failed: '+err.message+'\n' });
+        broadcast({ type:'status', stream:'build', active:false });
+        return;
+      }
+    }
+    const proc = spawn(PIO_PATH, args, { cwd: projectDir, env: options });
+    if (staged) proc.once('close', staged.dispose);
     activeProcesses.build = proc;
     attachBuildOutput(proc, (chunk) => {
       outputTail = (outputTail + chunk).slice(-16384);
@@ -733,7 +804,7 @@ function resolveEsptool() {
     if (modOk) return modOk;
   }
 
-  return probeEsptoolCandidate(exeName, []);
+  return probeEsptoolCandidate(exeName, []) || probeEsptoolCandidate('python',['-m','esptool']);
 }
 
 function buildEsptoolFlashArgs(resolved, chip, port, flashTargets) {
@@ -785,8 +856,10 @@ function parsePartitionsBin(binPath) {
   }
 }
 
-function findBootApp0Bin() {
+function findBootApp0Bin(packagesDir) {
   const candidates = [
+    ...listToolDirs(packagesDir, 'framework-arduinoespressif32')
+      .map(d => path.join(d, 'tools/partitions/boot_app0.bin')),
     path.join(PLATFORMIO_CORE_DIR, 'packages/framework-arduinoespressif32/tools/partitions/boot_app0.bin'),
     ...listToolDirs(path.join(PLATFORMIO_CORE_DIR, 'packages'), 'framework-arduinoespressif32')
       .map(d => path.join(d, 'tools/partitions/boot_app0.bin')),
@@ -803,6 +876,7 @@ function detectChipFromEnv(iniContent, projectDir, envName) {
   // 1. Check parsed envMeta flags if available (e.g., HAXEL_TARGET_*)
   const parsed = parsePlatformioIni(iniContent, projectDir);
   if (parsed.envMeta && parsed.envMeta[envName]) {
+    if (parsed.envMeta[envName].chip) return parsed.envMeta[envName].chip;
     const flags = parsed.envMeta[envName].flags || [];
     if (flags.includes('HAXEL_TARGET_C3')) return 'esp32c3';
     if (flags.includes('HAXEL_TARGET_S3')) return 'esp32s3';
@@ -960,6 +1034,17 @@ function collectNewestCodeSource(projectDir) {
   return { latestMtimeMs, latestFile };
 }
 
+function planFlash(projectDir,env) {
+  const current=getEnvBuildFreshness(projectDir,env);
+  if(current.stale) return {quick:false,reason:'Rebuilding after changes to '+current.staleFile};
+  const dir=path.dirname(current.path);
+  const complete=['firmware.bin','bootloader.bin','partitions.bin'].every(name=>{
+    try {return fs.statSync(path.join(dir,name)).size>0;} catch {return false;}
+  });
+  return complete ? {quick:true,reason:'Reusing current firmware.'}
+    : {quick:false,reason:'Building missing firmware or partition files.'};
+}
+
 function getEnvBuildFreshness(projectDir, env, cachedSource) {
   const binPath = path.join(projectDir, '.pio', 'build', env, 'firmware.bin');
   if (!fs.existsSync(binPath)) {
@@ -1017,7 +1102,7 @@ function spawnPioTarget(projectDir, env, port, target, runId, onClose, triedReco
   const args = ['run', '-t', target, '-e', env];
   if (port) args.push('--upload-port', port);
   broadcast({ type: 'log', stream: 'build', text: `[System] pio ${args.join(' ')}\n\n` });
-  const proc = spawn(PIO_PATH, args, { cwd: projectDir, env: childEnv() });
+  const proc = spawn(PIO_PATH, args, { cwd: projectDir, env: buildEnv(projectDir,env) });
   activeProcesses.build = proc;
   let outputTail = '';
   attachBuildOutput(proc, (chunk) => {
@@ -1049,7 +1134,7 @@ function spawnPioTarget(projectDir, env, port, target, runId, onClose, triedReco
 function finishBuildJob(wasMonitoring, ok, message, runId) {
   if (runId !== currentBuildRunId) return;
   activeProcesses.build = null;
-  broadcast({ type: 'status', stream: 'build', active: false });
+  broadcast({ type: 'status', stream: 'build', active: false, flashed:ok && message.includes('flash SUCCESSFUL') });
   broadcast({ type: 'log', stream: 'build', text: message });
   if (ok) resumeMonitor(wasMonitoring);
 }
@@ -1139,7 +1224,7 @@ function runQuickFlash(projectDir, env, port, wasMonitoring, runId, options = {}
     });
     const targets = ['upload'];
     if (needFs) targets.push('uploadfs');
-    checkExternalPioWarning('build').then(() => runPioTargets(projectDir, env, port, targets, wasMonitoring, runId));
+    checkExternalPioWarning('build').then(() => runPioTargets(projectDir, env, port, targets, wasMonitoring, runId, options.files));
     return;
   }
 
@@ -1148,13 +1233,14 @@ function runQuickFlash(projectDir, env, port, wasMonitoring, runId, options = {}
     broadcast({ type: 'log', stream: 'build', text: `[System] ${why} — falling back to pio upload...\n` });
     const targets = ['upload'];
     if (needFs) targets.push('uploadfs');
-    checkExternalPioWarning('build').then(() => runPioTargets(projectDir, env, port, targets, wasMonitoring, runId));
+    checkExternalPioWarning('build').then(() => runPioTargets(projectDir, env, port, targets, wasMonitoring, runId, options.files));
     return;
   }
 
+  const setupProfile=require('./public/profiles').board(projectDir,env);
   const prebuiltFsBin = needFs ? findExistingFsBin(buildDir) : null;
   const prebuiltFsOffset = (binParts && binParts.fsOffset) || getFilesystemPartitionOffset(projectDir, iniContent, env);
-  const canFlashFsInline = needFs && !iniHasExtraScripts(iniContent) && prebuiltFsOffset && isFsBinUpToDate(projectDir, prebuiltFsBin);
+  const canFlashFsInline = !options.files && !setupProfile && needFs && !iniHasExtraScripts(iniContent) && prebuiltFsOffset && isFsBinUpToDate(projectDir, prebuiltFsBin);
 
   broadcast({
     type: 'log',
@@ -1167,7 +1253,7 @@ function runQuickFlash(projectDir, env, port, wasMonitoring, runId, options = {}
   if (fs.existsSync(bootloaderBin)) flashTargets.push({ offset: getBootloaderOffset(chip), path: bootloaderBin });
   if (fs.existsSync(partitionsBin)) flashTargets.push({ offset: '0x8000', path: partitionsBin });
   if (binParts && binParts.otaOffset) {
-    const bootApp0 = findBootApp0Bin();
+    const bootApp0 = findBootApp0Bin(buildEnv(projectDir,env).PLATFORMIO_PACKAGES_DIR);
     if (bootApp0) flashTargets.push({ offset: binParts.otaOffset, path: bootApp0 });
   }
   flashTargets.push({ offset: appOffset, path: binPath });
@@ -1181,6 +1267,10 @@ function runQuickFlash(projectDir, env, port, wasMonitoring, runId, options = {}
       return;
     }
 
+    if (needFs && (options.files || setupProfile)) {
+      runPioTargets(projectDir,env,port,['uploadfs'],wasMonitoring,runId,options.files);
+      return;
+    }
     if (!needFs || canFlashFsInline) {
       finishBuildJob(wasMonitoring, true, canFlashFsInline ? '\n[System] Quick flash SUCCESSFUL (firmware + LittleFS)!\n' : '\n[System] Quick flash SUCCESSFUL!\n', runId);
       return;
@@ -1238,7 +1328,7 @@ function broadcast(data) {
   });
 }
 
-setInterval(() => {
+if (require.main === module) setInterval(() => {
   wss.clients.forEach(client => {
     if (client.readyState === WebSocket.OPEN) {
       client.ping();
@@ -1698,7 +1788,8 @@ wss.on('connection', ws => {
       killProcess('monitor');
     }
 
-    else if (msg.type === 'run-upload') {
+    else if (msg.type === 'run-upload' || msg.type === 'identify') {
+      const inspectOnly = msg.type === 'identify';
       let { projectDir, env, port, quick, forceQuick } = msg.payload || {};
       const resolvedProj = projectDir ? path.resolve(projectDir) : '';
       if (!resolvedProj || !resolvedProj.startsWith(path.resolve(WORKSPACE_DIR)) || !fs.existsSync(path.join(resolvedProj, 'platformio.ini'))) {
@@ -1712,11 +1803,11 @@ wss.on('connection', ws => {
         return;
       }
 
-      if (!port) {
-        port = await autoDetectPortAsync();
-        if (port) {
-          broadcast({ type: 'log', stream: 'build', text: `[System] Auto-detected serial port: ${port}\n` });
-        }
+      let files;
+      let meta = metadata(resolvedProj,env);
+      if (!meta?.flashable || activeProcesses.build || pendingBuildTimer || probing) {
+        ws.send(JSON.stringify({type:'log',stream:'build',text:'Check environment or wait for the current job.\n'}));
+        return;
       }
 
       const wasMonitoring = !!activeProcesses.monitor;
@@ -1732,11 +1823,67 @@ wss.on('connection', ws => {
 
       // Give Windows/esptool a brief delay to release the COM port handle
       const delayTime = wasMonitoring ? 800 : 0;
-      pendingBuildTimer = setTimeout(() => {
+      pendingBuildTimer = setTimeout(async () => {
         pendingBuildTimer = null;
         if (runId !== currentBuildRunId) return;
+        const log = text=>broadcast({type:'log',stream:'build',text:'[System] '+text+'\n'});
+        probing = true;
+        try {
+          if (meta.chip || inspectOnly) {
+            log('Checking '+(port||'USB device')+' before loading packages…');
+            const found = inspectOnly && msg.payload.scan
+              ? await hardware.scanTarget(runId,log) : await hardware.checkTarget(port,runId);
+            if (!found || runId !== currentBuildRunId) return;
+            port = found.port;
+            const chip = found.chip;
+            const matching = Object.entries(parsePlatformioIni(fs.readFileSync(
+              path.join(resolvedProj,'platformio.ini'),'utf8'),resolvedProj).envMeta)
+              .filter(([name,m])=>m.chip===chip && !(name==='audio' && /[\\/]Ember[\\/]firmware$/i.test(resolvedProj))).map(([name])=>name);
+            log('Detected '+chip.toUpperCase()+' on '+port+' for '+path.basename(path.dirname(resolvedProj))+'/'+path.basename(resolvedProj));
+            const prior=env;
+            if (msg.payload.auto && !inspectOnly && chip!==meta.chip) {
+              const mode=env.match(/(WIFI|BLU)$/)?.[0];
+              const choices=mode?matching.filter(name=>name.endsWith(mode)):matching;
+              if (choices.length!==1) throw Error(choices.length
+                ? 'Multiple compatible targets for '+chip+'. Select a project variant before flashing.'
+                : 'This project has no '+chip+' target'+(mode?' for '+mode:'')+'. No files written.');
+              env=choices[0];
+              meta=metadata(resolvedProj,env);
+              log('Switched '+prior+' → '+env+' based on chip ID.');
+            }
+            log('Target '+env+' · '+(meta.board||chip));
+            if (ws.readyState===WebSocket.OPEN) ws.send(JSON.stringify({
+              type:'identified',projectDir,port,chip,matching,env,inspectOnly,auto:!!msg.payload.auto
+            }));
+            if (inspectOnly || chip!==meta.chip) {
+              const reason = matching.length ? 'Matching environments: '+matching.join(', ')+'. Review setup before flashing.'
+                : 'No matching environment. Choose a compatible project or board.';
+              finishBuildJob(wasMonitoring,true,'[System] '+reason+' No download or flash started.\n',runId);
+              return;
+            }
+          } else if (!port) port = await autoDetectPortAsync();
+          if (msg.payload.setup) {
+            if (!envNeedsUploadFs(resolvedProj,env)) throw Error('Setup unavailable on '+env+'. Choose a supported profile.');
+            if (env==='esp32c3' && [msg.payload.setup.mirrorA,msg.payload.setup.mirrorB].some(n=>n>=0))
+              throw Error('C3 cannot use the C6 mirror pins. Review GPIO assignments.');
+            files=setup.prepare(resolvedProj,env,msg.payload.setup);
+            log('Board settings validated for '+env+'.');
+          }
+          if (msg.payload.auto && meta.chip) {
+            const plan=planFlash(resolvedProj,env);
+            const uart=files?.['settings.json']?.usbCdc===false;
+            quick=plan.quick && !uart;
+            log(uart?'Building UART variant. Serial output uses UART0, not the USB monitor.':plan.reason);
+          }
+          if (!quick || envNeedsUploadFs(resolvedProj,env))
+            await tools.prepare(PLATFORMIO_CORE_DIR,meta,childEnv(),log);
+        } catch (err) {
+          finishBuildJob(wasMonitoring,false,'[ERROR] '+err.message+'\n',runId);
+          return;
+        } finally { probing = false; }
+        if (runId !== currentBuildRunId) return;
         if (quick) {
-          runQuickFlash(resolvedProj, env, port, wasMonitoring, runId, { forceQuick: !!forceQuick });
+          runQuickFlash(resolvedProj, env, port, wasMonitoring && !msg.payload.auto, runId, { forceQuick: !!forceQuick, files });
         } else {
           const targets = ['upload'];
           if (envNeedsUploadFs(resolvedProj, env)) targets.push('uploadfs');
@@ -1745,7 +1892,7 @@ wss.on('connection', ws => {
             stream: 'build',
             text: `[System] Build & upload (${targets.join(' → ')}) for env ${env}...\n\n`
           });
-          runPioTargets(resolvedProj, env, port, targets, wasMonitoring, runId);
+          runPioTargets(resolvedProj, env, port, targets, wasMonitoring && !msg.payload.auto, runId, files);
         }
       }, delayTime);
     }
@@ -1772,7 +1919,8 @@ app.post('/api/shutdown', (req, res) => {
   }, 500);
 });
 
-server.listen(PORT, () => {
+module.exports = {planFlash,parsePlatformioIni, buildEnv, resolveEsptool, uniqueUsbPort, server, hardware};
+if (require.main === module) server.listen(PORT, () => {
   console.log(`==================================================`);
   console.log(`[Uploader Server] Running at http://localhost:${PORT}`);
   console.log(`==================================================`);

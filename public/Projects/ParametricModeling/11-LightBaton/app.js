@@ -1,9 +1,11 @@
+import {createLedPreview} from './src/led-preview.js';
+import {workshop, gripBand} from './src/workshop.js';
+import {setupWorkshop} from './src/workshop-ui.js';
 import {joint} from '../00-CommonParts/bayonet.js';
 import {studio} from './src/studio.js';
-let outline;
 import * as THREE from 'three';
 import { OrbitControls } from 'three/addons/controls/OrbitControls.js';
-import Module from 'https://unpkg.com/manifold-3d/manifold.js';
+import Module from 'https://unpkg.com/manifold-3d@4.0.0/manifold.js';
 
 let wasm, Manifold;
 let scene, camera, renderer, controls;
@@ -19,6 +21,10 @@ const params = {
     handleLength: 110.0, // default grip size in mm
 
     // Guard / Sled Housing
+    railGap: 0.25,
+    guideGap: 0.3,
+    handleTexture: 'diamond',
+    ringTexture: 'spiral',
     guardWall: 3.0,
     guardLength: 115.0,
 
@@ -31,6 +37,9 @@ const params = {
     cylOD: 38.0, // Calculated dynamically in getLayoutZones
     cylLedGap: 2.0,
     cylWall: 2.0,
+    finGap: 0.0,
+    gaugeDiameter: null,
+    gaugeGap: 0.2,
     ledSectionLen: 304.8, // 1 foot in mm
     maxCylLen: 120.0,
 
@@ -75,6 +84,8 @@ const visibilities = {
 };
 
 // ─── Mesh References ─────────────────────────────────────────────────────
+let grid;
+const ledPreview = createLedPreview(THREE, document);
 let rodMesh = null;
 let guardMesh = null;
 let sledMesh = null;
@@ -114,6 +125,7 @@ function init() {
     renderer = new THREE.WebGLRenderer({ antialias: true, alpha: true });
     renderer.setPixelRatio(window.devicePixelRatio);
     renderer.setSize(container.clientWidth, container.clientHeight);
+    labelsDirty = true;
     renderer.shadowMap.enabled = true;
     renderer.shadowMap.type = THREE.PCFSoftShadowMap;
     container.appendChild(renderer.domElement);
@@ -125,7 +137,7 @@ function init() {
     controls.update();
 
     // Grid floor
-    const grid = new THREE.GridHelper(600, 60, 0xbf00ff, 0x330066);
+    grid = new THREE.GridHelper(600, 60, 0xbf00ff, 0x330066);
     grid.position.y = -20;
     scene.add(grid);
 
@@ -151,9 +163,10 @@ function init() {
     mainGroup.rotation.x = -Math.PI / 2;
     scene.add(mainGroup);
     mainGroup.add(screwHoleGroup);
-    outline = studio(renderer,scene,camera,controls,mainGroup,container);
+    studio(renderer,scene);
 
     window.addEventListener('resize', onWindowResize);
+    controls.addEventListener('change', () => { labelsDirty = true; });
     setupUIListeners();
     initManifold();
 }
@@ -164,6 +177,7 @@ function onWindowResize() {
     camera.aspect = container.clientWidth / container.clientHeight;
     camera.updateProjectionMatrix();
     renderer.setSize(container.clientWidth, container.clientHeight);
+    labelsDirty = true;
 }
 
 // ─── Manifold WASM Init ──────────────────────────────────────────────────
@@ -173,12 +187,14 @@ async function initManifold() {
         wasm.setup();
         Manifold = wasm.Manifold;
         console.log("Manifold geometry kernel active");
-        rebuild();
+        await rebuild();
+        document.querySelector("footer .status-left span").textContent = "Model ready";
         animate();
     } catch(e) {
-        console.error("Failed to load Manifold WASM.", e);
+        const failure = Manifold ? "Initial model generation failed" : "Manifold WASM loading failed";
+        console.error(failure, e);
         const status = document.querySelector('footer .status-left span:last-child');
-        if (status) status.textContent = "KERNEL FAILED TO LOAD";
+        if (status) status.textContent = failure;
     }
 }
 
@@ -202,20 +218,19 @@ function manifoldToThree(manifoldMesh) {
 
 function getLayoutZones() {
     // Determine the cylinder outer diameter dynamically from gap and wall thickness
-    const rodR = params.rodOD / 2;
-    const boreR = rodR + params.ledHeight + 0.3; // clear LEDs
+    const boreR = stripBoreRadius(); // clear LEDs
     const cylInnerR = boreR + params.cylLedGap;
     params.cylOD = (cylInnerR + params.cylWall) * 2;
 
-    // Determine the rodLength dynamically based on other components
-    params.rodLength = params.capThick + params.handleLength + params.guardLength + params.ledSectionLen;
+    const tipAllowance = 3.5; // closed end plus 0.5 mm strip clearance
+    params.rodLength = params.capThick + params.handleLength + params.guardLength + params.ledSectionLen + tipAllowance;
 
     const capTop = params.capThick;
     const handleLength = params.handleLength;
     const guardStart = capTop + handleLength;
     const guardEnd = guardStart + params.guardLength;
     const ledStart = guardEnd;
-    const ledEnd = guardEnd + params.ledSectionLen;
+    const ledEnd = guardEnd + params.ledSectionLen + tipAllowance;
     const actualLedLen = params.ledSectionLen;
 
     // Fixed flange height for joints
@@ -226,11 +241,11 @@ function getLayoutZones() {
     let N = 1;
     let cylLen = 0;
     while (true) {
-        cylLen = (actualLedLen - (N - 0.5) * centerH) / N;
+        cylLen = (actualLedLen + tipAllowance - (N - 0.5) * centerH) / N;
         if (cylLen <= params.maxCylLen) {
             break;
         }
-        const nextCylLen = (actualLedLen - (N + 0.5) * centerH) / (N + 1);
+        const nextCylLen = (actualLedLen + tipAllowance - (N + 0.5) * centerH) / (N + 1);
         if (nextCylLen < 10.0) {
             break;
         }
@@ -257,6 +272,50 @@ function getLayoutZones() {
 
 // ─── Component Generators ────────────────────────────────────────────────
 
+// Gauge measurements are diameters across the flats, not the polygon vertices.
+function ringFit() {
+    const envelope = Math.hypot(params.rodOD + 2*params.ledHeight, params.ledWidth);
+    const automatic = params.gaugeDiameter === null;
+    const requested = automatic ? envelope + .6 : params.gaugeDiameter + 2*params.gaugeGap;
+    return {opening: Math.max(envelope,requested), limited: requested < envelope, automatic};
+}
+
+function stripBoreRadius() {
+    return ringFit().opening / (2*Math.cos(Math.PI / 32));
+}
+
+function finFit(z) {
+    // A diagonal rib projects width / sqrt(2) toward the strip at its backing plane.
+    const width = Math.min(1.8, Math.SQRT2 * ((params.rodOD - params.ledWidth) / 2 - 0.5));
+    const tip = params.rodOD / 2 + params.finGap;
+    const root = stripBoreRadius() + 0.6;
+    const ramp = (root - tip) * 1.05;
+    const valid = width >= 1.2 && z.cylLen >= 2 * (z.flangeH + ramp) + 2;
+    return {width, tip, root, ramp, valid};
+}
+
+function reinforceSleeve(shell, z, capped) {
+    const {width, tip, root, ramp, valid} = finFit(z);
+    if (!valid) return shell;
+    // Tangent lands contact the rod. Taper at each socket for support-free entry.
+    const end = z.cylLen - (capped ? 3 : z.flangeH);
+    const points = [];
+    for (const y of [-width / 2, width / 2]) {
+        points.push([root,y,z.flangeH], [tip,y,z.flangeH + ramp],
+                    [tip,y,capped ? end : end - ramp], [root,y,end]);
+    }
+    const fin = Manifold.hull(points);
+    for (const angle of [45,135,225,315]) {
+        const rotated = fin.rotate([0,0,angle]);
+        const next = shell.add(rotated);
+        rotated.delete();
+        shell.delete();
+        shell = next;
+    }
+    fin.delete();
+    return shell;
+}
+
 function generateRod() {
     if (!Manifold) return null;
     const outerR = params.rodOD / 2;
@@ -280,7 +339,7 @@ function generateGuard() {
 
     const z = getLayoutZones();
     const rodR = params.rodOD / 2;
-    const boreR = rodR + params.ledHeight + 0.3; // clear LEDs
+    const boreR = stripBoreRadius(); // clear LEDs
     const cylInnerR = Math.max(params.cylOD / 2 - params.cylWall, boreR + 1.5);
     const guardR = Math.max(rodR + params.guardWall, cylInnerR + 1.5);
     const h = params.guardLength;
@@ -293,15 +352,16 @@ function generateGuard() {
     let mainCyl = Manifold.cylinder(h_trimmed, guardR, guardR, 32, false);
 
     // Battery side bulge (+Y): encloses the battery holder and switch (stops at Z=90.0, shifted 6mm down)
-    const batBulgeW = 28.0;
-    const batBulgeD = rodR + 28.0; // height from center to outer +Y face
+    const tools = workshop(Manifold,params);
+    const batBulgeW = 2*tools.bay(true).half;
+    const batBulgeD = tools.bay(true).face; // height from center to outer +Y face
     let batBulge = Manifold.cube([batBulgeW, batBulgeD, 90.0], false);
     let batBulgeMoved = batBulge.translate([-batBulgeW / 2, 0, 0]);
     batBulge.delete();
 
     // Electronics side bulge (-Y): encloses the components (stops at Z=103.0, added 5mm of material to rise the floor)
-    const elBulgeW = 28.0;
-    const elBulgeD = rodR + 20.0; // height from center to outer -Y face (shifted by 5mm)
+    const elBulgeW = 2*tools.bay(false).half;
+    const elBulgeD = tools.bay(false).face;
     let elBulge = Manifold.cube([elBulgeW, elBulgeD, 103.0], false);
     let elBulgeMoved = elBulge.translate([-elBulgeW / 2, -elBulgeD, 0]);
     elBulge.delete();
@@ -449,18 +509,18 @@ function generateGuard() {
     guard = tempGuardSw;
 
     // ─── 5. Electronics Bay with Sliding Cover Slot (-Y side) ─────────────
-    const elBayW = 25.4; // width is 25.4, removing the extra side wall material
+    const elBayW = 29.4;
     const elBayL = 100.0;
-    const elBayD = 8.4; // pocket depth is 8.4 (keeping outer wall thick)
+    const elBayD = 11.4;
     const elTopZ = 102.0; // 2.0 bottom stop + 100.0 length
     // Unified rectangular pocket (starts at Y = -(rodR + 9.2 + elBayD) to leave a 9.2mm thick floor)
     let elBox = Manifold.cube([elBayW, elBayD, elBayL], false);
     let elMoved = elBox.translate([-elBayW / 2, -(rodR + 9.2 + elBayD), 2.0]);
     elBox.delete();
 
-    // Cutout to -Y outer face (extends from Z=0 to top of electronics bay, width 22.4 to leave guide shoulders)
-    let elCutout = Manifold.cube([22.4, 13.0, elTopZ], false);
-    let elCutoutMoved = elCutout.translate([-22.4 / 2, -(rodR + 20.0), 0]);
+    // Leave guide shoulders around the wider opening.
+    let elCutout = Manifold.cube([26.4, 17, elTopZ], false);
+    let elCutoutMoved = elCutout.translate([-13.2, -elBulgeD-1, 0]);
     elCutout.delete();
 
     // PCB sliding slots (stepped width vertical channels carved into the 9.2mm floor)
@@ -504,7 +564,7 @@ function generateGuard() {
 
     // Add bridge across the top of the electronics tray pocket (Z = 96.0 to 102.0)
     let elBridge = Manifold.cube([elBayW, 5.0, 6.0], false);
-    let elBridgeMoved = elBridge.translate([-elBayW / 2, -(rodR + 18.0), 96.0]);
+    let elBridgeMoved = elBridge.translate([-elBayW / 2, -elBulgeD, 96.0]);
     elBridge.delete();
     let tempGuardBridge = guard.add(elBridgeMoved);
     guard.delete();
@@ -531,8 +591,9 @@ function generateGuard() {
 
     // ─── 7. Motor Slots (Sideways cylindrical pocket with support-free diamond roof at Z>=0) ───────────
     const coinR = 5.6;
-    const coinT = 3.2;
-    const d_roof = coinR * Math.SQRT2;
+    // Add 0.5 mm per side to the wire relief without changing the round seat.
+    const roofHalf = coinR + .5;
+    const d_roof = roofHalf * Math.SQRT2;
 
     // Right motor slot (+X)
     let cy1 = Manifold.cylinder(30.0, coinR, coinR, 32, false);
@@ -547,7 +608,7 @@ function generateGuard() {
     limitBox.delete();
 
     // Scale vertically to apex Z = 8.6 (3mm above cylinder top)
-    let scaledRoof = clippedRoof.scale([1.0, 1.0, 8.6 / coinR]);
+    let scaledRoof = clippedRoof.scale([1.0, 1.0, 8.6 / roofHalf]);
     clippedRoof.delete();
 
     let roofMoved = scaledRoof.translate([15.0, 0, 0]);
@@ -576,7 +637,7 @@ function generateGuard() {
     baseRoof2.delete();
     limitBox2.delete();
 
-    let scaledRoof2 = clippedRoof2.scale([1.0, 1.0, 8.6 / coinR]);
+    let scaledRoof2 = clippedRoof2.scale([1.0, 1.0, 8.6 / roofHalf]);
     clippedRoof2.delete();
 
     let roofMoved2 = scaledRoof2.translate([15.0, 0, 0]);
@@ -612,9 +673,8 @@ function generateGuard() {
     };
 
     // ─── 8. Wire Paths / Passages ─────────────────────────────────────────
-    // Helper to generate a 5mm V-channel bypass channel around the right side of the central rod
-    const generateBypass = (zVal, includeBatterySide = true) => {
-        const w = 5.0; // channel size
+    // Diamond bypass around the right side of the central rod
+    const generateBypass = (zVal, w = 5) => {
         const centerX = rodR + 0.3 + w / 2;
 
         const crossNY = -(rodR + 9.2 + w / 2);
@@ -630,16 +690,11 @@ function generateGuard() {
         const crossXLength = (centerX + w) - (-5.0);
         let crossNMoved = createVChannelX(w, crossXLength, -5.0, crossNY, zVal);
 
-        let combined;
-        if (includeBatterySide) {
-            // +Y cross channel connecting pockets to the right side channel
-            let crossPMoved = createVChannelX(w, crossXLength, -5.0, crossPY, zVal);
-
-            combined = rightMoved.add(crossPMoved).add(crossNMoved);
-            crossPMoved.delete();
-        } else {
-            combined = rightMoved.add(crossNMoved);
-        }
+        const crossPMoved = createVChannelX(w, crossXLength, -5.0, crossPY, zVal);
+        const upper = rightMoved.add(crossPMoved);
+        const combined = upper.add(crossNMoved);
+        upper.delete();
+        crossPMoved.delete();
         rightMoved.delete();
         crossNMoved.delete();
 
@@ -647,22 +702,22 @@ function generateGuard() {
     };
 
     // Battery wire passage bottom: bypass around the central rod at Z = 4.0 (now goes all the way through into the battery area)
-    let batWireBot = generateBypass(4.0, true);
+    let batWireBot = generateBypass(4.0);
     let tempGuardW1 = guard.subtract(batWireBot);
     guard.delete();
     batWireBot.delete();
     guard = tempGuardW1;
 
     // Switch to electronics bay wire passage: bypass around the central rod at Z = 84.7 (shifted 6mm down)
-    let swWire = generateBypass(84.7);
+    let swWire = generateBypass(84.7, 6);
     let tempGuardWSw = guard.subtract(swWire);
     guard.delete();
     swWire.delete();
     guard = tempGuardWSw;
 
-    // Switch to battery bay vertical wire passage: Z = 74.0 to 86.0 (5mm x 5mm square channel connecting switch pocket and top of battery bay)
-    let swBatWire = Manifold.cube([5.0, 5.0, 12.0], false);
-    let swBatWireMoved = swBatWire.translate([-2.5, rodR + 2.0, 74.0]);
+    // Keep the 6 mm wire path beside the installed switch, meeting the upper bypass.
+    let swBatWire = Manifold.cube([6,6,12], false);
+    let swBatWireMoved = swBatWire.translate([swW/2, rodR + .2, 74]);
     swBatWire.delete();
     let tempGuardWBat = guard.subtract(swBatWireMoved);
     guard.delete();
@@ -677,53 +732,23 @@ function generateGuard() {
     elRodWireMoved.delete();
     guard = tempGuardWRod;
 
-    // Motor cells wire channels to electronics bay (5mm V-channels, centered with motors at Z = 57.5)
+    // Motor cells wire channels to electronics bay (6mm V-channels, centered with motors at Z = 57.5)
     // Left channel
     const motorChanLen = rodR + 15.0;
-    let leftChanMoved = createVChannelY(5.0, motorChanLen, -(rodR + 1.7), -motorChanLen, 57.5);
+    let leftChanMoved = createVChannelY(6.0, motorChanLen, -(rodR + 1.7), -motorChanLen, 57.5);
     let tempGuardW3 = guard.subtract(leftChanMoved);
     guard.delete();
     leftChanMoved.delete();
     guard = tempGuardW3;
 
     // Right channel
-    let rightChanMoved = createVChannelY(5.0, motorChanLen, rodR + 1.7, -motorChanLen, 57.5);
+    let rightChanMoved = createVChannelY(6.0, motorChanLen, rodR + 1.7, -motorChanLen, 57.5);
     let tempGuardW4 = guard.subtract(rightChanMoved);
     guard.delete();
     rightChanMoved.delete();
     guard = tempGuardW4;
 
-    // ─── 9. M3 Cover Locking Screws (at Z = 3.5mm from bottom) ────────────
-    // Battery cover locking screw hole (lengthened to 20mm, translated Y to rodR + 28.0 to cut through, and Z to 2.0 to clear battery shelf)
-    let batLockHole = Manifold.cylinder(20, screwR, screwR, 16, true);
-    let batLockHoleRot = batLockHole.rotate([0, 90, 0]).rotate([0, 0, 90]);
-    batLockHole.delete();
-    let batLockHoleMoved = batLockHoleRot.translate([0, rodR + 28.0, 2.0]);
-    batLockHoleRot.delete();
-    let tempGuard5 = guard.subtract(batLockHoleMoved);
-    guard.delete();
-    batLockHoleMoved.delete();
-    guard = tempGuard5;
-
-    // Electronics cover locking screw hole (shifted to Y = -(rodR + 24.0) to match new bulge depth)
-    let elLockHole = Manifold.cylinder(30, screwR, screwR, 16, true);
-    let elLockHoleRot = elLockHole.rotate([0, 90, 0]).rotate([0, 0, 90]);
-    elLockHole.delete();
-    
-    let elLockHoleMoved = elLockHoleRot.translate([0, -(rodR + 24.0), 3.0]);
-    let tempGuard6 = guard.subtract(elLockHoleMoved);
-    guard.delete();
-    elLockHoleMoved.delete();
-    guard = tempGuard6;
-
-    // Top electronics cover locking screw hole through the bridge (at Z = 99.0)
-    let elTopLockHoleMoved = elLockHoleRot.translate([0, -(rodR + 24.0), 99.0]);
-    let tempGuard7 = guard.subtract(elTopLockHoleMoved);
-    guard.delete();
-    elTopLockHoleMoved.delete();
-    guard = tempGuard7;
-
-    elLockHoleRot.delete();
+    guard = tools.grooveGuard(guard);
 
     // ─── 10. Vertical JST Wire Routing Channel (Z = 101.0 to h_trimmed + 2.0) ───
     const jstChanRadius = 3.0; // 6.0mm diameter
@@ -872,7 +897,7 @@ function generateSled() {
     group.add(drvChip);
 
     // ─── 3. Coin Vibration Cells (+/- X sides, centered at Z = 57.5) ──────
-    const coinGeom = new THREE.CylinderGeometry(5.5, 5.5, 3, 16);
+    const coinGeom = new THREE.CylinderGeometry(5, 5, 3, 24);
     coinGeom.rotateZ(Math.PI / 2);
 
     const coin1 = new THREE.Mesh(coinGeom, matSilver);
@@ -884,60 +909,14 @@ function generateSled() {
     group.add(coin2);
 
     // ─── 4. Slide-on Covers (Extended lengths, with physical locking screw holes) ───
-    const screwR = params.m3Diam / 2;
-
-    // Battery Cover (Side A, length = 80.0, starting at Z = 0.0, wrapping halfway over the uncut bulge walls)
-    let batCoverBase = Manifold.cube([32.0, 16.0, 80.0], false).translate([-16.0, rodR + 14.0, 0.0]);
-    let batCoverCutout = Manifold.cube([28.0, 14.0, 82.0], false).translate([-14.0, rodR + 14.0, -1.0]);
-    let batCoverSolidMoved = batCoverBase.subtract(batCoverCutout);
-    batCoverBase.delete();
-    batCoverCutout.delete();
-
-    let batHole = Manifold.cylinder(20, screwR, screwR, 16, true);
-    let batHoleRot = batHole.rotate([0, 90, 0]).rotate([0, 0, 90]);
-    batHole.delete();
-    let batHoleMoved = batHoleRot.translate([0, rodR + 28.0, 2.0]);
-    batHoleRot.delete();
-
-    let finalBatCoverSolid = batCoverSolidMoved.subtract(batHoleMoved);
-    batCoverSolidMoved.delete();
-    batHoleMoved.delete();
-
-    const batCoverMeshProps = finalBatCoverSolid.getMesh();
-    const batCoverGeom = manifoldToThree(batCoverMeshProps);
-    finalBatCoverSolid.delete();
-
-    const batCover = new THREE.Mesh(batCoverGeom, matCover);
-    batCover.name = "batteryCover";
-    group.add(batCover);
-
-    // Electronics Cover (Side B, length = 102.0, wrapping halfway over the uncut bulge walls)
-    let elCoverBase = Manifold.cube([32.0, 8.5, 102.0], false).translate([-16.0, -(rodR + 22.0), 0.0]);
-    let elCoverCutout = Manifold.cube([28.0, 6.5, 104.0], false).translate([-14.0, -(rodR + 20.0), -1.0]);
-    let elCoverSolidMoved = elCoverBase.subtract(elCoverCutout);
-    elCoverBase.delete();
-    elCoverCutout.delete();
-
-    let elHole = Manifold.cylinder(30, screwR, screwR, 16, true);
-    let elHoleRot = elHole.rotate([0, 90, 0]).rotate([0, 0, 90]);
-    elHole.delete();
-    
-    let elHoleMoved = elHoleRot.translate([0, -(rodR + 24.0), 3.0]);
-    let elTopHoleMoved = elHoleRot.translate([0, -(rodR + 24.0), 99.0]);
-    elHoleRot.delete();
-
-    let finalElCoverSolid = elCoverSolidMoved.subtract(elHoleMoved).subtract(elTopHoleMoved);
-    elCoverSolidMoved.delete();
-    elHoleMoved.delete();
-    elTopHoleMoved.delete();
-
-    const elCoverMeshProps = finalElCoverSolid.getMesh();
-    const elCoverGeom = manifoldToThree(elCoverMeshProps);
-    finalElCoverSolid.delete();
-
-    const elCover = new THREE.Mesh(elCoverGeom, matCover);
-    elCover.name = "electronicsCover";
-    group.add(elCover);
+    const tools = workshop(Manifold,params);
+    for (const battery of [true,false]) {
+        const part = tools.lid(battery);
+        const mesh = new THREE.Mesh(manifoldToThree(part.getMesh()),matCover);
+        part.delete();
+        mesh.name = battery ? "batteryCover" : "electronicsCover";
+        group.add(mesh);
+    }
 
     // Position the entire group at z.guardStart
     group.position.z = z.guardStart;
@@ -1000,8 +979,7 @@ function generateTransparentCylinder(index) {
     if (!Manifold) return null;
 
     const z = getLayoutZones();
-    const rodR = params.rodOD / 2;
-    const boreR = rodR + params.ledHeight + 0.3; // clear LEDs
+    const boreR = stripBoreRadius(); // clear LEDs
     const cylInnerR = Math.max(params.cylOD / 2 - params.cylWall, boreR + 1.5);
     const cylOuterR = cylInnerR + params.cylWall;
     const h = z.cylLen;
@@ -1056,6 +1034,7 @@ function generateTransparentCylinder(index) {
 
     cyl=lockPort(cyl,5,false,index===z.N-1);
     if(index<z.N-1)cyl=lockPort(cyl,h-5);
+    cyl = reinforceSleeve(cyl, z, index === z.N - 1);
     // Position the cylinder in the LED section
     const cylZ = z.ledStart + index * (z.cylLen + z.centerH) + z.centerH / 2;
     let positioned = cyl.translate([0, 0, cylZ]);
@@ -1070,7 +1049,7 @@ function generateConnectorRing(index) {
     const z = getLayoutZones();
     const rodR = params.rodOD / 2;
     const h = params.ringHeight;
-    const boreR = rodR + params.ledHeight + 0.3; // clear LEDs
+    const boreR = stripBoreRadius(); // clear LEDs
     const cylInnerR = Math.max(params.cylOD / 2 - params.cylWall, boreR + 1.5);
     const cylOuterR = cylInnerR + params.cylWall;
 
@@ -1126,6 +1105,12 @@ function generateConnectorRing(index) {
         cenOuter = temp;
     }
 
+    if (index && params.ringTexture !== 'smooth') {
+        cenOuter.delete();
+        const band = gripBand(Manifold,params.ringTexture,endR,centerH,slopeH*.98);
+        cenOuter = band.translate([0,0,flangeH]);
+        band.delete();
+    }
     let cenBore = Manifold.cylinder(centerH + 2, boreR2, boreR2, 32, false).translate([0, 0, flangeH - 1]);
     let cen = cenOuter.subtract(cenBore);
     cenOuter.delete();
@@ -1168,7 +1153,10 @@ function generateConnectorRing(index) {
         hole1.delete();
         let rot1Z = rot1Y.rotate([0, 0, angleDeg]);
         rot1Y.delete();
-        let pos1 = rot1Z.translate([0, 0, botHoleZ]);
+        // Keep the pointed roof just steeper than 45 degrees after mesh rounding.
+        const pointed = rot1Z.scale([1,1,1.01]);
+        let pos1 = pointed.translate([0, 0, botHoleZ]);
+        pointed.delete();
         rot1Z.delete();
         let temp = ring.subtract(pos1);
         ring.delete();
@@ -1212,8 +1200,7 @@ function generateDecorativeRidges(cylinderIndex) {
     if (!Manifold) return null;
 
     const z = getLayoutZones();
-    const rodR = params.rodOD / 2;
-    const boreR = rodR + params.ledHeight + 0.3;
+    const boreR = stripBoreRadius();
     const cylInnerR = Math.max(params.cylOD / 2 - params.cylWall, boreR + 1.5);
     const cylOuterR = cylInnerR + params.cylWall;
 
@@ -1363,7 +1350,16 @@ function generateHandle() {
     const handleL = Math.max(100.0, socketL);
 
     // 1. Solid sleeve cylinder (Z = 0 to handleL) with top 45-degree chamfer (handleL - 2.85 to handleL)
-    let sleeveCyl = Manifold.cylinder(handleL - 2.85, outerR, outerR, 32, false);
+    let sleeveCyl;
+    if (params.handleTexture === 'smooth') {
+        sleeveCyl = Manifold.cylinder(handleL - 2.85,outerR,outerR,32,false);
+    } else {
+        const band = gripBand(Manifold,params.handleTexture,outerR,handleL-12);
+        const neck = Manifold.cylinder(9.15,outerR,outerR,32,false);
+        const seat = neck.translate([0,0,handleL-12]);
+        sleeveCyl = band.add(seat);
+        for (const part of [band,neck,seat]) part.delete();
+    }
     let sleeveCone = Manifold.cylinder(2.85, outerR, innerR, 32, false).translate([0, 0, handleL - 2.85]);
     let sleeve = sleeveCyl.add(sleeveCone);
     sleeveCyl.delete();
@@ -1442,35 +1438,36 @@ function generateHandle() {
 
 // ─── UI Binding ──────────────────────────────────────────────────────────
 function setupUIListeners() {
-    const bindSlider = (id, paramKey, isFloat = true) => {
+    const bindSlider = (id, paramKey, isFloat = true, update = rebuild) => {
         const slider = document.getElementById(id);
         const numInput = document.getElementById('val-' + paramKey);
         if (!slider) return;
 
-        slider.addEventListener('input', (e) => {
-            const val = isFloat ? parseFloat(e.target.value) : parseInt(e.target.value);
-            params[paramKey] = val;
-            if (numInput) numInput.value = isFloat ? val.toFixed(1) : val;
-            rebuild();
+        // A range fires input throughout a drag and change on release (mouse,
+        // touch or keyboard commit). Keep CAD parameters stable until then.
+        const live = update !== rebuild;
+        const format = val => isFloat ? val.toFixed(1) : val;
+        function commit(value) {
+            if (value === params[paramKey]) return;
+            params[paramKey] = value;
+            update();
+        }
+        slider.addEventListener('input', e => {
+            const value = Number(e.target.value);
+            if (numInput) numInput.value = format(value);
+            if (live) commit(value);
         });
+        if (!live) slider.addEventListener('change', () => commit(Number(slider.value)));
 
         if (numInput) {
-            numInput.addEventListener('input', (e) => {
-                let val = isFloat ? parseFloat(e.target.value) : parseInt(e.target.value);
-                if (isNaN(val)) return;
-                const minVal = parseFloat(slider.min) || 0;
-                const maxVal = parseFloat(slider.max) || 1000;
-                if (val < minVal) val = minVal;
-                if (val > maxVal) val = maxVal;
-                params[paramKey] = val;
-                slider.value = val;
-                rebuild();
+            numInput.addEventListener(live ? 'input' : 'change', e => {
+                const raw = parseFloat(e.target.value);
+                if (!Number.isFinite(raw)) return;
+                const value = Math.max(Number(slider.min),Math.min(Number(slider.max),raw));
+                slider.value = value;
+                commit(value);
             });
-
-            numInput.addEventListener('blur', () => {
-                const val = params[paramKey];
-                numInput.value = isFloat ? val.toFixed(1) : val;
-            });
+            numInput.addEventListener('blur', () => { numInput.value = format(params[paramKey]); });
         }
     };
 
@@ -1512,6 +1509,7 @@ function setupUIListeners() {
     bindSlider('input-sledDepth', 'sledDepth');
 
     // Cylinder
+    bindSlider('input-finGap', 'finGap');
     bindSlider('input-cylLedGap', 'cylLedGap');
     bindSlider('input-cylWall', 'cylWall');
     bindNumberInput('val-ledSectionLen', 'ledSectionLen', true, 300.0, Infinity, false);
@@ -1554,8 +1552,8 @@ function setupUIListeners() {
     bindSlider('input-lanyardHoleDiam', 'lanyardHoleDiam');
 
     // Display
-    bindSlider('input-explode', 'explode', false);
-    bindSlider('input-opacity', 'opacity', false);
+    bindSlider('input-explode', 'explode', false, applyExplosion);
+    bindSlider('input-opacity', 'opacity', false, applyOpacity);
 
     // Render Modes
     document.getElementById('btn-render-mode').addEventListener('click', () => {
@@ -1590,6 +1588,7 @@ function setupUIListeners() {
     bindVis('show-handle', 'handle');
     bindVis('show-screwholes', 'screwholes');
 
+    setupWorkshop(params,rebuild,exportComponentSTL);
     // Export STL
     document.getElementById('btn-test').onclick=()=>exportComponentSTL('test');
     document.getElementById('btn-export-all').addEventListener('click', () => {
@@ -1611,7 +1610,7 @@ let hoveredParam = null;
 const paramInfo = {
     rodOD: {
         text: "Rod Outer Diameter",
-        desc: "Outside diameter of the central steel/PVC rod. Measured 21.5mm edge-to-edge.",
+        desc: "Measure the outside diameter of the rod before setting the fin clearance.",
         getPos: () => new THREE.Vector3(params.rodOD / 2, 0, params.rodLength / 2),
         dir: [1, 1]
     },
@@ -1657,9 +1656,15 @@ const paramInfo = {
         getPos: () => { const z = getLayoutZones(); return new THREE.Vector3(0, params.rodOD / 2 + params.sledDepth, z.guardStart + params.sledLength / 2); },
         dir: [-1, 1]
     },
+    finGap: {
+        text: "Fin to rod clearance",
+        desc: "Radial gap per side. Zero gives nominal contact. Try 0.1-0.2 mm if the sample binds.",
+        getPos: () => { const z = getLayoutZones(); const d = params.rodOD / Math.sqrt(8); return new THREE.Vector3(d,d,z.ledStart + (z.centerH + z.cylLen)/2); },
+        dir: [1,1]
+    },
     cylLedGap: {
-        text: "Cylinder-LED Radial Gap",
-        desc: "Clearance gap between the LED strips and the inner wall of the transparent cylinders.",
+        text: "Connector Wall Allowance",
+        desc: "Radial space around the LED bore for connector flanges and lock pilots.",
         getPos: () => { const z = getLayoutZones(); const rodR = params.rodOD / 2; return new THREE.Vector3(rodR + params.ledHeight + params.cylLedGap / 2, 0, z.ledStart + z.centerH / 2 + z.cylLen / 2); },
         dir: [1, 1]
     },
@@ -1797,27 +1802,91 @@ function setupTooltipListeners() {
                 tooltipEl.style.top = `${rect.top}px`;
                 tooltipEl.style.display = 'block';
             }
-            updateLeaderLines();
+            labelsDirty = true;
         });
 
         row.addEventListener('mouseleave', () => {
             hoveredParam = null;
             tooltipEl.style.opacity = '0';
             tooltipEl.style.display = 'none';
-            updateLeaderLines();
+            labelsDirty = true;
         });
     });
 }
 
 // ─── Rebuild the 3D Representation ───────────────────────────────────────
+// Keep local origins, including those of the two lids nested inside the sled.
+// Applying an absolute offset avoids drift across repeated slider movements.
+const movingParts = [];
+let labelsDirty = true;
+function trackPart(mesh, factor) {
+    movingParts.push({mesh, origin: mesh.position.z, factor});
+}
+
+function applyExplosion() {
+    const distance = params.explode * 1.5;
+    for (const {mesh, origin, factor} of movingParts) {
+        mesh.position.z = origin + distance * factor;
+    }
+    // Local Z is world height. The lids also inherit their sled's displacement.
+    const pommel = handleMesh ? handleMesh.position.z - 20 : Infinity;
+    const lid = sledMesh?.getObjectByName('batteryCover');
+    const lidBottom = lid ? sledMesh.position.z + lid.position.z : Infinity;
+    const guardBottom = guardMesh ? params.capThick + params.handleLength + guardMesh.position.z : Infinity;
+    grid.position.y = Math.min(-20, pommel - 13, lidBottom - 13, guardBottom - 13);
+    labelsDirty = true;
+}
+
+function applyOpacity() {
+    if (params.mode !== 'rendered') return;
+    for (const mesh of [guardMesh, ...ringMeshes, ...cylinderMeshes]) {
+        if (!mesh) continue;
+        const mat = mesh.material;
+        mat.opacity = params.opacity / 100;
+        const transparent = mat.opacity < 1 || mat.isMeshPhysicalMaterial && mat.transmission > 0;
+        if (transparent !== mat.transparent) {
+            mat.transparent = transparent;
+            mat.needsUpdate = true;
+        }
+    }
+}
+
+const redrawDialog = document.getElementById('redrawing');
+redrawDialog.addEventListener('cancel', event => event.preventDefault());
+let pendingRedraw = null;
+const nextPaint = () => new Promise(resolve => requestAnimationFrame(resolve));
+
 function rebuild() {
-    if (!Manifold) return;
+    if (!Manifold || pendingRedraw) return pendingRedraw;
+    pendingRedraw = redrawModel();
+    return pendingRedraw;
+}
+
+async function redrawModel() {
+    redrawDialog.showModal();
+    try {
+        // Let the modal and its compositor animation paint before blocking on WASM.
+        await nextPaint();
+        await nextPaint();
+        buildModel();
+        await nextPaint();
+    } catch (error) {
+        console.error('Redraw failed', error);
+        document.querySelector('footer .status-left span').textContent = 'Redraw failed';
+        throw error;
+    } finally {
+        pendingRedraw = null;
+        redrawDialog.close();
+    }
+}
+
+function buildModel() {
 
     const tStart = performance.now();
     let totalTriangles = 0;
     const stats = {};
 
-    const explodeDist = params.explode * 1.5;
+    movingParts.length = 0;
     const z = getLayoutZones();
 
     // Clear all meshes
@@ -1825,6 +1894,7 @@ function rebuild() {
         if (mesh) {
             mainGroup.remove(mesh);
             mesh.traverse(child => {
+                if (child.isInstancedMesh) child.dispose();
                 if (child.geometry) child.geometry.dispose();
                 if (child.material) {
                     if (Array.isArray(child.material)) {
@@ -1916,7 +1986,7 @@ function rebuild() {
 
             guardMesh = new THREE.Mesh(guardGeom, makeMat(colors.guard, params.opacity / 100));
             addBlueprintEdges(guardMesh, guardGeom, colors.blueprintLine);
-            guardMesh.position.z -= explodeDist * 0.3;
+            trackPart(guardMesh, -0.3);
             mainGroup.add(guardMesh);
         }
     }
@@ -1939,13 +2009,13 @@ function rebuild() {
                 });
             }
             // Move components out of the guard in explode view
-            sledMesh.position.z -= explodeDist * 0.5;
+            trackPart(sledMesh, -0.5);
 
             // Animate covers sliding further out of their grooves!
             const batCover = sledMesh.getObjectByName("batteryCover");
             const elCover = sledMesh.getObjectByName("electronicsCover");
-            if (batCover) batCover.position.z -= explodeDist * 1.5;
-            if (elCover) elCover.position.z -= explodeDist * 1.5;
+            if (batCover) trackPart(batCover, -1.5);
+            if (elCover) trackPart(elCover, -1.5);
 
             mainGroup.add(sledMesh);
 
@@ -1972,6 +2042,7 @@ function rebuild() {
                         roughness: 0.05,
                         metalness: 0.0,
                         transmission: 0.85,
+                        depthWrite: false, // Let the LED halos show through the transparent sleeve.
                         thickness: params.cylWall,
                         transparent: true,
                         opacity: params.opacity / 100,
@@ -1989,7 +2060,7 @@ function rebuild() {
 
                 const mesh = new THREE.Mesh(cylGeom, cylMat);
                 addBlueprintEdges(mesh, cylGeom, colors.blueprintLineCyan);
-                mesh.position.z += explodeDist * (i + 1) * 0.5;
+                trackPart(mesh, (i + 1) * 0.5);
                 mainGroup.add(mesh);
                 cylinderMeshes.push(mesh);
             }
@@ -2011,7 +2082,7 @@ function rebuild() {
 
                 const mesh = new THREE.Mesh(ringGeom, makeMat(colors.ring, params.opacity / 100));
                 addBlueprintEdges(mesh, ringGeom, colors.blueprintLine);
-                mesh.position.z += explodeDist * (i + 0.5) * 0.5;
+                trackPart(mesh, (i + 0.5) * 0.5);
                 mainGroup.add(mesh);
                 ringMeshes.push(mesh);
             }
@@ -2033,7 +2104,7 @@ function rebuild() {
 
                 const mesh = new THREE.Mesh(ridgeGeom, makeMat(colors.ridge, 0.9));
                 addBlueprintEdges(mesh, ridgeGeom, 0x9933ff);
-                mesh.position.z += explodeDist * (i + 1) * 0.5;
+                trackPart(mesh, (i + 1) * 0.5);
                 mainGroup.add(mesh);
                 ridgeMeshes.push(mesh);
             }
@@ -2042,39 +2113,20 @@ function rebuild() {
         totalTriangles += ridgeTris;
     }
 
-    // ─── 7. LED Strips (Visual-only, 4 strips at 0°/90°/180°/270°) ──────
+    const rendered = params.mode === 'rendered';
+    ledPreview.clear(rendered);
     if (visibilities.leds) {
-        stats['LED Strips (Visual-only)'] = 48;
-        totalTriangles += 48;
         const rodR = params.rodOD / 2;
         const ledLen = params.ledSectionLen;
-
+        let triangles = 0;
         for (let s = 0; s < 4; s++) {
-            const angle = s * (Math.PI / 2); // 0°, 90°, 180°, 270°
-            // LED strip: height (thickness) is radial, width lies along the circumference
-            // BoxGeometry(X=radial height, Y=tangential width, Z=length along rod)
-            const stripGeom = new THREE.BoxGeometry(params.ledHeight, params.ledWidth, ledLen);
-
-            let ledMat;
-            if (params.mode === 'rendered') {
-                ledMat = new THREE.MeshPhysicalMaterial({
-                    color: colors.led,
-                    emissive: colors.led,
-                    emissiveIntensity: 1.2,
-                    roughness: 0.1,
-                    metalness: 0.0,
-                    transparent: true,
-                    opacity: 0.9
-                });
-            } else {
-                ledMat = new THREE.MeshBasicMaterial({
-                    color: colors.led,
-                    transparent: true,
-                    opacity: 0.6
-                });
-            }
-
-            const mesh = new THREE.Mesh(stripGeom, ledMat);
+            const angle = s * Math.PI / 2;
+            const mesh = rendered ? ledPreview.build(params,s) : new THREE.Mesh(
+                new THREE.BoxGeometry(params.ledHeight,params.ledWidth,ledLen),
+                new THREE.MeshBasicMaterial({color:colors.led,transparent:true,opacity:.6}));
+            mesh.traverse(child => {
+                if (child.isMesh) triangles += child.geometry.index.count/3 * (child.isInstancedMesh ? child.count : 1);
+            });
 
             // Position on the rod surface: radial offset = rodR + half the strip thickness
             const ox = Math.cos(angle) * (rodR + params.ledHeight / 2);
@@ -2082,11 +2134,14 @@ function rebuild() {
             mesh.position.set(ox, oy, z.ledStart + ledLen / 2);
             mesh.rotation.z = angle; // rotates the X/Y axes so X (height) stays radial
 
-            mesh.position.z += explodeDist * 0.3;
+            trackPart(mesh, 0.3);
             mainGroup.add(mesh);
             ledMeshes.push(mesh);
         }
+        stats['LED strips (preview)'] = triangles;
+        totalTriangles += triangles;
     }
+    ledPreview.reset();
 
     // ─── 8. Handle & Pommel ──────────────────────────────────────────────
     if (visibilities.handle) {
@@ -2106,7 +2161,8 @@ function rebuild() {
             const socketL = params.handleLength;
             const handleL = Math.max(100.0, socketL);
             const assemblyZ = (3.0 + socketL) - handleL + 10.0;
-            handleMesh.position.z += assemblyZ - explodeDist * 0.8;
+            handleMesh.position.z = assemblyZ;
+            trackPart(handleMesh, -0.8);
 
             mainGroup.add(handleMesh);
         }
@@ -2125,7 +2181,7 @@ function rebuild() {
         });
 
         const rodR = params.rodOD / 2;
-        const boreR = rodR + params.ledHeight + 0.3;
+        const boreR = stripBoreRadius();
         const cylInnerR = Math.max(params.cylOD / 2 - params.cylWall, boreR + 1.5);
         const cylOuterR = cylInnerR + params.cylWall;
         const guardR = Math.max(rodR + params.guardWall, cylInnerR + 1.5);
@@ -2143,6 +2199,7 @@ function rebuild() {
                 pin.quaternion.setFromUnitVectors(new THREE.Vector3(0,1,0),axis);
                 pin.position.copy(axis).multiplyScalar(cylOuterR);
                 pin.position.z=start+height;
+                trackPart(pin, (i+1)*0.5);
                 screwHoleGroup.add(pin);
             }
         }
@@ -2155,6 +2212,7 @@ function rebuild() {
             const mesh = new THREE.Mesh(geom, screwMat);
             mesh.position.set(0, 0, guardScrewZ);
             mesh.rotation.z = angle + Math.PI / 2;
+            trackPart(mesh, -0.3);
             screwHoleGroup.add(mesh);
         }
 
@@ -2166,6 +2224,7 @@ function rebuild() {
             const mesh = new THREE.Mesh(geom, screwMat);
             mesh.position.set(0, 0, jointScrewZ);
             mesh.rotation.z = angle + Math.PI / 2;
+            trackPart(mesh, -0.3);
             screwHoleGroup.add(mesh);
         }
 
@@ -2175,15 +2234,35 @@ function rebuild() {
         const rodMesh1 = new THREE.Mesh(new THREE.CylinderGeometry(screwR, screwR, guardR * 2 + 10, 8), screwMat);
         rodMesh1.position.set(0, 0, z.guardStart + 15.0);
         rodMesh1.rotation.y = Math.PI / 2;
+        trackPart(rodMesh1, -0.3);
         screwHoleGroup.add(rodMesh1);
 
         const rodMesh2 = new THREE.Mesh(new THREE.CylinderGeometry(screwR, screwR, guardR * 2 + 10, 8), screwMat);
         rodMesh2.position.set(0, 0, z.guardStart + h_trimmed - 15.0);
         rodMesh2.rotation.y = Math.PI / 2;
+        trackPart(rodMesh2, -0.3);
         screwHoleGroup.add(rodMesh2);
     }
 
     // ─── Update Spec Sheet ───────────────────────────────────────────────
+    const fit = finFit(z);
+    const ring = ringFit();
+    document.getElementById('ring-opening').textContent = ring.opening.toFixed(2)+' mm';
+    const fitNote = document.getElementById('gauge-fit');
+    fitNote.textContent = ring.automatic ? 'Auto · based on rod and strips' :
+        ring.limited ? params.gaugeDiameter+' mm selected. Opening limited to the modeled strip corners. Check dimensions before printing.' :
+        params.gaugeDiameter+' mm hole + '+(2*params.gaugeGap).toFixed(2)+' mm total clearance';
+    fitNote.dataset.limited = String(ring.limited);
+    document.getElementById('fin-span').textContent = fit.valid ? (2*fit.tip).toFixed(2)+' mm' : 'Unavailable';
+    const warning = document.getElementById('fit-warning');
+    warning.hidden = fit.valid;
+    warning.textContent = fit.valid ? '' : 'Insufficient fin space. Increase rod diameter or cylinder length, or narrow the strips.';
+    document.getElementById('guide-summary').textContent =
+        'For ' + params.rodOD + ' mm OD with four ' + params.ledWidth + ' x ' + params.ledHeight + ' mm strips.';
+    document.getElementById('btn-guide').disabled = params.rodOD < params.ledWidth + 2*params.guideGap + 1;
+    document.getElementById('fin-summary').textContent = fit.valid
+        ? '4 x ' + fit.width.toFixed(2) + ' mm fins per sleeve. Lock the empty sleeves and rings together first. Align strips between fins and slide straight on.'
+        : 'Fins omitted. Use a larger rod, narrower strips or longer cylinders before exporting.';
     const elTotal = document.getElementById('spec-total-length');
     if (elTotal) elTotal.innerText = `${params.rodLength.toFixed(1)} mm`;
 
@@ -2196,7 +2275,7 @@ function rebuild() {
     const elGuardOD = document.getElementById('spec-guard-od');
     if (elGuardOD) {
         const rodR = params.rodOD / 2;
-        const boreR = rodR + params.ledHeight + 0.3;
+        const boreR = stripBoreRadius();
         const cylInnerR = Math.max(params.cylOD / 2 - params.cylWall, boreR + 1.5);
         const guardR = Math.max(rodR + params.guardWall, cylInnerR + 1.5);
         elGuardOD.innerText = `${(guardR * 2).toFixed(1)} mm`;
@@ -2208,14 +2287,14 @@ function rebuild() {
     const elScrews = document.getElementById('spec-total-screws');
     if (elScrews) {
         const locks = 2*z.N-1;
-        const totalScrews = 13 + locks; // guard ends, two covers and rod anchors
+        const totalScrews = 12 + locks; // guard ends, two covers and rod anchors
         document.getElementById('lock-summary').textContent =
             locks+' ring locks / '+(params.m3Diam+.3).toFixed(1)+' mm clearance / '+
             (params.m3Diam-.5).toFixed(1)+' mm pilot / '+pilotDepth().toFixed(2)+' mm effective depth';
         elScrews.innerText = totalScrews+" x M"+params.m3Diam;
     }
 
-    outline();
+    applyExplosion();
     const tEnd = performance.now();
     const duration = tEnd - tStart;
     
@@ -2225,12 +2304,12 @@ function rebuild() {
     console.table(stats);
     console.log(`%c================================`, "color: #00f2ff; font-weight: bold;");
 
-    updateLeaderLines();
 }
 
 // ─── Leader Lines (SVG Overlay) ──────────────────────────────────────────
 function updateLeaderLines() {
-    if (!overlaySvg) return;
+    if (!overlaySvg || !labelsDirty) return;
+    labelsDirty = false;
     overlaySvg.innerHTML = '';
 
     const container = document.getElementById('canvas3d');
@@ -2240,7 +2319,6 @@ function updateLeaderLines() {
 
     const drawDimension = (point3d, textLabel, dirX = 1, dirY = -1, isHighlighted = false, descTextVal = null) => {
         const vector = new THREE.Vector3(point3d.x, point3d.y, point3d.z);
-        mainGroup.updateMatrixWorld();
         vector.applyMatrix4(mainGroup.matrixWorld);
         vector.project(camera);
 
@@ -2323,7 +2401,6 @@ function updateLeaderLines() {
         const botCenter = new THREE.Vector3(0, 0, 0);
         const topCenter = new THREE.Vector3(0, 0, params.rodLength);
 
-        mainGroup.updateMatrixWorld();
         
         const bp = botPoint.clone().applyMatrix4(mainGroup.matrixWorld).project(camera);
         const tp = topPoint.clone().applyMatrix4(mainGroup.matrixWorld).project(camera);
@@ -2400,7 +2477,7 @@ function updateLeaderLines() {
 
     if (visibilities.guard) {
         drawDimension(
-            new THREE.Vector3(params.rodOD / 2 + params.guardWall + 2, 0, zz.guardStart + params.guardLength / 2),
+            new THREE.Vector3(params.rodOD / 2 + params.guardWall + 2, 0, zz.guardStart + params.guardLength / 2 + guardMesh.position.z),
             "Guard Housing", 1, -1
         );
     }
@@ -2418,7 +2495,7 @@ function updateLeaderLines() {
         indicesToLabel.forEach(i => {
             const cylZ = zz.ledStart + i * (zz.cylLen + zz.centerH) + zz.centerH / 2;
             drawDimension(
-                new THREE.Vector3(params.cylOD / 2 + 3, 0, cylZ + zz.cylLen * 0.5),
+                new THREE.Vector3(params.cylOD / 2 + 3, 0, cylZ + zz.cylLen * 0.5 + cylinderMeshes[i].position.z),
                 `Cylinder #${i + 1}`, 1, (i % 2 === 0 ? -1 : 1)
             );
         });
@@ -2426,11 +2503,9 @@ function updateLeaderLines() {
 
     if (visibilities.handle) {
         const outerR = params.rodOD / 2 + 3.0;
-        const socketL = params.handleLength;
-        const handleL = Math.max(100.0, socketL);
-        const handleBottomZ = Math.min(3.0, 3.0 + params.handleLength - handleL);
+        const handleL = Math.max(100, params.handleLength);
         drawDimension(
-            new THREE.Vector3(outerR + 2, 0, handleBottomZ + handleL / 2),
+            new THREE.Vector3(outerR + 2, 0, handleMesh.position.z + handleL / 2),
             "Handle Sleeve", 1, 1
         );
     }
@@ -2456,6 +2531,10 @@ function exportComponentSTL(componentType) {
     if (!Manifold) return;
 
     let solid = null;
+    if (['all','test','cylinder'].includes(componentType) && !finFit(getLayoutZones()).valid) {
+        alert('Insufficient room for printable fins. Increase rod diameter or cylinder length, or narrow the strips.');
+        return;
+    }
     let filename = '';
 
     switch (componentType) {
@@ -2466,9 +2545,7 @@ function exportComponentSTL(componentType) {
         case 'all':
             {
                 const z = getLayoutZones();
-                const rodR = params.rodOD / 2;
-                const screwR = params.m3Diam / 2;
-                const h = params.ringHeight;
+
                 const spacing = params.cylOD + (params.ridgeHeight + params.ridgeRamp) * 2 + 10.0;
                 let partsToUnion = [];
 
@@ -2480,58 +2557,9 @@ function exportComponentSTL(componentType) {
                     partsToUnion.push(bedGuard);
                 }
 
-                // 2. Battery Cover (translated to X=135.0, Y=-60.0)
-                let batCoverBase = Manifold.cube([32.0, 16.0, 80.0], false).translate([-16.0, rodR + 14.0, 0.0]);
-                let batCoverCutout = Manifold.cube([28.0, 14.0, 82.0], false).translate([-14.0, rodR + 14.0, -1.0]);
-                let batCoverSolid = batCoverBase.subtract(batCoverCutout);
-                batCoverBase.delete();
-                batCoverCutout.delete();
-
-                let batHole = Manifold.cylinder(20, screwR, screwR, 16, true);
-                let batHoleRot = batHole.rotate([0, 90, 0]).rotate([0, 0, 90]);
-                batHole.delete();
-                let batHoleMoved = batHoleRot.translate([0, rodR + 28.0, 2.0]);
-                batHoleRot.delete();
-
-                let finalBatCover = batCoverSolid.subtract(batHoleMoved);
-                batCoverSolid.delete();
-                batHoleMoved.delete();
-
-                let batFlat = finalBatCover.translate([0, -(rodR + 30.0), 0.0]);
-                let batFlatRot = batFlat.rotate([-90, 0, 0]);
-                let batReady = batFlatRot.translate([125.0, -60.0, 0.0]);
-                batFlat.delete();
-                batFlatRot.delete();
-                finalBatCover.delete();
-                partsToUnion.push(batReady);
-
-                // 3. Electronics Cover (translated to X=175.0, Y=0.0)
-                let elCoverBase = Manifold.cube([32.0, 8.5, 102.0], false).translate([-16.0, -(rodR + 22.0), 0.0]);
-                let elCoverCutout = Manifold.cube([28.0, 6.5, 104.0], false).translate([-14.0, -(rodR + 20.0), -1.0]);
-                let elCoverSolid = elCoverBase.subtract(elCoverCutout);
-                elCoverBase.delete();
-                elCoverCutout.delete();
-
-                let elHole = Manifold.cylinder(30, screwR, screwR, 16, true);
-                let elHoleRot = elHole.rotate([0, 90, 0]).rotate([0, 0, 90]);
-                elHole.delete();
-                
-                let elHoleMoved = elHoleRot.translate([0, -(rodR + 24.0), 3.0]);
-                let elTopHoleMoved = elHoleRot.translate([0, -(rodR + 24.0), 99.0]);
-                elHoleRot.delete();
-
-                let finalElCover = elCoverSolid.subtract(elHoleMoved).subtract(elTopHoleMoved);
-                elCoverSolid.delete();
-                elHoleMoved.delete();
-                elTopHoleMoved.delete();
-
-                let elFlat = finalElCover.translate([0, rodR + 22.0, 0.0]);
-                let elFlatRot = elFlat.rotate([90, 0, 0]);
-                let elReady = elFlatRot.translate([175.0, 0.0, 0.0]);
-                elFlat.delete();
-                elFlatRot.delete();
-                finalElCover.delete();
-                partsToUnion.push(elReady);
+                const covers = workshop(Manifold,params).covers();
+                partsToUnion.push(covers.translate([150,0,0]));
+                covers.delete();
 
                 // 4. Cylinders (N) (spaced along X=-130.0)
                 for (let i = 0; i < z.N; i++) {
@@ -2578,8 +2606,7 @@ function exportComponentSTL(componentType) {
                 // 7. Handle & Pommel (translated to X=-200.0, Y=0.0)
                 let handleSolid = generateHandle();
                 if (handleSolid) {
-                    const outerR = params.rodOD / 2 + 3.0;
-                    // Rotate by 90 degrees around X axis to lay it flat, and offset Z to sit flat at Z=0
+                    // Stand on the pommel.
                     const bedHandle = handleSolid.translate([-200,0,20]);
                     handleSolid.delete();
                     partsToUnion.push(bedHandle);
@@ -2612,69 +2639,14 @@ function exportComponentSTL(componentType) {
             }
             break;
         case 'covers':
-            {
-                const z = getLayoutZones();
-                const rodR = params.rodOD / 2;
-                const screwR = params.m3Diam / 2;
-                
-                // Battery Cover Solid
-                let batCoverBase = Manifold.cube([32.0, 16.0, 80.0], false).translate([-16.0, rodR + 14.0, 0.0]);
-                let batCoverCutout = Manifold.cube([28.0, 14.0, 82.0], false).translate([-14.0, rodR + 14.0, -1.0]);
-                let batCoverSolid = batCoverBase.subtract(batCoverCutout);
-                batCoverBase.delete();
-                batCoverCutout.delete();
-
-                let batHole = Manifold.cylinder(20, screwR, screwR, 16, true);
-                let batHoleRot = batHole.rotate([0, 90, 0]).rotate([0, 0, 90]);
-                batHole.delete();
-                let batHoleMoved = batHoleRot.translate([0, rodR + 28.0, 2.0]);
-                batHoleRot.delete();
-
-                let finalBatCover = batCoverSolid.subtract(batHoleMoved);
-                batCoverSolid.delete();
-                batHoleMoved.delete();
-                
-                // Electronics Cover Solid (screw hole at Z=5.0)
-                let elCoverBase = Manifold.cube([32.0, 8.5, 102.0], false).translate([-16.0, -(rodR + 22.0), 0.0]);
-                let elCoverCutout = Manifold.cube([28.0, 6.5, 104.0], false).translate([-14.0, -(rodR + 20.0), -1.0]);
-                let elCoverSolid = elCoverBase.subtract(elCoverCutout);
-                elCoverBase.delete();
-                elCoverCutout.delete();
-
-                let elHole = Manifold.cylinder(30, screwR, screwR, 16, true);
-                let elHoleRot = elHole.rotate([0, 90, 0]).rotate([0, 0, 90]);
-                elHole.delete();
-                
-                let elHoleMoved = elHoleRot.translate([0, -(rodR + 24.0), 3.0]);
-                let elTopHoleMoved = elHoleRot.translate([0, -(rodR + 24.0), 99.0]);
-                elHoleRot.delete();
-
-                let finalElCover = elCoverSolid.subtract(elHoleMoved).subtract(elTopHoleMoved);
-                elCoverSolid.delete();
-                elHoleMoved.delete();
-                elTopHoleMoved.delete();
-                
-                // Lay both covers flat on the print bed side-by-side at Z = 0
-                let batFlat = finalBatCover.translate([0, -(rodR + 30.0), 0.0]);
-                let batFlatRot = batFlat.rotate([-90, 0, 0]);
-                let batReady = batFlatRot.translate([-35.0, -40.0, 0.0]);
-                batFlat.delete();
-                batFlatRot.delete();
-                finalBatCover.delete();
-
-                let elFlat = finalElCover.translate([0, rodR + 22.0, 0.0]);
-                let elFlatRot = elFlat.rotate([90, 0, 0]);
-                let elReady = elFlatRot.translate([35.0, 50.0, 0.0]);
-                elFlat.delete();
-                elFlatRot.delete();
-                finalElCover.delete();
-                
-                solid = batReady.add(elReady);
-                batReady.delete();
-                elReady.delete();
-                
-                filename = `lightbaton_covers.stl`;
-            }
+            solid = workshop(Manifold,params).covers();
+            filename = 'lightbaton_covers.stl';
+            break;
+        case 'guide':
+        case 'gauge':
+        case 'railSample':
+            solid = workshop(Manifold,params)[componentType]();
+            filename = 'LightBaton-' + componentType + '.stl';
             break;
         case 'cylinder':
             {
@@ -2704,7 +2676,7 @@ function exportComponentSTL(componentType) {
                     }
                 }
                 solid = mergedCyl;
-                filename = `lightbaton_cylinders_OD${params.cylOD}mm.stl`;
+                filename = `lightbaton_cylinders_OD${params.cylOD.toFixed(2)}mm.stl`;
             }
             break;
         case 'ring':
@@ -2838,8 +2810,10 @@ function animate() {
     // Slow auto-rotation when idle
     if (controls.state === -1) {
         mainGroup.rotation.z += 0.0005;
+        labelsDirty = true;
     }
 
+    ledPreview.tick(performance.now());
     renderer.render(scene, camera);
     updateLeaderLines();
 }

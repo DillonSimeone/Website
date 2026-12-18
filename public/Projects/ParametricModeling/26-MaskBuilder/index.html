@@ -1,0 +1,83 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Facet / Mask builder</title>
+<link rel="stylesheet" href="style.css">
+<script type="importmap">
+{"imports":{"three":"https://cdn.jsdelivr.net/npm/three@0.170.0/build/three.module.js","three/":"https://cdn.jsdelivr.net/npm/three@0.170.0/"}}
+</script>
+</head>
+<body>
+<header><a href="../">&larr; LAB</a><strong>FACET <em>/</em> Mask builder</strong><small>26 &nbsp; / &nbsp; A1 &middot; 0.6 MM</small></header>
+<main>
+<section>
+<nav><button data-view="Face" class="active">Face</button><button data-view="Side">Side</button><button data-view="Rear">Rear</button><button data-view="Split">Split</button><button data-view="Skeleton">Skeleton</button><button data-view="Band">Band</button><button data-view="Test">Test fit</button><button data-view="Print">Print</button></nav>
+<div id="stage"></div>
+<div id="cursor" hidden></div><div id="tip" hidden></div><footer><span id="info" role="status">Loading geometry engine...</span><button id="ghost">Hardware on</button></footer>
+</section>
+<aside>
+<div class="tabs">
+<button data-tab="face" class="active">Face</button><button data-tab="led">LEDs</button>
+<button data-tab="art">Paint</button><button data-tab="make">Build</button>
+</div>
+<form id="controls">
+<div id="face">
+<h2>Fit</h2>
+<label>Adult starting width<select id="preset"><option value="140">Small / 140 mm</option><option value="154" selected>Medium / 154 mm</option><option value="168">Large / 168 mm</option><option value="180">XL / 180 mm</option><option value="0">Custom</option></select></label>
+<div id="fit"></div>
+<p>Approximate presets. Measure straight across above the ears. Add soft foam to both rest pads.</p>
+<h2>Features</h2>
+<div class="row"><label>Left eye<select name="leftEye"></select></label><label>Right eye<select name="rightEye"></select></label></div>
+
+<label>Nose<select name="nose"><option value="0">Faceted</option><option value="1">Long beak</option><option value="2">Blunt</option><option value="3">Vented</option></select></label>
+<label>Passive ventilation<select name="vents"><option value="0">Original openings</option><option selected value="1">Standard / mouth + temples</option><option value="2">Extra / mouth + temples</option></select></label>
+<p>Left and right as viewed from the front. Grilles restrict vision. Check the openings at full size.</p>
+<button type="button" id="jig">Preview fitting skeleton</button>
+<button type="button" id="paper" disabled>Print 1:1 fit template</button>
+<details><summary>Dial in the fit</summary>
+<p>Check the 50 mm scale bar first. Align your pupils with the openings while wearing any glasses or wig you plan to use.</p>
+<p>Print the skeleton in its exported orientation, brow flat on the bed. The open eye bottoms and tapered nose gauge check basic clearance. Use the paper template for the full eye outline and grille pattern. Fit the same removable foam and straps you plan to use. It checks eye alignment, nose clearance and temple width without the weight of the jaw or electronics. Adjust pad thickness to set the tilt. Check the nose and eyelashes for clearance, then add the jaw and check again with the battery fitted.</p></details>
+</div>
+<div id="led" hidden>
+<h2>Channels</h2><label>Cheek lights<select name="sides"><option value="3">Triangle</option><option value="4">Square</option><option value="5">Pentagon</option><option selected value="6">Hexagon</option></select></label>
+<div class="row"><button type="button" id="shuffle">Shuffle rails</button><button type="button" id="center">Center</button></div>
+<label>Brow LEDs<select name="brows"><option value="0">None</option><option value="1">Pair</option><option value="2">Follow seed</option></select></label>
+<label>Layout seed<input name="seed" type="number" min="0" max="999" step="1" value="0"></label>
+
+<p>Shuffle moves the rings within their mounting areas. The two illuminated bridges join the upper and lower panels.</p>
+<h2>Preview</h2><div class="row"><label>LED color<input id="tint" type="color" value="#18ffde"></label><label>Effect<select id="effect"><option>Steady</option><option>Pulse</option><option>Spectrum</option><option>Off</option></select></label></div>
+<label>Brightness<input type="range" id="power" min="0" max="2" value="1" step=".05"></label>
+<div class="row"><button type="button" id="night">Night</button><button type="button" class="active" id="wires">Wires</button></div>
+
+</div>
+<div id="art" hidden>
+<h2>Surface relief</h2><label>Base surface<select name="pattern"><option value="0">Bare facets</option><option selected value="1">Basalt columns</option><option value="2">Spikes</option><option value="3">Fish scales</option><option value="4">Pyramids</option><option value="5">Studs</option><option value="6">Slanted fins</option></select></label>
+<label>Brush<select id="brush"></select></label>
+<div class="row"><button type="button" id="paint">Paint</button><button type="button" id="undo">Undo</button><button type="button" id="clear">Clear</button></div>
+
+<label>Brush width <output id="diam">14 mm</output><input type="range" id="diameter" min="6" max="32" step="2" value="14"></label>
+<div id="depthControl"></div>
+<p>Enable Paint and drag on the front. Bare facets erase. The grooves, eye openings and mounting seats stay clear. Clear restores the base surface.</p>
+</div>
+<div id="hardware" hidden><h2>Hardware</h2><p>ESP32-C3 SuperMini &middot; MAX4466 &middot; 8 mm LEDs. KCD11 rocker &middot; TP4056. Enter the pack pocket size including clearance.</p>
+<div id="sizes"></div>
+</div>
+</form>
+<div id="make" hidden>
+<h2>Export</h2><p id="spec"></p>
+<select aria-label="Export part" id="part"></select>
+<p id="risk"></p><button id="download" disabled>Download STL</button>
+<details><summary>Assembly notes</summary>
+<p>Use the fitting skeleton for head fit and the small fit sample for one snap and diffuser. Tune clearance before printing the four panels. Print six regular bridges, two LED bridges and two bridge diffusers. Use PETG for the snaps. Use Print to see the selected part in export orientation. Red indicates downward faces steeper than 45 degrees from vertical, excluding the bed. Check supports and bed adhesion in your slicer.</p>
+<p>Snap bridges through paired slots from the front. Pad the backs of the clips and the forehead. Thread the rear band tails through the temples until their T stops seat. Weave each tail through the two slots in a crown strap root, with the crown straps pointing up. Position the roots just behind the temples. Overlap the tails behind your head, align two pairs of holes and press in one short lock. Repeat over the crown with the second lock. Adjust the top strap to carry the weight without pulling the eye openings too high.</p>
+<p>Secure each module through its tie slots. Route the visible wires along the front grooves before seating hardware. Leave slack at the seams. Feed each bridge from its upper end and seat the translucent cap with removable adhesive. Connect the mic to the left controller and run the pack leads across the brow.</p>
+<p>Use one cuttable LED segment per side with flexible corner jumpers. Check cut pitch against rail length. Optional 34 mm brow channels take slides from the outer ends. Seat each translucent ring from the front and secure with small removable adhesive dots. The wire preview shows bundle routes only. Verify module pinouts and power requirements separately. Leave the charger connector facing outward. This is an untested costume prototype. Check visibility, comfort and electronics off-body before wearing.</p>
+</details>
+</div>
+<button type="button" id="save">Copy design link</button>
+</aside>
+</main>
+<script type="module" src="src/ui.js"></script>
+<div id="template"></div></body></html>

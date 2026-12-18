@@ -87,7 +87,7 @@ pub fn resolve_asset_path(rel_paths: &[&str], is_dir: bool) -> Option<PathBuf> {
     }
 
     for rel in rel_paths {
-        let candidate = PathBuf::from(rel);
+        let candidate = std::env::current_dir().ok()?.join(rel);
         if exists(&candidate) {
             return Some(candidate);
         }

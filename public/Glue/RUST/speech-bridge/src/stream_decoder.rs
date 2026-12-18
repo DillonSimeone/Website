@@ -321,6 +321,8 @@ impl StreamDecoder {
         if is_voice {
             if !self.in_speech {
                 self.in_speech = true;
+                // A long previous turn should not delay the next first draft.
+                self.partial_cadence_samples = PARTIAL_CADENCE_SAMPLES;
                 self.silence_chunks = 0;
                 self.samples_since_partial = 0;
                 self.agreement.reset();
@@ -373,8 +375,11 @@ impl StreamDecoder {
             return Ok(());
         }
 
-        // Live partial hypothesis on cadence while speaking (reuses asr_scratch: 0 heap allocs!).
+        let natural_end = self.silence_chunks >= self.silence_flush_chunks;
+        let hard_split = self.utterance_raw.len() >= HARD_SPLIT_SAMPLES;
+        // Avoid decoding the same window twice when a final is due.
         if self.in_speech
+            && !natural_end && !hard_split
             && self.utterance_raw.len() >= MIN_SPEECH_SAMPLES
             && self.samples_since_partial >= self.partial_cadence_samples
         {
@@ -393,7 +398,14 @@ impl StreamDecoder {
                 denoiser.as_deref_mut(),
                 &mut self.asr_scratch,
             );
-            if let Ok(raw_text) = asr.transcribe(&self.asr_scratch) {
+            let started = std::time::Instant::now();
+            let result = asr.transcribe(&self.asr_scratch);
+            // Budget roughly half the worker time for drafts. Slow machines still
+            // finalize on the same speech boundaries, with fewer repeated decodes.
+            let elapsed = started.elapsed().as_secs_f32();
+            self.partial_cadence_samples = ((elapsed * 2.0 * AUDIO_SAMPLE_RATE as f32) as usize)
+                .clamp(PARTIAL_CADENCE_SAMPLES, AUDIO_SAMPLE_RATE as usize * 3);
+            if let Ok(raw_text) = result {
                 let cleaned = clean_asr_output(&raw_text);
                 if !cleaned.is_empty() {
                     let (stable, draft) = self.agreement.update(&cleaned);
@@ -403,10 +415,8 @@ impl StreamDecoder {
         }
 
         // Natural pause finalization OR soft sentence-boundary split on long monologues.
-        let natural_end = self.silence_chunks >= self.silence_flush_chunks;
         let soft_split = self.utterance_raw.len() >= SOFT_SPLIT_SAMPLES
             && self.agreement.has_confirmed_sentence_end();
-        let hard_split = self.utterance_raw.len() >= HARD_SPLIT_SAMPLES;
 
         if natural_end || soft_split || hard_split {
             let keep_overlap = !natural_end;

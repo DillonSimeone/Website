@@ -14,8 +14,17 @@
 #include <ArduinoJson.h>
 #include <FastLED.h>
 #include <arduinoFFT.h>
+#ifdef EMBER_C6
+#include <driver/i2s_std.h>
+#include <driver/gpio.h>
+#include <esp32-hal-rmt.h>
+#include <esp_rom_gpio.h>
+#include <soc/gpio_reg.h>
+#else
+#include <driver/adc.h>
 #include <driver/i2s.h>
 #include <driver/rmt.h>
+#endif
 #include <atomic>
 #include <vector>
 #include <cstring>
@@ -29,14 +38,24 @@
 //   1 = INMP441 (I2S, digital, 24-bit MEMS)
 //   2 = MAX4466 (analog, ADC1 channel, GPIO 0–4 only on ESP32-C3)
 //
+static bool validPin(int p) {
+#ifdef EMBER_C6
+    return (p >= 1 && p <= 7) || (p >= 14 && p <= 23) || p == 8 || p == 9;
+#else
+    return p >= 0 && p <= 10;
+#endif
+}
+
 struct Settings {
+    int mirrorA = -1, mirrorB = -1, micSel = -1;
     int   pixelPin    = 5;
 #ifdef EMBER_AUDIO
     int   pixelCount  = 100;
 #else
     int   pixelCount  = 30;
 #endif
-    int   brightness  = 128;
+    int cpuMHz=160, statsMs=1000;
+    int   brightness  = 255;
 #ifdef EMBER_AUDIO
     char  hostname[32] = "";
 #else
@@ -57,6 +76,14 @@ struct Settings {
     int   micData     = 2;          // INMP441 SD (avoid collision with LED GPIO 5)
     int   micADCPin   = 3;          // MAX4466 OUT → ADC1_CHx (must be GPIO 0-4)
     int   micGndPin   = 4;          // Soft ground for MAX4466 (driven LOW when >= 0)
+    int ringSpeed = 47;
+    int speedBoost = 180;
+    int ringWidth = 100;
+    int ringGap = 720;
+    int ringFade = 35;
+    int ringRange = 6000;
+    int rippleThreshold = 1250;
+    bool volumeBrightness = true;
     float micGain     = 1.5f;       // Output multiplier on level/bands/MAD
     float micSmoothing= 0.6f;       // EMA factor (0=no smoothing, 0.95=very smooth)
 
@@ -69,6 +96,7 @@ struct Settings {
     int   gateThreshold    = 2500;
 #endif
     bool  autoCycle        = true;  // Curated ambient showcase cycling
+    bool wifiEnabled = true, portalEnabled = true, captive = true;
     int   cycleSeconds     = 5;     // Configurable showcase interval
 } settings;
 static Settings g_stagedSettings;
@@ -121,236 +149,17 @@ static void getDeviceMacSuffix(uint8_t& b4, uint8_t& b5) {
     b5 = (uint8_t)((efuse >> 40) & 0xFF);
 }
 
-// Curated Ambient Showcase patterns
-struct ShowcasePattern {
-    const char* name;
-    const char* code;
-};
-
-static const ShowcasePattern kShowcasePatterns[] = {
-    {
-        "Shifting Rainbow",
-        "// Smooth shifting rainbow across strip.\n"
-        "h = i/n + time(8);\n"
-        "hsv(h, 1, 1);"
-    },
-    {
-        "Breathing Aurora",
-        "// Slow organic colour wash, breathes in brightness.\n"
-        "h = perlin1D(i*0.05 + t*0.1)*0.4 + 0.5;\n"
-        "b = wave(time(6));\n"
-        "hsv(h, 1, b*0.9 + 0.1);"
-    },
-    {
-        "Fire Lick",
-        "// Hot core, cooler tips, animated with perlin.\n"
-        "y = i/n;\n"
-        "flame = perlin2D(y*3, t*1.4);\n"
-        "h = 0.05 - flame*0.05;\n"
-        "v = clamp(flame*1.5 - y*0.4, 0, 1);\n"
-        "hsv(h, 1, v);"
-    },
-    {
-        "Ocean Swell",
-        "x = i/n;\n"
-        "swell = perlin2D(x*2, t*0.4);\n"
-        "h = 0.5 + swell*0.1;\n"
-        "s = 1 - swell*0.3;\n"
-        "v = wave(x + t*0.1);\n"
-        "hsv(h, s, v);"
-    },
-    {
-        "Comet Trail",
-        "// Bright head, decaying tail.\n"
-        "head = time(4)*n;\n"
-        "d = abs(i - head);\n"
-        "d = min(d, abs(i - head - n));\n"
-        "v = clamp(1 - d/8, 0, 1);\n"
-        "v = v*v;\n"
-        "hsv(0.6, 0.4, v);"
-    },
-    {
-        "KITT Scanner",
-        "// Knight-Rider sweep with falloff.\n"
-        "pos = (triangle(time(3)))*n;\n"
-        "d = abs(i - pos);\n"
-        "v = clamp(1 - d/4, 0, 1);\n"
-        "hsv(0, 1, v*v);"
-    },
-    {
-        "Sparkle Snow",
-        "// Twinkling stars, hash for stable per-pixel phase.\n"
-        "phase = hash(i)*10;\n"
-        "blink = wave(t*1.5 + phase);\n"
-        "blink = pow(blink, 6);\n"
-        "hsv(0.6, 0.2, blink);"
-    },
-    {
-        "Plasma Field",
-        "x = i/n;\n"
-        "p = perlin2D(x*4 + t*0.3, t*0.2);\n"
-        "h = p + time(20);\n"
-        "hsv(h, 1, 1);"
-    },
-    {
-        "Square Pulse",
-        "// Hard-edged moving bars with adjustable duty.\n"
-        "bar = square(i*0.1 + time(2), 0.4);\n"
-        "hsv(time(15), 1, bar);"
-    },
-    {
-        "Triangle Chase",
-        "x = i/n;\n"
-        "b = triangle(x*3 + time(4));\n"
-        "hsv(x + time(10), 1, b);"
-    },
-    {
-        "Lava Lamp",
-        "x = i/n;\n"
-        "blob = perlin2D(x*2.5, t*0.5);\n"
-        "blob = smoothstep(0.45, 0.6, blob);\n"
-        "h = mix(0.02, 0.12, blob);\n"
-        "hsv(h, 1, blob*0.9 + 0.1);"
-    },
-    {
-        "Heartbeat",
-        "// Two-beat heartbeat envelope.\n"
-        "p = frac(time(1.2));\n"
-        "beat = pow(wave(p*2), 8) + pow(wave(p*2 + 0.3), 8)*0.7;\n"
-        "hsv(0, 1, clamp(beat, 0, 1));"
-    },
-    {
-        "Cylon Rainbow",
-        "pos = triangle(time(5))*n;\n"
-        "d = abs(i - pos);\n"
-        "v = clamp(1 - d/6, 0, 1);\n"
-        "hsv(i/n + time(8), 1, v);"
-    },
-    {
-        "Twinkle Forest",
-        "// Random forest of greens, occasional warm flicker.\n"
-        "phase = hash(i)*7;\n"
-        "brt = pow(wave(t*0.8 + phase), 4);\n"
-        "h = 0.33 + hash(i+1)*0.06;\n"
-        "if (hash(i+5) > 0.92) h = 0.07;\n"
-        "hsv(h, 0.9, brt);"
-    },
-    {
-        "Stripes",
-        "// Four colour stripes, slow drift.\n"
-        "stripe = floor(frac(i/n + time(8))*4);\n"
-        "hsv(stripe*0.25, 1, 1);"
-    },
-    {
-        "Bouncing Dot",
-        "pos = triangle(time(2))*(n-1);\n"
-        "v = i==floor(pos+0.5) ? 1 : 0;\n"
-        "hsv(0.83, 1, v);"
-    },
-    {
-        "Perlin Painter",
-        "// Slow drifting hue painted by 2D noise.\n"
-        "h = perlin2D(i*0.04, t*0.15);\n"
-        "s = 0.6 + perlin1D(i*0.1 + 100)*0.4;\n"
-        "hsv(h, s, 1);"
-    },
-    {
-        "Strobe",
-        "// Hard strobe at ~5 Hz, hue drifts.\n"
-        "flash = square(time(0.2), 0.15);\n"
-        "hsv(time(6), 1, flash);"
-    },
-    {
-        "Pendulum",
-        "// Smooth pendulum sweep using sine.\n"
-        "s = wave(time(3));\n"
-        "pos = s*(n-1);\n"
-        "d = abs(i - pos);\n"
-        "v = clamp(1 - d/3, 0, 1);\n"
-        "hsv(0.55, 1, v*v);"
-    },
-    {
-        "Galaxy",
-        "// Deep blues and purples with bright stars.\n"
-        "star = pow(wave(t*0.7 + hash(i)*9), 8);\n"
-        "dust = perlin2D(i*0.1, t*0.2)*0.3;\n"
-        "h = 0.72 + dust*0.1;\n"
-        "v = star + dust*0.4;\n"
-        "hsv(h, 1 - star*0.3, v);"
-    },
-    {
-        "Frequency Rainbow",
-        "// Bass=red, mids=green, highs=purple. Strip is divided\n"
-        "// into 8 bands; each pixel's hue = its band index -> hue\n"
-        "// (mapped 0..0.83 so the high end lands on magenta/purple).\n"
-        "b = floor(i / n * 8);\n"
-        "lev = band(b);\n"
-        "hsv(b/8 * 0.83, 1, lev);"
-    },
-    {
-        "Spectrum Bars",
-        "// Each pixel maps to a band, lights up if level > threshold.\n"
-        "b = floor(i / n * 8);\n"
-        "thresh = (i/n - floor(i/n*8)/8) * 8;\n"
-        "lev = band(b);\n"
-        "h = b/8 * 0.83;\n"
-        "on = lev > thresh ? 1 : 0;\n"
-        "hsv(h, 1, on * lev);"
-    },
-    {
-        "VU Meter",
-        "// Pixels light up to the current VU level.\n"
-        "// Green low, yellow mid, red top.\n"
-        "level = vu();\n"
-        "x = i/n;\n"
-        "lit = x < level ? 1 : 0;\n"
-        "h = (1 - x) * 0.33;\n"
-        "hsv(h, 1, lit);"
-    },
-    {
-        "Beat Pulse",
-        "// Whole strip flashes on each beat.\n"
-        "b = beat();\n"
-        "hsv(time(20), 1, b);"
-    },
-    {
-        "Bass Bloom",
-        "// Bass drives brightness, ambient drift drives hue.\n"
-        "h = perlin1D(i*0.05 + t*0.2);\n"
-        "v = bass()*1.3 + 0.05;\n"
-        "hsv(h, 1, clamp(v, 0, 1));"
-    },
-    {
-        "Pitch Painter",
-        "// Dominant pitch sets a moving point of colour.\n"
-        "p = pitch();\n"
-        "d = abs(i/n - p);\n"
-        "v = clamp(1 - d*4, 0, 1) * (vu() + 0.1);\n"
-        "hsv(p * 0.83, 1, v);"
-    },
-    {
-        "Treble Sparkle",
-        "// High frequencies trigger sparkles on random pixels.\n"
-        "phase = hash(i)*7;\n"
-        "flicker = wave(t*4 + phase);\n"
-        "level = treble();\n"
-        "v = pow(flicker, 8) * level * 4;\n"
-        "hsv(0.7 + hash(i)*0.15, 0.3, clamp(v, 0, 1));"
-    },
-    {
-        "Equalizer",
-        "// Continuous spectrum across the strip - no hard band edges.\n"
-        "x = i/n;\n"
-        "bIdx = x * 7;\n"
-        "b1 = floor(bIdx);\n"
-        "b2 = b1 + 1;\n"
-        "frac = bIdx - b1;\n"
-        "lev = mix(band(b1), band(b2), frac);\n"
-        "hsv(x * 0.83, 1, lev);"
-    }
-};
+#include "Showcase.h"
 static constexpr int kShowcaseCount = sizeof(kShowcasePatterns) / sizeof(kShowcasePatterns[0]);
+#include "PatternTune.h"
+static int bootPattern = 0;
+static std::vector<int> playlist;
+static int durationSec[kShowcaseCount] = {};
 static int                  g_showcaseIdx  = 0;
+static int cycleIntervalMs() {
+    int seconds = durationSec[g_showcaseIdx];
+    return (seconds ? seconds : settings.cycleSeconds) * 1000;
+}
 static volatile unsigned long g_lastCycleMs  = 0;
 static volatile uint32_t    g_cycleCount   = 0;
 
@@ -487,6 +296,9 @@ static const FnEntry kFnTable[] = {
 };
 
 struct Program {
+    int preset=-1;
+    bool sun=false, reactive=false;
+    bool cymatic = false;
     std::vector<uint8_t> code;
     std::vector<float>   consts;
     std::vector<String>  varNames;   // slot -> name (for debugging only)
@@ -1165,6 +977,9 @@ struct Snap {
     float madPeak = 0.0f;
     int   rawAdc  = 0;
     float bands[BAND_COUNT] = {0};
+    float hz[BAND_COUNT] = {0};
+    float magnitudes[BAND_COUNT] = {0};
+    uint32_t sequence = 0;
 };
 
 static Snap                g_snap;
@@ -1190,7 +1005,17 @@ void getSnap(Snap& dst, bool resetMadPeak = false) {
     portEXIT_CRITICAL(&g_snapMu);
 }
 
+#ifdef EMBER_C6
+#include "C6Mic.h"
+#endif
 static bool setupI2S() {
+    if (settings.micSel >= 0) {
+        pinMode(settings.micSel, OUTPUT);
+        digitalWrite(settings.micSel, LOW);
+    }
+#ifdef EMBER_C6
+    return beginMic();
+#else
     i2s_config_t cfg = {};
     cfg.mode                 = (i2s_mode_t)(I2S_MODE_MASTER | I2S_MODE_RX);
     cfg.sample_rate          = SAMPLE_RATE;
@@ -1207,6 +1032,7 @@ static bool setupI2S() {
     if (i2s_driver_install(I2S_NUM_0, &cfg, 0, nullptr) != ESP_OK) return false;
 
     i2s_pin_config_t pins = {};
+    pins.mck_io_num = I2S_PIN_NO_CHANGE;
     pins.bck_io_num   = settings.micBCLK;
     pins.ws_io_num    = settings.micWS;
     pins.data_out_num = I2S_PIN_NO_CHANGE;
@@ -1216,14 +1042,57 @@ static bool setupI2S() {
         return false;
     }
     return true;
+#endif
 }
 
-static bool isADC1Gpio(int gpio) { return gpio >= 0 && gpio <= 4; }
+static bool isADC1Gpio(int gpio) { return validPin(gpio) && gpio <= 4; }
 
 // ── Sampling ──
+#ifdef EMBER_C6
+static int32_t stereo[FFT_N * 2];
+static volatile uint32_t blocks, failures, leftPeak, rightPeak;
+#endif
 static int32_t i2sBuf[FFT_N];
 
 static bool sampleI2S(float* out, float& dcState, float& rawMadOut) {
+#ifdef EMBER_C6
+    // Read complete 64-clock frames and monitor both slots for wiring diagnostics.
+    size_t received = 0;
+    if (i2s_channel_read(rx, stereo, sizeof(stereo), &received, 60) != ESP_OK ||
+        received != sizeof(stereo)) {
+        ++failures;
+        return false;
+    }
+    uint32_t left = 0, right = 0;
+    for (int i = 0; i < FFT_N; ++i) {
+        i2sBuf[i] = stereo[2*i];
+        left = max(left, (uint32_t)abs(stereo[2*i] >> 8));
+        right = max(right, (uint32_t)abs(stereo[2*i+1] >> 8));
+    }
+    // After 64 consecutive bit-for-bit zero blocks, briefly bias the
+    // input with the chip's weak pull-up. Discard probe and queued frames.
+    static int zeros = 0, probe = 0;
+    static bool tested = false;
+    if (!tested && !probe) zeros = (left || right) ? 0 : zeros + 1;
+    if (!tested && zeros >= 64) {
+        const auto pin = (gpio_num_t)settings.micData;
+        if (probe == 0) gpio_pullup_en(pin);
+        if (++probe == 10) {
+            gpio_pullup_dis(pin);
+            Serial.printf("Mic DO weak pull-up test L/R=%lu/%lu (zero before probe)\n",
+                          (unsigned long)left, (unsigned long)right);
+        }
+        if (probe == 20) {
+            tested = true;
+            probe = 0;
+            ++blocks;
+        }
+        return false;
+    }
+    leftPeak = left;
+    rightPeak = right;
+    ++blocks;
+#else
     int got = 0;
     uint32_t deadline = millis() + 60;
     while (got < FFT_N && (int32_t)(millis() - deadline) < 0) {
@@ -1234,6 +1103,7 @@ static bool sampleI2S(float* out, float& dcState, float& rawMadOut) {
         got += (int)(bytesRead / sizeof(int32_t));
     }
     if (got < FFT_N) return false;
+#endif
     float madSum = 0.0f;
     for (int i = 0; i < FFT_N; i++) {
         float s = (float)(i2sBuf[i] >> 8);        // -2^23..2^23
@@ -1247,8 +1117,14 @@ static bool sampleI2S(float* out, float& dcState, float& rawMadOut) {
     return true;
 }
 
+#ifndef EMBER_C6
+#include "C3Analog.h"
+#endif
 static bool sampleADC(float* out, float& dcState, float& iirPrevIn, float& iirPrevOut, float& rawMadOut, int& rawAdcOut) {
     float madSum = 0.0f;
+#ifndef EMBER_C6
+    if (dmaRunning) return readAnalog(out, iirPrevIn, iirPrevOut, rawMadOut, rawAdcOut);
+#endif
     int lastSample = 0;
     constexpr int kChunk = 32;
     for (int base = 0; base < FFT_N; base += kChunk) {
@@ -1294,7 +1170,15 @@ static ArduinoFFT<float> g_fft(vReal, vImag, FFT_N, (float)SAMPLE_RATE);
 
 static void audioTask(void*) {
     if (g_rmtAdcMu && settings.micSource == 2) xSemaphoreTake(g_rmtAdcMu, portMAX_DELAY);
-    float dcState    = (settings.micSource == 2) ? (float)analogRead(settings.micADCPin) : 0.0f;
+    float dcState = 0;
+    if (settings.micSource == 2) {
+#ifndef EMBER_C6
+        dmaRunning = beginAnalog(settings.micADCPin);
+        Serial.println(dmaRunning ? "ADC: DMA 16 kHz" : "ADC: polling fallback");
+        if (!dmaRunning)
+#endif
+            dcState = analogRead(settings.micADCPin);
+    }
     if (g_rmtAdcMu && settings.micSource == 2) xSemaphoreGive(g_rmtAdcMu);
     float iirPrevIn  = dcState;
     float iirPrevOut = 0.0f;
@@ -1333,14 +1217,20 @@ static void audioTask(void*) {
         g_fft.compute(FFTDirection::Forward);
         g_fft.complexToMagnitude();
 
-        float bandsNew[BAND_COUNT];
+        float bandsNew[BAND_COUNT], hz[BAND_COUNT], magnitudes[BAND_COUNT];
         float bandSum = 0;
         int   bandPeakIdx = 0;
         float bandPeak    = 0;
         for (int b = 0; b < BAND_COUNT; b++) {
             int  a = kBandEdge[b], z = kBandEdge[b+1];
             float sum = 0;
-            for (int k = a; k < z; k++) sum += vReal[k];
+            int strongest = a;
+            for (int k = a; k < z; k++) {
+                sum += vReal[k];
+                if (vReal[k]>vReal[strongest]) strongest = k;
+            }
+            hz[b] = strongest * ((float)SAMPLE_RATE / FFT_N);
+            magnitudes[b] = vReal[strongest];
             float mag = sum / (float)(z - a);
             // Samples are normalized in [-1, 1], so scale normalized FFT magnitudes into usable curves.
             float shaped = log1pf(mag * 0.85f) * settings.micGain;
@@ -1380,6 +1270,9 @@ static void audioTask(void*) {
         g_snap.peak   = peakLevel;
         g_snap.pitch  = pitchNew;
         g_snap.beat   = beatLevel;
+        ++g_snap.sequence;
+        memcpy(g_snap.hz,hz,sizeof(hz));
+        memcpy(g_snap.magnitudes,magnitudes,sizeof(magnitudes));
         g_snap.mad    = madSmoothed;
         g_snap.rawAdc = lastAdc;
         if (rawMad > g_snap.madPeak) g_snap.madPeak = rawMad;
@@ -1388,10 +1281,15 @@ static void audioTask(void*) {
 
         // CRITICAL on single-core ESP32-C3: yield to FreeRTOS scheduler so
         // RenderTask (prio 2) and loop() can run without starvation!
-        vTaskDelay(pdMS_TO_TICKS(16));
+        vTaskDelay(1);
     }
 
+#ifdef EMBER_C6
+    endMic();
+#else
+    if (dmaRunning) { adc_digi_stop(); adc_digi_deinitialize(); dmaRunning = false; }
     if (settings.micSource == 1) i2s_driver_uninstall(I2S_NUM_0);
+#endif
 
     g_audioTaskHandle = nullptr;
     vTaskDelete(nullptr);
@@ -1425,6 +1323,18 @@ static void start() {
                           String(settings.micWS) + "," + String(settings.micData) + ")");
             return;
         }
+        int pins[] = {settings.pixelPin, settings.mirrorA, settings.mirrorB,
+                      settings.micBCLK, settings.micWS, settings.micData, settings.micSel};
+        uint32_t used = 0;
+        for (int i = 0; i < 7; ++i) {
+            int p = pins[i];
+            if (p == -1 && (i == 1 || i == 2 || i == 6)) continue;
+            if (!validPin(p) || (used & (1UL << p))) {
+                setAudioError("audio: invalid or shared GPIO " + String(p));
+                return;
+            }
+            used |= 1UL << p;
+        }
         if (!setupI2S()) {
             setAudioError("audio: I2S setup failed");
             return;
@@ -1434,13 +1344,13 @@ static void start() {
             setAudioError("audio: GPIO " + String(settings.micADCPin) + " is not ADC1 (use 0-4)");
             return;
         }
-        if (settings.micADCPin == settings.pixelPin) {
+        if (settings.micADCPin == settings.pixelPin || settings.micADCPin == settings.mirrorA || settings.micADCPin == settings.mirrorB) {
             setAudioError("audio: ADC pin " + String(settings.micADCPin) +
                           " collides with LED pin " + String(settings.pixelPin));
             return;
         }
         // Assert soft ground on micGndPin (e.g. GPIO 4) when valid and not colliding
-        if (settings.micGndPin >= 0 && settings.micGndPin <= 10 &&
+        if (settings.micGndPin >= 0 && validPin(settings.micGndPin) && settings.micGndPin != settings.mirrorA && settings.micGndPin != settings.mirrorB &&
             settings.micGndPin != settings.pixelPin &&
             settings.micGndPin != settings.micADCPin) {
             pinMode(settings.micGndPin, OUTPUT);
@@ -1471,7 +1381,26 @@ static void installProgram(vm::Program* p) {
 }
 
 static bool recompile(const String& source, String& errOut) {
+    String command = source;
+    command.trim();
+    if (command == "cymaticCube();") {
+        auto p = new vm::Program();
+        p->cymatic = true;
+        installProgram(p);
+        errOut = "";
+        return true;
+    }
     vm::Compiler c(source);
+    for (int i=0;i<kShowcaseCount;i++) {
+        if (command==kShowcasePatterns[i].code) {
+            c.prog.preset=i;
+            c.prog.reactive=command.indexOf("band(")>=0 || command.indexOf("vu(")>=0 ||
+                command.indexOf("beat(")>=0 || command.indexOf("pitch(")>=0 ||
+                command.indexOf("bass(")>=0 || command.indexOf("mid(")>=0 || command.indexOf("treble(")>=0;
+            c.prog.sun=!strcmp(kShowcasePatterns[i].name,"Bass Sun");
+            break;
+        }
+    }
     if (!c.compile()) {
         errOut = c.err;
         return false;
@@ -1485,6 +1414,9 @@ static bool recompile(const String& source, String& errOut) {
 static uint8_t  g_grbBuf[MAX_PIXELS * 3];
 static bool     g_rmtInited  = false;
 
+#ifdef EMBER_C6
+#include "MirrorOutput.h"
+#else
 static void IRAM_ATTR ws2812_rmt_adapter(const void* src, rmt_item32_t* dest,
                                          size_t src_size, size_t wanted_num,
                                          size_t* translated_size, size_t* item_num) {
@@ -1515,8 +1447,10 @@ static void IRAM_ATTR ws2812_rmt_adapter(const void* src, rmt_item32_t* dest,
     *item_num = num;
 }
 
+#endif
 static bool g_stripIsBlack = false;
 
+static uint32_t ledFrames = 0;
 static void showStrip(bool forceSend = false, int countOverride = -1) {
     if (!g_rmtInited) return;
     const int n = constrain((countOverride > 0) ? countOverride : settings.pixelCount, 1, MAX_PIXELS);
@@ -1564,7 +1498,12 @@ static void showStrip(bool forceSend = false, int countOverride = -1) {
     if (g_fsMu) xSemaphoreTake(g_fsMu, portMAX_DELAY);
     if (g_rmtAdcMu) xSemaphoreTake(g_rmtAdcMu, portMAX_DELAY);
     if (!g_otaInProgress) {
+#ifdef EMBER_C6
+        writePixels(g_grbBuf, n * 3);
+#else
         rmt_write_sample(RMT_CHANNEL_0, g_grbBuf, n * 3, true);
+#endif
+        ++ledFrames;
         delayMicroseconds(60);
     }
     if (g_rmtAdcMu) xSemaphoreGive(g_rmtAdcMu);
@@ -1572,6 +1511,10 @@ static void showStrip(bool forceSend = false, int countOverride = -1) {
 }
 
 static void initFastLED() {
+#ifdef EMBER_C6
+    g_rmtInited = beginPixels();
+    if (!g_rmtInited) Serial.println("RMT init failed");
+#else
     if (g_rmtInited) {
         rmt_driver_uninstall(RMT_CHANNEL_0);
         g_rmtInited = false;
@@ -1598,6 +1541,7 @@ static void initFastLED() {
         Serial.println("RMT WS2812B init failed");
     }
 
+#endif
     fill_solid(leds, MAX_PIXELS, CRGB::Black);
     showStrip(true, settings.pixelCount);
 }
@@ -1617,8 +1561,10 @@ static inline uint8_t safeByte(float v) {
 }
 
 // ─── LED render task ─────────────────────────────────────────────────────────
+#include "CymaticRipples.h"
+
 static void renderTask(void*) {
-    uint32_t         frameCounter = 0;
+    uint32_t frameCounter = 0, previousWrites = ledFrames, activeUs = 0;
     uint32_t         lastFpsTick  = millis();
     uint32_t         lastFrameMs  = millis();
     float            vars[vm::MAX_VARS];
@@ -1630,6 +1576,7 @@ static void renderTask(void*) {
             continue;
         }
 
+        const int64_t frameStartUs = esp_timer_get_time();
         uint32_t frameStartMs = millis();
         uint32_t now = frameStartMs;
         float dt = (now - lastFrameMs) * 0.001f;
@@ -1692,11 +1639,63 @@ static void renderTask(void*) {
 
         if (g_progMu) xSemaphoreTake(g_progMu, portMAX_DELAY);
         vm::Program* p = g_program.load(std::memory_order_relaxed);
-        float t = now / 1000.0f;
+        static float clock=0, sunHue=0, sunPower=0, sunHz=0;
+        const PatternTune tune=p && p->preset>=0?tunes[p->preset]:PatternTune{};
+        clock+=dt*tune.speed*.01f;
+        float t=clock;
+        uint8_t mixAmount=tune.trail?safeByte(255*(1-expf(-dt*1000/tune.trail))):255;
 
+        if (p && p->reactive && !p->sun && tune.threshold>0 && audio::mad()<=tune.threshold) env=0;
         // Fast-path when completely faded out: clear strip without running VM for 500 pixels
         if (env <= 0.0005f) {
             fill_solid(leds, txCount, CRGB::Black);
+        } else if (p && p->cymatic) {
+            cymatic::render(n, dt, env);
+            if (txCount > n) fill_solid(leds+n, txCount-n, CRGB::Black);
+        } else if (p && p->sun) {
+            audio::Snap snap;
+            audio::getSnap(snap);
+            int peak=0;
+            for(int b=1;b<8;b++) if(snap.magnitudes[b]>snap.magnitudes[peak]) peak=b;
+            sunHz=snap.hz[peak];
+            if(snap.hz[peak]>0 && snap.magnitudes[peak]>.001f) {
+                float hue=constrain(log2f(snap.hz[peak]/62.5f)/7.f,0.f,1.f)*.79f;
+                sunHue+=(hue-sunHue)*(tune.transition?1-expf(-dt*1000/tune.transition):1);
+            }
+            float power=tune.response(snap.mad);
+            // Silence changes the target. Follow it at the same rate in either direction.
+            const float responseRate = 1.25f * exp2f((tune.speed - 10) / 43.f);
+            sunPower += (power - sunPower) * (1.f - expf(-dt * responseRate));
+            // Symmetric coordinates share one radial sample on all five faces.
+            static uint8_t index[64];
+            static float radius[10];
+            static bool mapped=false;
+            if (!mapped) {
+                for (int i=0;i<64;++i) {
+                    int x=abs(2*(i%8)-7)/2, y=abs(2*(i/8)-7)/2;
+                    int row=max(x,y);
+                    index[i]=row*(row+1)/2+min(x,y);
+                    radius[index[i]]=hypotf(x+.5f,y+.5f)/8.f;
+                }
+                mapped=true;
+            }
+            const float light=sqrtf(sunPower);
+            CRGB palette[10];
+            for(int j=0;j<10;++j) {
+                const float r=radius[j];
+                float disk=constrain((sunPower*.78f-r+.12f)*4.2f,0.f,1.f);
+                float v=sunPower>0?constrain((disk-.5f)*tune.contrast*.01f+.5f,0.f,1.f)*light:0;
+                float h=sunHue+tune.hue/360.f+.055f*r+.018f*sinf(t*2-r*8);
+                CRGB color=CHSV(safeByte((h-floorf(h))*255),safeByte((.80f+.32f*r)*tune.saturation*2.55f),
+                    safeByte(v*tune.gain*2.55f*env));
+                palette[j]=color;
+            }
+            for(int i=0;i<min(n,64);++i) {
+                const auto& color=palette[index[i]];
+                leds[i]=mixAmount==255?color:blend(leds[i],color,mixAmount);
+            }
+            for(int i=64;i<n;i++) leds[i]=leds[i%64];
+            if(txCount>n) fill_solid(leds+n,txCount-n,CRGB::Black);
         } else if (p) {
             // Initialise frame-constant reserved slots; copy per pixel so user vars reset cleanly.
             float baseVars[vm::MAX_VARS] = {0};
@@ -1725,10 +1724,11 @@ static void renderTask(void*) {
                     } else {
                         float hh = std::isfinite(r.h) ? (r.h - floorf(r.h)) : 0.0f;
                         if (hh < 0) hh += 1.0f;
-                        leds[i] = CHSV(
-                            safeByte(hh * 255.0f),
-                            safeByte(r.s * 255.0f),
-                            safeByte(r.v * env * 255.0f));
+                        hh+=tune.hue/360.f;
+                        float value=r.v>0?constrain((r.v-.5f)*tune.contrast*.01f+.5f,0.f,1.f):0;
+                        CRGB color=CHSV(safeByte((hh-floorf(hh))*255),
+                            safeByte(r.s*tune.saturation*2.55f),safeByte(value*tune.gain*env*2.55f));
+                        leds[i]=mixAmount==255?color:blend(leds[i],color,mixAmount);
                     }
                 } else {
                     leds[i] = CRGB::Black;
@@ -1740,28 +1740,46 @@ static void renderTask(void*) {
         } else {
             fill_solid(leds, txCount, CRGB::Black);
         }
+        const bool showSun=p && p->sun;
         if (g_progMu) xSemaphoreGive(g_progMu);
 
+        const auto writesBefore=ledFrames;
         if (!g_otaInProgress) showStrip(txCount > n, txCount);
+        if (ledFrames!=writesBefore) activeUs+=esp_timer_get_time()-frameStartUs;
 
         frameCounter++;
         uint32_t afterMs = millis();
-        if (afterMs - lastFpsTick >= 1000) {
+        if (afterMs - lastFpsTick >= (unsigned)settings.statsMs) {
             g_fps = (float)frameCounter * 1000.0f / (afterMs - lastFpsTick);
+            const uint32_t writes=ledFrames-previousWrites;
+            const float activeFps=activeUs?writes*1000000.f/activeUs:0;
+            previousWrites=ledFrames;
+            activeUs=0;
             if (Serial.availableForWrite() >= 64) {
-                Serial.printf("stat: fps=%.1f mad=%.0f rawADC=%d env=%.2f\n",
-                              (float)g_fps, audio::mad(), audio::rawAdc(), env);
+                Serial.printf("ledFPS=%.1f activeFPS=%.1f\n",writes*1000.f/(afterMs-lastFpsTick),activeFps);
+                if(showSun) Serial.printf("Bass Sun threshold=%d peak=%d ramp=%d fill=%.2f\n",tune.threshold,tune.peak,tune.ramp,sunPower);
+                Serial.printf("cpu=%uMHz heap=%u minHeap=%u uptime=%lus\n",ESP.getCpuFreqMHz(),ESP.getFreeHeap(),ESP.getMinFreeHeap(),(unsigned long)(afterMs/1000));
+                Serial.printf("stat: fps=%.1f mad=%.3f rawADC=%d env=%.2f waves=%lu hz=%.0f\n",
+                              (float)g_fps, audio::mad(), audio::rawAdc(), env, (unsigned long)cymatic::onsets, showSun?sunHz:cymatic::lastHz);
             }
+#ifdef EMBER_C6
+            if (settings.micSource == 1 && Serial.availableForWrite() >= 64)
+                Serial.printf("I2S blocks=%lu errors=%lu peak L/R=%lu/%lu\n",
+                    (unsigned long)audio::blocks, (unsigned long)audio::failures,
+                    (unsigned long)audio::leftPeak, (unsigned long)audio::rightPeak);
+#endif
             frameCounter = 0;
             lastFpsTick = afterMs;
         }
 
-        // Always yield >= 5ms per frame so lower-priority loopTask and audioTask never starve.
-        uint32_t elapsed = afterMs - frameStartMs;
-        uint32_t targetMs = (n > 150) ? 25 : 20;
-        uint32_t minYieldMs = (settings.micSource != 0) ? 5 : 4;
-        uint32_t sleepMs = (elapsed + minYieldMs < targetMs) ? (targetMs - elapsed) : minYieldMs;
-        vTaskDelay(pdMS_TO_TICKS(sleepMs));
+        // Blocking RMT already yields the CPU during long frames. Carry
+        // fractional ticks forward on shorter runs to average 120 Hz.
+        static int64_t deadline = 0;
+        if (deadline < frameStartUs - 1000) deadline = frameStartUs;
+        deadline += 8333;
+        const int64_t spare = deadline - esp_timer_get_time();
+        if (spare >= 1000) vTaskDelay(pdMS_TO_TICKS(spare / 1000));
+        else if (!g_rmtInited || g_stripIsBlack || n < 100) vTaskDelay(1);
     }
 }
 
@@ -1773,6 +1791,13 @@ static void loadSettings() {
         if (f) {
             JsonDocument doc;
             if (deserializeJson(doc, f) == DeserializationError::Ok) {
+                for (int i=0;i<kShowcaseCount;i++)
+                    tunes[i].load(doc["tunes"][kShowcasePatterns[i].name].as<JsonArrayConst>());
+                settings.cpuMHz=(doc["cpuMHz"] | 160)==80?80:160;
+                settings.statsMs=constrain((doc["statsMs"] | 1000),500,5000);
+                settings.mirrorA = doc["mirrorA"] | -1;
+                settings.mirrorB = doc["mirrorB"] | -1;
+                settings.micSel = doc["micSel"] | -1;
                 settings.pixelPin         = doc["pin"]        | settings.pixelPin;
                 settings.pixelCount       = doc["count"]      | settings.pixelCount;
                 settings.brightness       = doc["brightness"] | settings.brightness;
@@ -1786,11 +1811,32 @@ static void loadSettings() {
                 settings.micData          = doc["micData"]    | settings.micData;
                 settings.micADCPin        = doc["micADC"]     | settings.micADCPin;
                 settings.micGndPin        = doc["micGnd"]     | settings.micGndPin;
+                settings.volumeBrightness = doc["volumeBrightness"] | true;
+                settings.ringSpeed = constrain((doc["ringSpeed"] | 47),15,150);
+                settings.speedBoost = constrain((doc["speedBoost"] | 180),0,300);
+                settings.ringWidth = constrain((doc["ringWidth"] | 100),40,200);
+                settings.ringGap = constrain((doc["ringGap"] | 720),180,1800);
+                settings.ringFade = constrain((doc["ringFade"] | 35),0,100);
+                settings.ringRange = constrain((doc["ringRange"] | 6000),500,12000);
+                settings.rippleThreshold = constrain((doc["rippleThreshold"] | 1250),100,15000);
                 settings.micGain          = doc["micGain"]    | settings.micGain;
                 settings.micSmoothing     = doc["micSmooth"]  | settings.micSmoothing;
                 settings.audioGateEnabled = doc["gateEn"]     | settings.audioGateEnabled;
                 settings.gateThreshold    = doc["gateThresh"] | settings.gateThreshold;
+                settings.wifiEnabled = doc["wifiEnabled"] | true;
+                settings.portalEnabled = settings.wifiEnabled && (doc["portalEnabled"] | true);
+                settings.captive = settings.portalEnabled && (doc["captive"] | true);
                 settings.autoCycle        = doc["autoCycle"]  | settings.autoCycle;
+                int startup = findShowcaseIndexByName(doc["startup"] | "");
+                if (startup >= 0) bootPattern = startup;
+                for (JsonVariantConst item : doc["playlist"].as<JsonArrayConst>()) {
+                    int idx = findShowcaseIndexByName(item | "");
+                    if (idx >= 0) {
+                        int seconds = doc["durations"][playlist.size()] | 0;
+                        if (seconds>=5 && seconds<=600) durationSec[idx]=seconds;
+                        playlist.push_back(idx);
+                    }
+                }
                 settings.cycleSeconds     = doc["cycleSec"]   | settings.cycleSeconds;
             }
             f.close();
@@ -1799,16 +1845,17 @@ static void loadSettings() {
     if (g_fsMu) xSemaphoreGive(g_fsMu);
 
     // Clamp loaded values to valid runtime ranges in case settings.json was edited or corrupted.
-    if (settings.pixelPin < 0 || settings.pixelPin > 10) settings.pixelPin = 5;
+    if (!validPin(settings.pixelPin)) settings.pixelPin = 5;
     settings.pixelCount       = constrain(settings.pixelCount, 1, 600);
     settings.brightness       = constrain(settings.brightness, 0, 255);
-    settings.apSSID[32]       = '\0';
+    settings.apSSID[sizeof(settings.apSSID)-1]       = '\0';
     settings.micSource        = constrain(settings.micSource, 0, 2);
-    settings.micBCLK          = constrain(settings.micBCLK, 0, 10);
-    settings.micWS            = constrain(settings.micWS, 0, 10);
-    settings.micData          = constrain(settings.micData, 0, 10);
+    for (int* pin : {&settings.mirrorA, &settings.mirrorB}) {
+        if (!validPin(*pin) || *pin == settings.pixelPin) *pin = -1;
+    }
+    if (settings.mirrorA == settings.mirrorB) settings.mirrorB = -1;
     settings.micADCPin        = constrain(settings.micADCPin, 0, 4);
-    settings.micGndPin        = constrain(settings.micGndPin, -1, 10);
+    settings.micGndPin        = constrain(settings.micGndPin, -1, 23);
     settings.micGain          = constrain(settings.micGain, 0.0f, 10.0f);
     settings.micSmoothing     = constrain(settings.micSmoothing, 0.0f, 0.95f);
     settings.gateThreshold    = constrain(settings.gateThreshold, 200, 30000);
@@ -1824,6 +1871,13 @@ static void saveSettingsStruct(const Settings& s) {
         return;
     }
     JsonDocument doc;
+    for (int i=0;i<kShowcaseCount;i++) if(tunes[i].changed)
+        tunes[i].write(doc["tunes"][kShowcasePatterns[i].name].to<JsonArray>());
+    doc["cpuMHz"]=s.cpuMHz;
+    doc["statsMs"]=s.statsMs;
+    doc["mirrorA"] = s.mirrorA;
+    doc["mirrorB"] = s.mirrorB;
+    doc["micSel"] = s.micSel;
     doc["pin"]        = s.pixelPin;
     doc["count"]      = s.pixelCount;
     doc["brightness"] = s.brightness;
@@ -1837,12 +1891,28 @@ static void saveSettingsStruct(const Settings& s) {
     doc["micData"]    = s.micData;
     doc["micADC"]     = s.micADCPin;
     doc["micGnd"]     = s.micGndPin;
+    doc["volumeBrightness"] = s.volumeBrightness;
+    doc["ringSpeed"] = s.ringSpeed;
+    doc["speedBoost"] = s.speedBoost;
+    doc["ringWidth"] = s.ringWidth;
+    doc["ringGap"] = s.ringGap;
+    doc["ringFade"] = s.ringFade;
+    doc["ringRange"] = s.ringRange;
+    doc["rippleThreshold"] = s.rippleThreshold;
     doc["micGain"]    = s.micGain;
     doc["micSmooth"]  = s.micSmoothing;
     doc["gateEn"]     = s.audioGateEnabled;
     doc["gateThresh"] = s.gateThreshold;
     doc["autoCycle"]  = s.autoCycle;
     doc["cycleSec"]   = s.cycleSeconds;
+    doc["startup"] = kShowcasePatterns[bootPattern].name;
+    doc["wifiEnabled"] = s.wifiEnabled;
+    doc["portalEnabled"] = s.portalEnabled;
+    doc["captive"] = s.captive;
+    for (int idx : playlist) {
+        doc["playlist"].add(kShowcasePatterns[idx].name);
+        doc["durations"].add(durationSec[idx]);
+    }
     serializeJson(doc, f);
     f.close();
     if (g_fsMu) xSemaphoreGive(g_fsMu);
@@ -2047,6 +2117,7 @@ static bool wsHasReadyClient() {
 }
 
 static void wsBroadcastText(const String& out) {
+    if (!settings.portalEnabled) return;
     if (ws.count() == 0) return;
     ws.textAll(out);
 }
@@ -2057,7 +2128,7 @@ static void buildSensorsJson(JsonDocument& doc, bool includeStatus, bool resetMa
     doc["gate"]       = roundf(g_gateEnvelope * 100.0f) / 100.0f;
     doc["gateActive"] = (bool)g_gateActive;
     if (settings.autoCycle) {
-        int32_t interval = (int32_t)(max(5, settings.cycleSeconds) * 1000L);
+        int32_t interval = cycleIntervalMs();
         int32_t elapsed  = (int32_t)(millis() - g_lastCycleMs);
         int32_t rem      = interval - elapsed;
         if (rem < 0) rem = 0;
@@ -2092,7 +2163,17 @@ static void buildSensorsJson(JsonDocument& doc, bool includeStatus, bool resetMa
         doc["pin"]       = settings.pixelPin;
         doc["bright"]    = settings.brightness;
         doc["micSrc"]    = settings.micSource;
-        doc["micGain"]   = settings.micGain;
+        doc["ringSpeed"] = settings.ringSpeed;
+    doc["speedBoost"] = settings.speedBoost;
+    doc["ringWidth"] = settings.ringWidth;
+    doc["ringGap"] = settings.ringGap;
+    doc["ringFade"] = settings.ringFade;
+    doc["ringRange"] = settings.ringRange;
+    doc["rippleThreshold"] = settings.rippleThreshold;
+    doc["volumeBrightness"] = settings.volumeBrightness;
+    doc["tuneName"]=kShowcasePatterns[g_showcaseIdx].name;
+    tunes[g_showcaseIdx].write(doc["tuneValues"].to<JsonArray>());
+    doc["micGain"]   = settings.micGain;
         doc["micSmooth"] = settings.micSmoothing;
         doc["gateEn"]    = settings.audioGateEnabled;
         doc["gateThresh"]= settings.gateThreshold;
@@ -2119,11 +2200,24 @@ static void sendStatus(AsyncWebSocketClient* c) {
     resp["pin"]       = settings.pixelPin;
     resp["bright"]    = settings.brightness;
     resp["micSrc"]    = settings.micSource;
+#ifdef EMBER_C6
+    resp["c6"] = true;
+#endif
     resp["micBCLK"]   = settings.micBCLK;
     resp["micWS"]     = settings.micWS;
     resp["micData"]   = settings.micData;
     resp["micADC"]    = settings.micADCPin;
     resp["micGnd"]    = settings.micGndPin;
+    resp["ringSpeed"] = settings.ringSpeed;
+    resp["speedBoost"] = settings.speedBoost;
+    resp["ringWidth"] = settings.ringWidth;
+    resp["ringGap"] = settings.ringGap;
+    resp["ringFade"] = settings.ringFade;
+    resp["ringRange"] = settings.ringRange;
+    resp["rippleThreshold"] = settings.rippleThreshold;
+    resp["volumeBrightness"] = settings.volumeBrightness;
+    resp["tuneName"]=kShowcasePatterns[g_showcaseIdx].name;
+    tunes[g_showcaseIdx].write(resp["tuneValues"].to<JsonArray>());
     resp["micGain"]   = settings.micGain;
     resp["micSmooth"] = settings.micSmoothing;
     resp["gateEn"]    = settings.audioGateEnabled;
@@ -2415,9 +2509,7 @@ static void onWsEvent(AsyncWebSocket*, AsyncWebSocketClient* client,
     else if (action == "pin") {
         Settings nextSettings = getSettingsForEdit();
         int p = doc["value"] | 5;
-        const int allowed[] = {0,1,2,3,4,5,6,7,8,9,10};
-        bool ok = false;
-        for (int a : allowed) if (a == p) { ok = true; break; }
+        bool ok = validPin(p);
         if (ok && p != nextSettings.pixelPin) {
             flushActivePatternIfDirty();
             nextSettings.pixelPin = p;
@@ -2439,11 +2531,11 @@ static void onWsEvent(AsyncWebSocket*, AsyncWebSocketClient* client,
         Settings nextSettings = getSettingsForEdit();
         bool dirty = false;
         if (doc["src"].is<int>())  { int v = doc["src"];  if (v >= 0 && v <= 2)   { nextSettings.micSource = v; dirty = true; } }
-        if (doc["bclk"].is<int>()) { int v = doc["bclk"]; if (v >= 0 && v <= 10) { nextSettings.micBCLK   = v; dirty = true; } }
-        if (doc["ws"]  .is<int>()) { int v = doc["ws"];   if (v >= 0 && v <= 10) { nextSettings.micWS     = v; dirty = true; } }
-        if (doc["data"].is<int>()) { int v = doc["data"]; if (v >= 0 && v <= 10) { nextSettings.micData   = v; dirty = true; } }
+        if (doc["bclk"].is<int>()) { int v = doc["bclk"]; if (validPin(v)) { nextSettings.micBCLK   = v; dirty = true; } }
+        if (doc["ws"]  .is<int>()) { int v = doc["ws"];   if (validPin(v)) { nextSettings.micWS     = v; dirty = true; } }
+        if (doc["data"].is<int>()) { int v = doc["data"]; if (validPin(v)) { nextSettings.micData   = v; dirty = true; } }
         if (doc["adc"] .is<int>()) { int v = doc["adc"];  if (v >= 0 && v <= 4)  { nextSettings.micADCPin = v; dirty = true; } }
-        if (doc["gnd"] .is<int>()) { int v = doc["gnd"];  if (v >= -1 && v <= 10){ nextSettings.micGndPin = v; dirty = true; } }
+        if (doc["gnd"] .is<int>()) { int v = doc["gnd"];  if (v == -1 || validPin(v)){ nextSettings.micGndPin = v; dirty = true; } }
         if (dirty) {
             flushActivePatternIfDirty();
             stageRebootWithSettings(nextSettings);
@@ -2489,6 +2581,56 @@ static void onWsEvent(AsyncWebSocket*, AsyncWebSocketClient* client,
         flushActivePatternIfDirty();
         resetSettingsToDefaults();
         wsReplyClient(client, "{\"type\":\"reboot\"}");
+    }
+    else if (action == "ringSpeed") {
+        settings.ringSpeed = constrain((doc["value"] | 47),15,150);
+        markSettingsDirty();
+        g_broadcastStatus = true;
+    }
+    else if (action == "speedBoost") {
+        settings.speedBoost = constrain((doc["value"] | 180),0,300);
+        markSettingsDirty();
+        g_broadcastStatus = true;
+    }
+    else if (action == "ringWidth") {
+        settings.ringWidth = constrain((doc["value"] | 100),40,200);
+        markSettingsDirty();
+        g_broadcastStatus = true;
+    }
+    else if (action == "ringGap") {
+        settings.ringGap = constrain((doc["value"] | 720),180,1800);
+        markSettingsDirty();
+        g_broadcastStatus = true;
+    }
+    else if (action == "ringFade") {
+        settings.ringFade = constrain((doc["value"] | 35),0,100);
+        markSettingsDirty();
+        g_broadcastStatus = true;
+    }
+    else if (action == "ringRange") {
+        settings.ringRange = constrain((doc["value"] | 6000),500,12000);
+        markSettingsDirty();
+        g_broadcastStatus = true;
+    }
+    else if (action == "rippleThreshold") {
+        settings.rippleThreshold = constrain((doc["value"] | 1250),100,15000);
+        markSettingsDirty();
+        g_broadcastStatus = true;
+    }
+    else if (action == "volumeBrightness") {
+        settings.volumeBrightness = doc["value"].as<bool>();
+        markSettingsDirty();
+        g_broadcastStatus = true;
+    }
+    else if (action=="tune") {
+        int idx=findShowcaseIndexByName(doc["name"] | "");
+        if (idx>=0) {
+            if(g_stateMu) xSemaphoreTake(g_stateMu,portMAX_DELAY);
+            tunes[idx].load(doc["values"].as<JsonArrayConst>());
+            if(g_stateMu) xSemaphoreGive(g_stateMu);
+            markSettingsDirty();
+            g_broadcastStatus=true;
+        }
     }
     else if (action == "micGain") {
         float g = doc["value"] | 1.0f;
@@ -2721,7 +2863,7 @@ static bool bringUpAp(const char* ssid) {
     }
     g_apIp = WiFi.softAPIP();
     g_dnsUdp.close();
-    g_dnsStarted = g_dnsUdp.listen(53);
+    g_dnsStarted = settings.captive && g_dnsUdp.listen(53);
     if (g_dnsStarted) {
         g_dnsUdp.onPacket(handleCaptiveDnsPacket);
     }
@@ -2807,7 +2949,11 @@ public:
     CaptiveRequestHandler() {}
     virtual ~CaptiveRequestHandler() {}
 
+#ifdef EMBER_C6
+    bool canHandle(AsyncWebServerRequest *request) const override {
+#else
     bool canHandle(AsyncWebServerRequest *request) override {
+#endif
         String host = request->host();
         int colonIndex = host.indexOf(':');
         if (colonIndex != -1) {
@@ -2828,70 +2974,10 @@ public:
 };
 
 // ─── Setup ───────────────────────────────────────────────────────────────────
-void setup() {
-    Serial.begin(115200);
-    Serial.setTxTimeoutMs(0); // Never block USB-CDC writes on wall power (matches DeafDoorbell)
-    delay(300);
-    Serial.printf("Boot reset_reason=%d\n", (int)esp_reset_reason());
-
-    g_progMu   = xSemaphoreCreateMutex();
-    g_rmtAdcMu = xSemaphoreCreateMutex();
-    g_stateMu  = xSemaphoreCreateMutex();
-    g_fsMu     = xSemaphoreCreateMutex();
-    g_wsMu     = xSemaphoreCreateMutex();
-
-    if (!LittleFS.begin(true)) Serial.println("LittleFS mount failed");
-    if (!LittleFS.exists("/patterns")) LittleFS.mkdir("/patterns");
-
-    loadSettings();
-
-    initFastLED();
-
-    // Load active pattern or fallback to default
-    bool loadedActive = false;
-    String bootSrc, bootName = "Untitled";
-    if (g_fsMu) xSemaphoreTake(g_fsMu, portMAX_DELAY);
-    if (LittleFS.exists("/active.wfl")) {
-        File f = LittleFS.open("/active.wfl", "r");
-        if (f) {
-            bootSrc = f.readString();
-            f.close();
-            if (LittleFS.exists("/active_name.txt")) {
-                File fn = LittleFS.open("/active_name.txt", "r");
-                if (fn) { bootName = fn.readString(); fn.close(); }
-            }
-        }
-    }
-    if (g_fsMu) xSemaphoreGive(g_fsMu);
-    if (!bootSrc.isEmpty()) {
-        String err;
-        if (recompile(bootSrc, err)) {
-            g_currentSource = bootSrc;
-            g_currentName   = bootName;
-            g_lastError     = "";
-            loadedActive = true;
-        }
-    }
-
-    if (!loadedActive) {
-        const char* defaultSrc = kShowcasePatterns[0].code;
-        String err;
-        recompile(defaultSrc, err);
-        g_currentSource = defaultSrc;
-        g_currentName   = kShowcasePatterns[0].name;
-        g_lastError     = err;
-    }
-    {
-        int bootIdx = findShowcaseIndexByName(g_currentName);
-        g_showcaseIdx = (bootIdx >= 0) ? bootIdx : 0;
-    }
-
-    // Bring up Wi-Fi AP after registering HTTP/WS handlers below so port 80 & DNS are ready immediately.
-    setupWiFi();
-
+static void startPortal() {
     ws.onEvent(onWsEvent);
     server.addHandler(&ws);
-    if (g_apMode) {
+    if (settings.captive && g_apMode) {
         server.addHandler(new CaptiveRequestHandler());
         const char* probes[] = {
             "/generate_204", "/gen_204", "/mobile/status.php",
@@ -3132,14 +3218,90 @@ void setup() {
         }
     );
     server.onNotFound([](AsyncWebServerRequest* r) {
-        if (g_apMode && !r->url().startsWith("/api/") && r->url() != "/ws") {
+        if (settings.captive && g_apMode && !r->url().startsWith("/api/") && r->url() != "/ws") {
             sendPortalRedirect(r);
         } else {
             r->send(404, "text/plain", "not found");
         }
     });
     server.begin();
-    setupMDNS();
+}
+
+void setup() {
+    Serial.begin(115200);
+#if ARDUINO_USB_CDC_ON_BOOT
+    Serial.setTxTimeoutMs(0);
+#endif
+    delay(300);
+    Serial.printf("Boot reset_reason=%d\n", (int)esp_reset_reason());
+
+    g_progMu   = xSemaphoreCreateMutex();
+    g_rmtAdcMu = xSemaphoreCreateMutex();
+    g_stateMu  = xSemaphoreCreateMutex();
+    g_fsMu     = xSemaphoreCreateMutex();
+    g_wsMu     = xSemaphoreCreateMutex();
+
+    if (!LittleFS.begin(true)) Serial.println("LittleFS mount failed");
+    if (!LittleFS.exists("/patterns")) LittleFS.mkdir("/patterns");
+
+    const int sunIndex=findShowcaseIndexByName("Bass Sun");
+    if (sunIndex>=0) tunes[sunIndex].threshold=1000;
+    loadSettings();
+    if (settings.cpuMHz!=ESP.getCpuFreqMHz() && !setCpuFrequencyMhz(settings.cpuMHz))
+        Serial.println("Clock request rejected, using boot frequency");
+    initFastLED();
+
+    // Load active pattern or fallback to default
+    bool loadedActive = false;
+    String bootSrc, bootName = "Untitled";
+    if (g_fsMu) xSemaphoreTake(g_fsMu, portMAX_DELAY);
+    if (LittleFS.exists("/active.wfl")) {
+        File f = LittleFS.open("/active.wfl", "r");
+        if (f) {
+            bootSrc = f.readString();
+            f.close();
+            if (LittleFS.exists("/active_name.txt")) {
+                File fn = LittleFS.open("/active_name.txt", "r");
+                if (fn) { bootName = fn.readString(); fn.close(); }
+            }
+        }
+    }
+    if (g_fsMu) xSemaphoreGive(g_fsMu);
+    if (!bootSrc.isEmpty()) {
+        String err;
+        if (recompile(bootSrc, err)) {
+            g_currentSource = bootSrc;
+            g_currentName   = bootName;
+            g_lastError     = "";
+            loadedActive = true;
+        }
+    }
+
+    if (!loadedActive) {
+        const char* defaultSrc = kShowcasePatterns[bootPattern].code;
+        String err;
+        recompile(defaultSrc, err);
+        g_currentSource = defaultSrc;
+        g_currentName   = kShowcasePatterns[bootPattern].name;
+        g_lastError     = err;
+    }
+    {
+        int bootIdx = findShowcaseIndexByName(g_currentName);
+        g_showcaseIdx = (bootIdx >= 0) ? bootIdx : 0;
+    }
+
+    Serial.printf("Startup %s pixels=%d GPIO=%d/%d/%d I2S BCLK=%d WS=%d DATA=%d SEL=%d\n",
+                  g_currentName.c_str(), settings.pixelCount, settings.pixelPin, settings.mirrorA,
+                  settings.mirrorB, settings.micBCLK, settings.micWS, settings.micData, settings.micSel);
+    if (g_currentName == "Cymatic Cube")
+        Serial.println(settings.micSource ? "Cube: audio reactive" : "Cube: rhythm mode, mic off");
+    // Bring up Wi-Fi AP after registering HTTP/WS handlers below so port 80 & DNS are ready immediately.
+    if (settings.wifiEnabled) setupWiFi();
+    else WiFi.mode(WIFI_OFF);
+    if (settings.portalEnabled) startPortal();
+    if (settings.wifiEnabled) setupMDNS();
+
+
 
     xTaskCreatePinnedToCore(renderTask, "render", 6144, nullptr, 2, nullptr, 0);
 
@@ -3174,14 +3336,18 @@ static void pushSensors(bool force) {
 static void serviceAutoCycle(unsigned long now) {
     if (!settings.autoCycle) return;
     // Advance showcase pattern according to configured cycleSeconds (signed diff immune to AsyncTCP preemption)
-    int32_t interval = (int32_t)(max(5, settings.cycleSeconds) * 1000L);
+    int32_t interval = cycleIntervalMs();
     if ((int32_t)(now - g_lastCycleMs) < interval) return;
 
     int nextIdx = 0;
     if (g_stateMu) xSemaphoreTake(g_stateMu, portMAX_DELAY);
     g_lastCycleMs = now;
-    g_showcaseIdx = (g_showcaseIdx + 1) % kShowcaseCount;
-    if (kShowcaseCount > 1 && g_currentName == kShowcasePatterns[g_showcaseIdx].name) {
+    if (!playlist.empty()) {
+        size_t i = 0;
+        while (i < playlist.size() && playlist[i] != g_showcaseIdx) ++i;
+        g_showcaseIdx = playlist[i == playlist.size() ? 0 : (i+1) % playlist.size()];
+    } else g_showcaseIdx = (g_showcaseIdx + 1) % kShowcaseCount;
+    if (playlist.empty() && kShowcaseCount > 1 && g_currentName == kShowcasePatterns[g_showcaseIdx].name) {
         g_showcaseIdx = (g_showcaseIdx + 1) % kShowcaseCount;
     }
     nextIdx = g_showcaseIdx;
@@ -3225,8 +3391,8 @@ void loop() {
         // Never call HWCDC Serial.flush(): it loops forever with no USB-CDC host attached.
         ESP.restart();
     }
-    ArduinoOTA.handle();
-    ws.cleanupClients(4);
+    if (settings.wifiEnabled) ArduinoOTA.handle();
+    if (settings.portalEnabled) ws.cleanupClients(4);
 
     if (g_otaInProgress) {
         // Watchdog: recover from stalled/aborted OTA transfers after 30s of inactivity.
@@ -3250,7 +3416,7 @@ void loop() {
         }
         bool forcePush = g_forceSensorPush;
         g_forceSensorPush = false;
-        pushSensors(forcePush);
+        if (settings.portalEnabled) pushSensors(forcePush);
 
         if (g_settingsDirty && (int32_t)(millis() - g_settingsChangedAtMs) >= 1200) {
             flushSettingsIfDirty();

@@ -61,7 +61,7 @@ impl SttBackend {
 
     pub fn menu_label(self) -> &'static str {
         match self {
-            Self::ParakeetGpu => "NVIDIA Parakeet TDT 0.6B v2 (RTX GPU - Fast & Accurate)",
+            Self::ParakeetGpu => "Parakeet TDT 0.6B v2 (CUDA / CPU fallback)",
             Self::DistilWhisperGpu => "Distil-Whisper Large-v3.5 EN (RTX GPU - Heavy Noise)",
             Self::Win11Captions => "Windows 11 Live Captions (Ultra-Low Power)",
             Self::WhisperCpuLegacy => "Legacy Whisper base.en (CPU Baseline)",
@@ -535,7 +535,7 @@ fn run_neural_streaming_session(
     let (pcm_tx, pcm_rx): (SyncSender<AudioFrame>, Receiver<AudioFrame>) = mpsc::sync_channel(96);
     meter.set_audio_sink(Some(pcm_tx));
 
-    let active_label = match backend {
+    let mut active_label = match backend {
         SttBackend::ParakeetGpu => res
             .parakeet
             .as_ref()
@@ -554,6 +554,9 @@ fn run_neural_streaming_session(
         SttBackend::Win11Captions => backend.short_label().to_string(),
     };
 
+    if *speaker_labels && res.speaker_id.is_none() {
+        active_label.push_str(" / SPK unavailable");
+    }
     events.push(SttEvent::Started {
         backend: active_label,
     });

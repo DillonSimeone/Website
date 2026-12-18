@@ -523,8 +523,8 @@ code { font-family: var(--mono); font-size: 12px; color: var(--accent); }
             <h3>Strip</h3>
             <div class="row">
                 <label>Brightness</label>
-                <input type="range" id="bright" min="0" max="255" value="128">
-                <span class="val" id="brightVal">128</span>
+                <input type="range" id="bright" min="0" max="255" value="255">
+                <span class="val" id="brightVal">255</span>
             </div>
             <div class="row">
                 <label>Data pin</label>
@@ -607,6 +607,8 @@ code { font-family: var(--mono); font-size: 12px; color: var(--accent); }
             <div id="micPinsApplyWrap" style="margin-top:8px">
                 <button class="btn" id="micPinsApply">Apply pins &amp; reboot</button>
             </div>
+            <details id="patternTuning"><summary>Pattern controls</summary></details>
+            <details id="cubeTuning"><summary style="cursor:pointer;color:#ffad64">Cymatic Cube · ring controls</summary></details>
             <div class="row" id="micGainRow" style="margin-top:10px">
                 <label>Mic Gain</label>
                 <input type="range" id="micGain" min="10" max="500" value="150">
@@ -768,6 +770,7 @@ code { font-family: var(--mono); font-size: 12px; color: var(--accent); }
     </div>
 </div>
 
+<script src="response.js"></script>
 <script>
 // ─── Tab switching ──────────────────────────────────────────────────────────
 document.querySelectorAll(".tab").forEach(t => t.addEventListener("click", () => {
@@ -1708,11 +1711,39 @@ function applyStatusFields(m) {
         const el = document.getElementById(id);
         if (val !== undefined && el && document.activeElement !== el && !el.dataset.dirty) el.value = val;
     };
+    if (m.c6 && !pinEl.dataset.c6) {
+        pinEl.dataset.c6 = "1";
+        pinEl.replaceChildren(...[1,2,3,4,5,6,7,8,9,14,15,16,17,18,19,20,21,22,23].map(n=>new Option("GPIO "+n,n)));
+        pinEl.value = m.pin;
+        document.getElementById("micADC").querySelector('[value="0"]').remove();
+        document.getElementById("micGnd").replaceChildren(new Option("Hardware GND",-1),
+            ...Array.from(pinEl.options, o=>new Option(o.text,o.value)));
+        for (const id of ["micBCLK","micWS","micData"]) document.getElementById(id).max = 23;
+    }
     syncPin("micBCLK", m.micBCLK);
     syncPin("micWS",   m.micWS);
     syncPin("micData", m.micData);
     syncPin("micADC",  m.micADC);
     syncPin("micGnd",  m.micGnd);
+    if(m.tuneName && m.tuneValues) {
+        tuneName=m.tuneName;
+        tuning.hidden=tuneName==='Cymatic Cube';
+        tuning.querySelector('summary').textContent=tuneName+' · controls';
+        tuneInputs.forEach((el,i)=>{
+            const hidden=i>=8 || (i===6 && tuneName!=='Bass Sun') || (i===7 && !responsiveNames.has(tuneName));
+            el.parentElement.style.display=hidden?'none':'flex';
+            if(el!==document.activeElement) {el.value=m.tuneValues[i];el.oninput();}
+        });
+        sunPanel.hidden=tuneName!=='Bass Sun';
+        drawSun();
+    }
+    for (const [key] of cubeFields) {
+        const input=document.getElementById('cube-'+key);
+        if (m[key]===undefined || input===document.activeElement) continue;
+        if (input.type==='checkbox') input.checked=m[key];
+        else input.value=m[key];
+        input.oninput();
+    }
     const micGainEl = document.getElementById("micGain");
     if (m.micGain !== undefined && micGainEl && document.activeElement !== micGainEl) {
         micGainEl.value = Math.round(m.micGain * 100);
@@ -2013,8 +2044,8 @@ document.getElementById("micPinsApply").addEventListener("click", () => {
         const dEl = document.getElementById("micData");
         const b = Math.round(+bEl.value), w = Math.round(+wEl.value), d = Math.round(+dEl.value);
         if (!Number.isFinite(b) || !Number.isFinite(w) || !Number.isFinite(d) ||
-            b < 0 || b > 10 || w < 0 || w > 10 || d < 0 || d > 10) {
-            showError("I2S pins must be valid GPIOs 0..10", false);
+            [b,w,d].some(n=>!Array.from(document.getElementById("pin").options).some(o=>+o.value===n))) {
+            showError("I2S pins must be valid GPIOs on this board", false);
             return;
         }
         payload.bclk = b;
@@ -2030,8 +2061,8 @@ document.getElementById("micPinsApply").addEventListener("click", () => {
     } else if (src === 2) {
         const a = Math.round(+document.getElementById("micADC").value);
         const g = Math.round(+document.getElementById("micGnd").value);
-        if (!Number.isFinite(a) || a < 0 || a > 4 || !Number.isFinite(g) || g < -1 || g > 10) {
-            showError("Invalid ADC (0..4) or Soft GND (-1..10) GPIO", false);
+        if (!Number.isFinite(a) || a < 0 || a > 4 || !Number.isFinite(g) || !Array.from(document.getElementById("micGnd").options).some(o=>+o.value===g)) {
+            showError("Invalid ADC or Soft GND GPIO", false);
             return;
         }
         payload.adc  = a;
@@ -2047,6 +2078,55 @@ document.getElementById("micPinsApply").addEventListener("click", () => {
     if (!confirm("Apply pins? Device will reboot.")) return;
     wsSend(payload);
 });
+const tuneFields=[['Speed (%)', 10, 300, 100], ['Intensity (%)', 0, 250, 100], ['Saturation (%)', 0, 150, 100], ['Hue shift (°)', 0, 360, 0], ['Contrast (%)', 10, 250, 100], ['Afterglow (ms)', 0, 900, 0], ['Color transition (ms)', 0, 6000, 1600]];
+tuneFields.push(['Trigger threshold · MAD',0,15000,1000],['Peak',1,29999,7000],['Ramp',0,1,1]);
+let tuneName="";
+const responsiveNames=new Set(['Frequency Rainbow','Spectrum Bars','VU Meter','Beat Pulse','Bass Bloom',
+    'Pitch Painter','Treble Sparkle','Equalizer','Spectrum Towers','Bass Sun','Vocal Veil','Crystal Rain',
+    'Beat Diamonds','Pitch Beacon','Stereo Petals','Level Tide','Octave Orbit']);
+
+const tuning=document.getElementById('patternTuning');
+const tuneInputs=tuneFields.map(([title,min,max,value])=>{
+    const row=document.createElement('label'),slider=document.createElement('input'),out=document.createElement('span');
+    row.className='row';
+    Object.assign(slider,{type:'range',min,max,value});
+    slider.oninput=()=>out.textContent=slider.value;
+    slider.onchange=submitTune;
+    row.append(title,slider,out);
+    tuning.append(row);
+    return slider;
+});
+function submitTune() {
+    wsSend({action:'tune',name:tuneName,values:tuneInputs.map(el=>+el.value)});
+}
+const sunPanel=document.createElement('div');
+tuning.append(sunPanel);
+const drawSun=SunResponse.mount(sunPanel,()=>tuneInputs.slice(7).map(el=>+el.value),(peak,ramp,final)=>{
+    tuneInputs[8].value=peak;
+    tuneInputs[9].value=ramp;
+    if(final) submitTune();
+});
+tuneInputs[7].oninput=()=>{
+    const el=tuneInputs[7];
+    el.nextElementSibling.textContent=el.value;
+    tuneInputs[8].value=Math.max(+el.value+1,+tuneInputs[8].value);
+    drawSun();
+};
+const cubeFields=[...[["ringSpeed","Base speed",15,150,47],["speedBoost","Volume → speed",0,300,180],["ringWidth","Ring width",40,200,100],["ringGap","Spacing (ms)",180,1800,720],["ringFade","Edge fade",0,100,35],["ringRange","Full brightness level above trigger",500,12000,6000]],['rippleThreshold','Trigger threshold',100,15000,1250],['volumeBrightness','Volume → brightness',0,1,1]];
+for (const [key,title,min,max,value] of cubeFields) {
+    const row=document.createElement('label');
+    row.className='row';
+    const input=document.createElement('input'), out=document.createElement('span');
+    out.className='val';
+    const flag=key==='volumeBrightness';
+    Object.assign(input,{id:'cube-'+key,type:flag?'checkbox':'range',min,max,value,checked:true});
+    input.style.accentColor='#ffad64';
+    input.oninput=()=>out.textContent=flag?(input.checked?'On':'Off'):input.value;
+    input.onchange=()=>wsSend({action:key,value:flag?input.checked:+input.value});
+    input.oninput();
+    row.append(title,input,out);
+    document.getElementById('cubeTuning').append(row);
+}
 const micGainSlider = document.getElementById("micGain");
 micGainSlider.addEventListener("input", () => {
     document.getElementById("micGainVal").textContent = (micGainSlider.value/100).toFixed(2) + "×";

@@ -1,22 +1,149 @@
-import Module from 'manifold-3d';
+const {default:Module}=await import(process.env.BATON_KERNEL || 'manifold-3d');
 import {readFileSync} from 'node:fs';
 const read = path=>readFileSync(new URL(path,import.meta.url),'utf8');
 const app=read('../app.js');
 const kernel=await Module();
 kernel.setup();
 const source=read('../../00-CommonParts/bayonet.js').replace('export function','function')
+ + read('workshop.js').replaceAll('export function','function')
  + app.slice(app.indexOf('const params ='),app.indexOf('const visibilities'))
  + app.slice(app.indexOf('function getLayoutZones'),app.indexOf('function setupUIListeners'));
-const coverStart=app.indexOf("case 'covers':",app.indexOf('function exportComponentSTL'));
-const covers=app.slice(app.indexOf('const z =',coverStart),app.indexOf('// Lay both covers',coverStart));
-if(coverStart<0 || !covers.includes('finalElCover'))throw Error('Cover geometry missing');
 const test=new Function('Manifold','ledLength',source+`
 function coverParts(){
-    ${covers}
-    return {batteryCover:finalBatCover,electronicsCover:finalElCover};
+    const tools=workshop(Manifold,params);
+    return {batteryCover:tools.lid(true),electronicsCover:tools.lid(false)};
 }
 if(ledLength){params.ledSectionLen=ledLength;params.maxCylLen=155;}
 const z=getLayoutZones();
+if(process.argv.includes('--workshop')){
+    const tools=workshop(Manifold,params);
+    function inspect(name,solid,n){
+        const bounds=solid.boundingBox(), size=bounds.max.map((x,i)=>x-bounds.min[i]);
+        const count=solid.decompose().length;
+        // STL stores only float32 positions. Check after welding identical coordinates.
+        const {vertProperties:v,triVerts:t}=solid.getMesh();
+        const keys=Array.from({length:v.length/3},(_,i)=>v.slice(3*i,3*i+3).join(','));
+        const edges=new Map();
+        for(let i=0;i<t.length;i+=3){
+            for(let j=0;j<3;j++){
+                const key=[keys[t[i+j]],keys[t[i+(j+1)%3]]].sort().join('/');
+                edges.set(key,(edges.get(key)||0)+1);
+            }
+        }
+        if([...edges.values()].some(n=>n!==2))throw Error('Unpaired STL edges '+name);
+        console.log(name,solid.status(),count,size.map(x=>x.toFixed(2)));
+        if(count!==n||solid.status()!=='NoError'||size.some(x=>x>256))throw Error(name);
+    }
+    const housing=generateGuard();
+    function checkPath(name,size,center){
+        const [x,y,h]=center;
+        const probe=Manifold.cube(size,true).translate([x,y,z.guardStart+h]);
+        if(probe.intersect(housing).volume()>.0001)throw Error('Blocked '+name);
+    }
+    const r=params.rodOD/2;
+    checkPath('battery to switch',[5.98,5.98,11.98],[10.7,r+3.2,80]);
+    checkPath('switch bypass',[5.7,12,.1],[r+3.3,0,84.7]);
+    for(const side of [-1,1]){
+        checkPath('motor lead',[5.7,4,.1],[side*(r+1.7),-10,57.5]);
+        checkPath('motor roof',[2,.12,.12],[side*(r+2),2.95,61.7]);
+    }
+    const initialOpening=ringFit().opening;
+    for(const [diameter,clearance] of [[38,.2],[40,.35],[46,1]]){
+        params.gaugeDiameter=diameter;
+        params.gaugeGap=clearance;
+        const layout=getLayoutZones();
+        const opening=diameter+2*clearance;
+        if(ringFit().opening!==opening || finFit(layout).tip!==r)throw Error('Gauge sizing');
+        const ring=generateConnectorRing(1), sleeve=generateTransparentCylinder(1);
+        const bore=d=>Manifold.cylinder(params.rodLength,d/2,d/2,128,false);
+        if(ring.intersect(bore(opening)).volume()>.0001 ||
+           ring.intersect(bore(opening+.1)).volume()<.01 ||
+           sleeve.intersect(ring).volume()>.0001)throw Error('Gauge ring '+diameter);
+        const zMid=layout.ledStart+layout.cylLen*1.5+layout.centerH*1.5;
+        const tipProbe=Manifold.cube([.4,.6,2],true).translate([r,0,zMid]).rotate([0,0,45]);
+        if(Math.abs(sleeve.intersect(tipProbe).volume()-.24)>.0001)throw Error('Gauge moved fin');
+    }
+    params.gaugeDiameter=15;
+    if(!ringFit().limited)throw Error('Small gauge warning missing');
+    params.gaugeDiameter=null;
+    params.gaugeGap=.2;
+    getLayoutZones();
+    if(ringFit().opening!==initialOpening)throw Error('Gauge reset');
+    const plate=tools.gauge();
+    inspect('gauge',plate,1);
+    const map=gaugeLayout();
+    for(const {x,y,d} of map.holes){
+        const probe=r=>Manifold.cylinder(5,r,r,128,false).translate([x,map.height-y,-1]);
+        if(plate.intersect(probe(d/2)).volume()>.0001||plate.intersect(probe(d/2+.05)).volume()<.01)
+            throw Error('Gauge '+d);
+    }
+    for(const [part,count] of [['guide',2],['covers',2],['railSample',4]]){
+        const solid=tools[part]();
+        inspect(part,solid,count);
+        if(solid.decompose().some(p=>Math.abs(p.boundingBox().min[2])>.001))throw Error('Bed '+part);
+    }
+    const collar=tools.guide(), rod=generateRod();
+    if(collar.intersect(rod).volume()>.0001)throw Error('Collar bore');
+    for(const angle of [0,90,180,270]){
+        const strip=Manifold.cube([params.ledHeight,params.ledWidth,12],false)
+            .translate([params.rodOD/2,-params.ledWidth/2,0]).rotate([0,0,angle]);
+        if(collar.intersect(strip).volume()>.0001)throw Error('Collar lane');
+    }
+    for(const style of ['smooth','diamond','spiral']){
+        params.handleTexture=params.ringTexture=style;
+        inspect(style+' handle',generateHandle(),1);
+        inspect(style+' ring',generateConnectorRing(1),1);
+    }
+    const handle=generateHandle().translate([0,0,13]);
+    for(const gap of [.15,.25,.5]){
+        params.railGap=gap;
+        const guard=generateGuard();
+        inspect('guard '+gap,guard,1);
+        for(const b of [true,false]){
+            const lid=tools.lid(b), {face,lock}=tools.bay(b);
+            const pin=Manifold.cylinder(7,1.23,1.23,32,false).rotate([b?90:-90,0,0])
+                .translate([0,(b?1:-1)*(face+3),z.guardStart+lock]);
+            if(guard.intersect(pin).volume()>.0001)throw Error('Pilot');
+            for(let dz=0;dz<=130;dz+=5){
+                const moving=lid.translate([0,0,z.guardStart-dz]);
+                if([guard,handle].some(part=>moving.intersect(part).volume()>.0001))
+                    throw Error('Lid travel '+b+' '+dz);
+            }
+        }
+    }
+    console.log('PASS workshop');
+    return;
+}
+if(process.argv.includes('--fins')){
+    for(const [rodOD,ledWidth,ledHeight,finGap] of [[27,12,4,0],[27,12,4,.2],[15,12,2,0],[30,16,6,.3]]){
+        Object.assign(params,{rodOD,ledWidth,ledHeight,finGap});
+        const layout=getLayoutZones();
+        if(!finFit(layout).valid)throw Error('Missing fins');
+        const rod=generateRod();
+        const pcb=Manifold.cube([ledHeight,ledWidth,layout.actualLedLen],false)
+            .translate([rodOD/2,-ledWidth/2,layout.ledStart]);
+        for(let i=0;i<layout.N;i++){
+            const tube=generateTransparentCylinder(i), ring=generateConnectorRing(i);
+            const box=tube.boundingBox();
+            if(tube.status()!=='NoError'||tube.decompose().length!==1||
+               box.max.some((v,k)=>v-box.min[k]>256)||tube.intersect(rod).volume()>.0001)
+                throw Error('Sleeve geometry');
+            const middle=layout.ledStart+i*(layout.cylLen+layout.centerH)+(layout.centerH+layout.cylLen)/2;
+            for(const angle of [0,90,180,270]){
+                const strip=pcb.rotate([0,0,angle]);
+                if([tube,ring].some(p=>p.intersect(strip).volume()>.0001))throw Error('Strip collision');
+                // Probe across the nominal tangent plane to verify each land.
+                const probe=Manifold.cube([.4,.6,2],true)
+                    .translate([rodOD/2+finGap,0,middle]).rotate([0,0,angle+45]);
+                if(Math.abs(tube.intersect(probe).volume()-.24)>.0001)throw Error('Fin position');
+            }
+        }
+        console.log('PASS fins',rodOD,ledWidth,ledHeight,finGap,'OD',params.cylOD.toFixed(2),'length',layout.cylLen.toFixed(2));
+    }
+    params.rodOD=15;
+    if(finFit(getLayoutZones()).valid)throw Error('Incompatible strip accepted');
+    return;
+}
 if(process.argv.includes('--assembly')){
     const parts={guard:generateGuard(),handle:generateHandle().translate([0,0,13]),
         core:Manifold.cylinder(511,13,13,32,false).translate([0,0,13.5])};

@@ -1,5 +1,7 @@
 @echo off
 setlocal
+set "PATH=%PATH%;%USERPROFILE%\.cargo\bin"
+echo After a Git pull, use Rebuild.bat to replace existing executables.
 title Speech Bridge :: 1-Click Offline Setup
 echo ========================================================================
 echo   SPEECH_BRIDGE :: AUTOMATIC OFFLINE MODEL ^& CUDA RUNTIME INSTALLER

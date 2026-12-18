@@ -1758,6 +1758,26 @@ mod tests {
     use super::*;
 
     #[test]
+    #[ignore = "requires installed Piper and a neural voice"]
+    fn piper_startup() {
+        let exe = find_piper_exe().unwrap();
+        let mut models: Vec<_> = fs::read_dir(find_piper_voices_dir().unwrap()).unwrap()
+            .flatten().map(|e| e.path()).filter(|p| p.extension().is_some_and(|e| e == "onnx")).collect();
+        models.sort();
+        let mut pool = HashMap::new();
+        for _ in 0..3 {
+            let start = Instant::now();
+            let wav = synthesize_piper_pooled(&exe, &mut pool, &models[0], "Can you give me a minute?", 1.0).unwrap();
+            eprintln!("Piper synthesis in {:?}", start.elapsed());
+            assert!(parse_pcm_wav(&wav).is_some());
+            assert_eq!(pool.len(), 1);
+        }
+        for daemon in pool.values_mut() {
+            daemon.shutdown();
+        }
+    }
+
+    #[test]
     fn word_schedule_is_monotonic_and_respects_punctuation() {
         let ends = build_word_schedule_ms("Wait, can you repeat that?", 100, 1600);
         assert_eq!(ends.len(), 5);

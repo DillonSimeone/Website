@@ -97,6 +97,11 @@ const C_TEXT: COLORREF = COLORREF(0x00F4FFE6); // #E6FFF4
 const C_TEXT_CYAN: COLORREF = COLORREF(0x00F2E6C9); // #C9E6F2
 const C_MUTED: COLORREF = COLORREF(0x008A7A62); // #627A8A
 
+fn use_full_defaults() -> bool {
+    std::env::var("SPEECH_BRIDGE_LAPTOP").as_deref() != Ok("1")
+        && crate::sherpa_ffi::prefer_cuda()
+}
+
 fn speaker_color(id: Option<u8>) -> COLORREF {
     match id {
         Some(1) => C_CYAN,
@@ -105,6 +110,12 @@ fn speaker_color(id: Option<u8>) -> COLORREF {
         Some(4) => C_VIOLET,
         Some(5) => C_CORAL,
         Some(6) => C_SKY,
+        Some(7) => COLORREF(0x00CA8BFF),
+        Some(8) => COLORREF(0x0058EFBC),
+        Some(9) => COLORREF(0x0096C2FF),
+        Some(10) => COLORREF(0x00FF9396),
+        Some(11) => COLORREF(0x00ACDA78),
+        Some(12) => COLORREF(0x00E6C8FF),
         Some(n) => match n % 6 {
             0 => C_SKY,
             1 => C_CYAN,
@@ -113,7 +124,7 @@ fn speaker_color(id: Option<u8>) -> COLORREF {
             4 => C_VIOLET,
             _ => C_CORAL,
         },
-        None => C_CYAN,
+        None => C_MUTED,
     }
 }
 
@@ -909,8 +920,8 @@ impl AppState {
                 self.stt.set_denoise_mode(DenoiseMode::Balanced);
                 self.speaker_labels = true;
                 self.stt.set_speaker_labels(true);
-                self.llm_polish = true;
-                self.stt.set_llm_polish(true);
+                self.llm_polish = use_full_defaults();
+                self.stt.set_llm_polish(self.llm_polish);
                 self.output_device = None;
                 self.wait_for_gap = false;
                 if let Some((idx, text)) = self.queued_reply.take() {
@@ -927,8 +938,8 @@ impl AppState {
                 self.stt.set_denoise_mode(DenoiseMode::Off);
                 self.speaker_labels = true;
                 self.stt.set_speaker_labels(true);
-                self.llm_polish = true;
-                self.stt.set_llm_polish(true);
+                self.llm_polish = use_full_defaults();
+                self.stt.set_llm_polish(self.llm_polish);
                 self.wait_for_gap = true;
 
                 // Prefer VB-Cable's standard "CABLE Input" endpoint over "CABLE In 16ch".
@@ -2829,7 +2840,16 @@ unsafe fn create_app_state(hwnd: HWND) -> Box<AppState> {
 
     let initial_denoise = DenoiseMode::Balanced;
     let initial_speakers = true;
-    let initial_llm = true;
+    let full_defaults = use_full_defaults();
+    let initial_llm = full_defaults;
+    // Avoid queuing the first reply behind a cold Python voice converter on laptops.
+    let selected_voice = if full_defaults {
+        0
+    } else {
+        voices.iter().position(|v| matches!(v.kind, crate::tts::VoiceKind::Piper { .. }))
+            .or_else(|| voices.iter().position(|v| matches!(v.kind, crate::tts::VoiceKind::WinRt { .. })))
+            .unwrap_or(0)
+    };
     let initial_backend = SttBackend::ParakeetGpu;
 
     let shared_llm = SharedLlmServer::new();
@@ -2844,9 +2864,9 @@ unsafe fn create_app_state(hwnd: HWND) -> Box<AppState> {
     let tts = TtsEngine::new(hwnd_raw, echo_gate, shared_llm);
 
     // Pre-warm Piper + OpenVoice CUDA TTS in the background on startup so Enter speaks instantly!
-    tts.prewarm(voices.first().cloned(), RATES[1]);
+    tts.prewarm(voices.get(selected_voice).cloned(), RATES[1]);
 
-    // Auto-engage RTX GPU Parakeet TDT 0.6B v2 on startup!
+    // Start the preferred Parakeet provider.
     stt.start(initial_backend);
 
     Box::new(AppState {
@@ -2860,7 +2880,7 @@ unsafe fn create_app_state(hwnd: HWND) -> Box<AppState> {
         caption_font_px,
         brush_input,
         voices,
-        selected_voice: 0,
+        selected_voice,
         preset: PresetMode::InPerson,
         output_device: None,
         wait_for_gap: false,
