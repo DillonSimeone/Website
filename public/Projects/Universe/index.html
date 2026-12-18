@@ -3,23 +3,121 @@
 <head>
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
-    <title>Universe | Digital City Visualizer</title>
+    <title>Universe · A living Git city by Dillon Simeone</title>
+    <meta name="author" content="Dillon Simeone">
+    <link rel="canonical" href="https://dillonsimeone.com/Projects/Universe/index.html">
+    <meta property="og:type" content="website">
+    <meta property="og:url" content="https://dillonsimeone.com/Projects/Universe/index.html">
+    <meta property="og:title" content="Universe · A living Git city by Dillon Simeone">
+    <meta property="og:description" content="Fly through eight years of Git history. Explore 8,291 file towers, step inside a building and rewind the city to its first recorded files.">
+    <meta name="description" content="Fly through Dillon Simeone’s Git history as a 3D city. Explore file towers, enter rooms and replay years of changes in a real-time WebGL2 scene.">
+    <link rel="author" href="https://dillonsimeone.com/">
+    <link rel="alternate" type="text/plain" href="./llms.txt" title="Universe project guide and commissions">
+    <link rel="help" type="text/markdown" href="./ARCHITECTURE.md" title="Universe rendering architecture">
+    <script type="application/ld+json">
+    {
+        "@context": "https://schema.org",
+        "@type": "WebApplication",
+        "name": "Universe",
+        "url": "https://dillonsimeone.com/Projects/Universe/index.html",
+        "author": {"@type":"Person","name":"Dillon Simeone","url":"https://dillonsimeone.com/"},
+        "applicationCategory": "DeveloperApplication",
+        "operatingSystem": "Web browser",
+        "browserRequirements": "JavaScript and WebGL2",
+        "description": "An interactive 3D visualization of repository history with procedural architecture, GPU weather, planar reflections and enterable file towers.",
+        "subjectOf": [
+            {"@type":"TechArticle","name":"Universe project guide","url":"https://dillonsimeone.com/Projects/Universe/llms.txt"},
+            {"@type":"TechArticle","name":"Universe rendering architecture","url":"https://dillonsimeone.com/Projects/Universe/ARCHITECTURE.md"}
+        ]
+    }
+    </script>
     <link rel="stylesheet" href="style.css">
+    <noscript><style>
+        body { overflow:auto; }
+        #hud, #loading-screen, #canvas-container { display:none; }
+    </style></noscript>
     <link rel="preconnect" href="https://fonts.googleapis.com">
     <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
     <link href="https://fonts.googleapis.com/css2?family=Orbitron:wght@400;700&family=Roboto+Mono&display=swap" rel="stylesheet">
 </head>
 <body>
+    <noscript>
+        <main class="about-copy">
+            <h1>Universe by Dillon Simeone</h1>
+            <p>Universe turns the Git history of my portfolio into a city. Each file has a permanent address, so you can watch buildings appear, change and disappear as you replay the project. The December 2026 snapshot includes 16,609 historical file records and 8,291 active buildings.</p>
+            <p>The interactive tour requires JavaScript and WebGL2. I built it with Three.js and custom GLSL shaders for architecture, weather and reflections. A background worker lays out the districts and streets.</p>
+            <p><a href="./llms.txt">Read the project guide</a> · <a href="./ARCHITECTURE.md">Explore the rendering architecture</a></p>
+            <p>I take commissions for interactive visualizations, 3D websites and installations. <a href="mailto:dillonsimeone@gmail.com">Email Dillon Simeone</a> or <a href="https://dillonsimeone.com/">visit my portfolio</a>.</p>
+        </main>
+    </noscript>
     <div id="canvas-container"></div>
 
     <div id="hud">
+        <details id="about">
+            <summary>About</summary>
+            <section class="about-copy">
+                <h2>Universe by Dillon Simeone</h2>
+                <p>Every tower represents a file in my portfolio. Choose <strong>Play history</strong> to watch the skyline grow, or select a building and step inside to explore its folder.</p>
+                <p>The December 2026 snapshot spans 16,609 historical file records and ends with 8,291 active buildings. Each file keeps its lot even when you rewind past its deletion.</p>
+                <p>A background worker plans the streets. Three.js renders the city in WebGL2 using instanced geometry and custom GLSL shaders for façades, rain and reflections.</p>
+                <p><a href="./llms.txt">Project guide</a> · <a href="./ARCHITECTURE.md">Rendering architecture</a></p>
+                <p>Have a dataset or a place you want people to explore? I take commissions for interactive visualizations, 3D websites and installations.</p>
+                <p><a href="mailto:dillonsimeone@gmail.com">Discuss a commission</a> · <a href="https://dillonsimeone.com/">Portfolio</a></p>
+            </section>
+        </details>
         <header>
             <h1>UNIVERSE</h1>
             <p class="subtitle">Repository City Visualizer</p>
+            <p id="counts"></p>
+            <div id="navigation">
+                <button id="exit-room" hidden>Exit ↵</button>
+                <button id="files" hidden title="Toggle project files (B)">Files · B</button>
+                <span id="occupancy" role="status"></span>
+            </div>
         </header>
+        <details id="timeline" open>
+            <summary><span id="coverage"></span><output id="date" for="cursor"></output></summary>
+            <input type="range" id="cursor" aria-label="UTC timeline" step="1">
+            <div id="history-controls" hidden>
+                <button type="button" id="history-play">Play history</button>
+                <select id="history-direction" aria-label="History direction">
+                    <option value="1">Forward</option>
+                    <option value="-1">Reverse</option>
+                </select>
+                <select id="history-speed" aria-label="History speed">
+                    <option value="1">1×</option>
+                    <option value="2">2×</option>
+                    <option value="3">3×</option>
+                </select>
+                <select id="history-rate" aria-label="History time scale">
+                    <option value="events">4 changes/sec</option>
+                    <option value="calendar">30 days/sec</option>
+                </select>
+                <label title="Reverse automatically at both ends"><input type="checkbox" id="history-bounce"> Auto-reverse</label>
+            </div>
+            <div id="celestial">
+                <button type="button" id="play">Play sky</button>
+                <input type="range" min="0" max="1" step="0.001" id="phase" aria-label="Celestial cycle">
+                <output id="sky-state" for="phase"></output>
+                <div class="atmosphere"><label>Weather <select id="weather">
+                    <option value="clear">Clear</option>
+                    <option value="rain">Rain</option>
+                    <option value="fog">Fog</option>
+                    <option value="snow">Snow</option>
+                    <option value="auto">Auto</option>
+                </select></label>
+                <label><input type="checkbox" id="glare"> Reduce glare</label></div>
+                <span id="cost"></span>
+            </div>
+            <div id="sources" role="group" aria-label="Open another universe">
+                <span>Your universe</span>
+                <button type="button" data-source="github" aria-haspopup="dialog">GitHub</button>
+                <button type="button" data-source="local" aria-haspopup="dialog">Open JSON</button>
+            </div>
+        </details>
         
         <div id="file-info" class="panel">
-            <div class="panel-header">FILE SYSTEM NODE</div>
+            <div class="panel-header">FILE SYSTEM NODE<button id="close" aria-label="Close file details">×</button></div>
             <div class="panel-content">
                 <div class="info-row">
                     <span class="label">NAME:</span>
@@ -27,7 +125,7 @@
                 </div>
                 <div class="info-row">
                     <span class="label">PATH:</span>
-                    <a id="node-path" class="value link-value" target="_blank" href="#">--</a>
+                    <a id="node-path" class="value link-value" target="_blank" rel="noopener noreferrer" href="#">--</a>
                 </div>
                 <div class="info-row">
                     <span class="label">SIZE:</span>
@@ -37,22 +135,27 @@
                     <span class="label">TYPE:</span>
                     <span id="node-type" class="value">--</span>
                 </div>
+                <p id="metrics"></p>
+                <div id="preview"></div>
                 <div class="info-row zoom-row">
+                    <button id="door" class="action-btn" hidden>Enter ↵</button>
                     <button id="zoom-btn" class="action-btn">ZOOM IN</button>
                 </div>
             </div>
         </div>
 
-        <div id="controls-hint" class="panel">
+        <details id="controls-hint" class="panel" open>
+            <summary>Controls</summary>
             <div class="panel-content">
-                <p><strong>W/A/S/D:</strong> Move Camera</p>
-                <p><strong>Q/E:</strong> Rotate</p>
-                <p><strong>F/R:</strong> Down/Up</p>
-                <p><strong>R-CLICK (Hold):</strong> Look Around</p>
-                <p><strong>L-CLICK:</strong> Select Building</p>
-                <p><strong>L-DBLCLICK:</strong> Zoom Focus</p>
+                <p><kbd>W A S D</kbd> Move camera</p>
+                <p class="boost-hint"><kbd>Shift</kbd> Sprint</p>
+                <p><kbd>Q / E</kbd> Roll</p>
+                <p><kbd>F / R</kbd> Down / up</p>
+                <p><kbd>Right drag</kbd> Look around</p>
+                <p><kbd>Click</kbd> Select building</p>
+                <p><kbd>Double click</kbd> Zoom in</p>
             </div>
-        </div>
+        </details>
         
         <div id="mobile-controls">
             <div class="d-pad">
@@ -70,6 +173,35 @@
         </div>
     </div>
 
+    <dialog id="source-picker" aria-labelledby="source-title">
+        <button type="button" id="source-close" aria-label="Close and cancel">×</button>
+        <h2 id="source-title">Create your universe</h2>
+        <form id="github-source">
+            <label for="repository">Public GitHub repository</label>
+            <div class="source-line">
+                <input id="repository" required placeholder="owner/repository or GitHub URL"
+                       autocapitalize="none" spellcheck="false" autocomplete="off">
+                <button>Explore</button>
+            </div>
+            <p>See the latest file tree. For history playback, use the local exporter below.</p>
+        </form>
+        <div class="local-source">
+            <button id="choose-json" type="button">Choose JSON file</button>
+            <input type="file" accept=".json,application/json" id="source-file" hidden>
+            <p>Open a Universe export in this tab. The file stays on your device. Refresh to return to the default city.</p>
+        </div>
+        <details id="export-help">
+            <summary>How do I export a repository with history?</summary>
+            <ol>
+                <li><a href="./universe-export.mjs" download="universe-export.mjs">Download the exporter</a> and move it into the root of a full Git checkout.</li>
+                <li>Open a terminal there with Git and Node.js 18+ installed. Run <code>node universe-export.mjs</code></li>
+                <li>Choose the resulting <strong>universe.json</strong> above.</li>
+            </ol>
+            <p>Only committed changes are included. The export contains file paths, including deleted names, sizes, dates and metrics. It omits source text. Review it before sharing.</p>
+        </details>
+        <output id="source-status" role="status"></output>
+        <button type="button" id="source-reset">Return to Dillon’s universe</button>
+    </dialog>
     <div id="loading-screen">
         <div class="loader">
             <div class="spinner"></div>
@@ -77,52 +209,30 @@
         </div>
     </div>
 
-    <!-- Shaders -->
-    <script id="building-vs" type="x-shader/x-vertex">
-        varying vec2 vUv;
-        varying vec3 vNormal;
-        varying vec3 vPosition;
-        
-        void main() {
-            vUv = uv;
-            vNormal = normalize(normalMatrix * normal);
-            vPosition = position;
-            gl_Position = projectionMatrix * modelViewMatrix * instanceMatrix * vec4(position, 1.0);
-        }
-    </script>
-
-    <script id="building-fs" type="x-shader/x-fragment">
-        uniform vec3 color;
-        uniform float time;
-        varying vec2 vUv;
-        varying vec3 vNormal;
-        varying vec3 vPosition;
-
-        void main() {
-            float glow = 0.5 + 0.5 * sin(time * 2.0 + vPosition.y * 0.1);
-            float rim = 1.0 - max(dot(vNormal, vec3(0.0, 0.0, 1.0)), 0.0);
-            
-            vec3 finalColor = color;
-            
-            // Add grid windows
-            float windows = step(0.8, fract(vUv.x * 4.0)) * step(0.8, fract(vUv.y * 10.0));
-            finalColor += windows * 0.3 * color;
-            
-            // Add glow edges
-            finalColor += color * pow(rim, 3.0) * 0.5;
-            
-            gl_FragColor = vec4(finalColor, 0.9);
-        }
-    </script>
-
     <script type="importmap">
         {
             "imports": {
-                "three": "https://unpkg.com/three@0.160.0/build/three.module.js",
-                "three/addons/": "https://unpkg.com/three@0.160.0/examples/jsm/"
+                "three": "https://unpkg.com/three@0.187.0/build/three.module.js",
+                "three/addons/": "https://unpkg.com/three@0.187.0/examples/jsm/"
+            },
+            "scopes": {
+                "./legacy.js": {
+                    "three": "https://unpkg.com/three@0.160.0/build/three.module.js",
+                    "three/addons/": "https://unpkg.com/three@0.160.0/examples/jsm/"
+                },
+                "https://unpkg.com/three@0.160.0/": {
+                    "three": "https://unpkg.com/three@0.160.0/build/three.module.js"
+                }
             }
         }
     </script>
-    <script type="module" src="universe.js"></script>
+    <script type="module">
+        if (new URLSearchParams(location.search).get('legacy') === '1') {
+            await import('./legacy.js');
+        } else {
+            document.body.classList.add('city');
+            await import('./universe.js');
+        }
+    </script>
 </body>
 </html>

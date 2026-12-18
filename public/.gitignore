@@ -1,0 +1,9 @@
+# Local token usage must stay out of the website
+/Glue/Daemons/TokenTracker/cache.json
+/Glue/Daemons/TokenTracker/cache.tmp
+/Projects/Glue/Daemons/TokenTracker/cache.json
+/Projects/Glue/Daemons/TokenTracker/cache.tmp
+/MiniProjects/TokenTracker/cache.json
+/MiniProjects/TokenTracker/cache.tmp
+/Glue/RUST/token-tracker/cache.json
+/Glue/RUST/token-tracker/cache.tmp

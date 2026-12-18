@@ -109,6 +109,7 @@ const bpmSlider = document.getElementById('bpm-slider');
 const btnBpmMinus = document.getElementById('btn-bpm-minus');
 const btnBpmPlus = document.getElementById('btn-bpm-plus');
 const btnTapTempo = document.getElementById('btn-tap-tempo');
+const btnDetectedBpm = document.getElementById('btn-detected-bpm');
 const btnMetroClick = document.getElementById('btn-metro-click');
 const beatDots = [
   document.getElementById('beat-dot-1'),
@@ -163,14 +164,25 @@ const audioEngine = new AudioEngine();
 let audioMode = 'none';
 
 async function initAudio(useMic = true) {
+  audioEngine.setDemoBpm(currentBpm);
   const res = await audioEngine.init(useMic);
   audioMode = res.mode;
   if (startModal) startModal.style.display = 'none';
 
   btnMic.classList.toggle('active', audioMode === 'mic');
   btnDemo.classList.toggle('active', audioMode === 'demo');
+  if (btnFile) btnFile.classList.remove('active');
 
-  showToast(audioMode === 'mic' ? '🎤 MICROPHONE LIVE' : '🎵 DEMO SYNTHESIS ACTIVE');
+  if (audioEngine.ctx) {
+    nextNoteTime = audioEngine.ctx.currentTime;
+    currentBeat = 0;
+  }
+
+  if (res.warning) {
+    showToast(res.warning);
+  } else {
+    showToast(audioMode === 'mic' ? 'MICROPHONE LIVE' : `DEMO SYNTHESIS ACTIVE (${currentBpm} BPM)`);
+  }
 }
 
 // Acoustic sound classifier (Canjo, Drums, Snares, Yelling, Clapping, Singing)
@@ -705,6 +717,11 @@ function triggerVisualBeat(beatIndex) {
 
 function scheduleMetronome() {
   if (!audioEngine.ctx || audioEngine.ctx.state !== 'running') return;
+  if (isScoreWindowOpen && (isScorePlaying || isCountingIn)) return;
+
+  if (nextNoteTime < audioEngine.ctx.currentTime - 0.1) {
+    nextNoteTime = audioEngine.ctx.currentTime;
+  }
 
   while (nextNoteTime < audioEngine.ctx.currentTime + SCHEDULE_AHEAD_TIME) {
     const isAccent = (currentBeat === 0);
@@ -723,8 +740,9 @@ setInterval(scheduleMetronome, LOOKAHEAD_MS);
 
 function updatePendulum(timeSec) {
   if (!pendulumThumb) return;
-  const secondsPerBeat = 60.0 / currentBpm;
-  const phase = (timeSec / secondsPerBeat) * Math.PI;
+  const phase = (isScoreWindowOpen && isScorePlaying && !isCountingIn)
+    ? scoreBeatFloat * Math.PI
+    : (timeSec / (60.0 / currentBpm)) * Math.PI;
   const normalized = (Math.sin(phase) + 1) * 0.5;
   const maxTravel = 180 - 24;
   pendulumThumb.style.transform = `translateX(${normalized * maxTravel}px)`;
@@ -736,6 +754,7 @@ function setBpm(newBpm) {
   bpmVal.textContent = `${currentBpm} BPM`;
   bpmSlider.value = currentBpm;
   updateSliderReadout('metronomeBpm', currentBpm);
+  audioEngine.setDemoBpm(currentBpm);
 }
 
 bpmSlider.addEventListener('input', (e) => setBpm(e.target.value));
@@ -747,6 +766,21 @@ btnMetroClick.addEventListener('click', () => {
   btnMetroClick.classList.toggle('active', isAudioClickEnabled);
   btnMetroClick.textContent = `AUDIO CLICK: ${isAudioClickEnabled ? 'ON' : 'OFF'}`;
 });
+
+let lastDetectedBpm = 0;
+if (btnDetectedBpm) {
+  btnDetectedBpm.addEventListener('click', () => {
+    if (lastDetectedBpm <= 0) {
+      showToast('NO STEADY BEAT DETECTED YET');
+      return;
+    }
+    let synced = lastDetectedBpm;
+    while (synced > 120) synced = Math.round(synced / 2);
+    while (synced < 60) synced = Math.round(synced * 2);
+    setBpm(synced);
+    showToast(`SYNCED METRONOME TO ${currentBpm} BPM (DETECTED ${lastDetectedBpm})`);
+  });
+}
 
 let tapTimes = [];
 btnTapTempo.addEventListener('click', () => handleTapTempo());
@@ -1108,15 +1142,16 @@ btnMic.addEventListener('click', () => initAudio(true));
 btnDemo.addEventListener('click', () => initAudio(false));
 
 btnFile.addEventListener('click', () => audioFileInput.click());
-audioFileInput.addEventListener('change', (e) => {
+audioFileInput.addEventListener('change', async (e) => {
   const file = e.target.files[0];
   if (file) {
-    audioEngine.loadFile(file);
+    await audioEngine.loadFile(file);
     audioMode = 'file';
     btnMic.classList.remove('active');
     btnDemo.classList.remove('active');
     btnFile.classList.add('active');
-    showToast(`📂 LOADED: ${file.name}`);
+    showToast(`LOADED: ${file.name}`);
+    e.target.value = '';
   }
 });
 
@@ -1145,7 +1180,7 @@ let prevTime = performance.now();
 function animate(now) {
   requestAnimationFrame(animate);
 
-  const dt = (now - prevTime) * 0.001;
+  const dt = Math.min(0.1, Math.max(0.0001, (now - prevTime) * 0.001));
   prevTime = now;
 
   // FPS Telemetry Update
@@ -1163,6 +1198,10 @@ function animate(now) {
 
   // 1. Update Audio Engine
   const telemetry = audioEngine.update();
+  lastDetectedBpm = telemetry.estimatedBPM || 0;
+  if (btnDetectedBpm) {
+    btnDetectedBpm.textContent = lastDetectedBpm > 0 ? `DET: ${lastDetectedBpm}` : 'DET: --';
+  }
 
   // 2. Classify Acoustics
   const classification = classifyAcoustics(telemetry);
@@ -1424,6 +1463,7 @@ let scoreStartTime = 0;
 let scorePausedElapsed = 0;
 let lastTriggeredStep = -1;
 let currentHighlightedBeat = -1;
+let scoreBeatFloat = 0;
 
 // Rehearsal Web Audio Guide
 let synthMasterGain = null;
@@ -1434,6 +1474,9 @@ function getSynthContext() {
     if (!synthMasterGain) {
       synthMasterGain = audioEngine.ctx.createGain();
       synthMasterGain.gain.value = 0.55;
+      if (audioEngine.analyser) {
+        synthMasterGain.connect(audioEngine.analyser);
+      }
       synthMasterGain.connect(audioEngine.ctx.destination);
     }
     return audioEngine.ctx;
@@ -2860,7 +2903,8 @@ function updateCaptionCard(measureIndex, beatInBar, beatProgress = 0) {
 
 /* --- 13.7 Count-In Controller --- */
 
-function startCountInSequence() {
+async function startCountInSequence() {
+  await audioEngine.ensureContext();
   if (!isCountInEnabled) {
     launchScorePlayback();
     return;
@@ -2961,6 +3005,7 @@ function updateScorePlayhead() {
     } else {
       isScorePlaying = false;
       scorePausedElapsed = 0;
+      if (audioEngine.ctx) nextNoteTime = audioEngine.ctx.currentTime;
       updateScoreTempoVisuals(80);
       if (btnScorePlay) {
         btnScorePlay.textContent = 'PLAY';
@@ -3008,11 +3053,15 @@ function updateScorePlayhead() {
   const beatInBar = Math.floor(beatInMeasureFloat);
   const beatProgress = beatInMeasureFloat - beatInBar;
   const globalEighthStep = Math.floor((currentMeasureIdx * 4 + beatInMeasureFloat) * 2);
+  scoreBeatFloat = beatInMeasureFloat;
 
   // Telemetry Display Updates
   if (scoreMeasureVal) scoreMeasureVal.textContent = `BAR ${currentMeasureIdx + 1} / ${scoreData.totalMeasures}`;
   if (scoreBeatVal) scoreBeatVal.textContent = `BEAT ${beatInBar + 1}`;
   if (scoreBpmVal) scoreBpmVal.textContent = `${Math.round(currentMeasureBpm)} BPM`;
+  if (Math.round(currentMeasureBpm) !== currentBpm) {
+    setBpm(currentMeasureBpm);
+  }
 
   // Dynamic Background Color Shift keyed to BPM
   updateScoreTempoVisuals(currentMeasureBpm);
@@ -3055,6 +3104,11 @@ function updateScorePlayhead() {
 
     if (!isEighthUpbeat) {
       // Quarter Note Hits (Downbeats)
+      if (isAudioClickEnabled && audioEngine.ctx) {
+        playMetronomeClick(timeSec, quarterBeat === 0);
+      }
+      triggerVisualBeat(quarterBeat);
+
       if (measureData.bass && measureData.bass.includes(quarterBeat)) {
         triggerEnsembleVoice('bass');
       }
@@ -3214,14 +3268,18 @@ function initScore() {
     btnScorePlay.addEventListener('click', () => {
       if (isScorePlaying || isCountingIn) {
         // Pause playback
+        const wasPlaying = isScorePlaying;
         isScorePlaying = false;
         if (isCountingIn) {
           isCountingIn = false;
           clearTimeout(countInTimer);
           if (countInOverlay) countInOverlay.classList.remove('active');
         }
-        const now = audioEngine.ctx ? audioEngine.ctx.currentTime : performance.now() * 0.001;
-        scorePausedElapsed = Math.max(0, now - scoreStartTime);
+        if (wasPlaying) {
+          const now = audioEngine.ctx ? audioEngine.ctx.currentTime : performance.now() * 0.001;
+          scorePausedElapsed = Math.max(0, now - scoreStartTime);
+        }
+        if (audioEngine.ctx) nextNoteTime = audioEngine.ctx.currentTime;
         btnScorePlay.classList.remove('active');
         btnScorePlay.textContent = 'PLAY';
       } else {
@@ -3314,6 +3372,7 @@ function closeScoreWindow() {
 
   isScorePlaying = false;
   scorePausedElapsed = 0;
+  if (audioEngine.ctx) nextNoteTime = audioEngine.ctx.currentTime;
   updateScoreTempoVisuals(80);
   if (btnScorePlay) {
     btnScorePlay.textContent = 'PLAY';

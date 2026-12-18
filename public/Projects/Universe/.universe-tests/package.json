@@ -1,0 +1,7 @@
+{
+  "private": true,
+  "dependencies": {
+    "glslang-validator-prebuilt-predownloaded": "0.0.2",
+    "three": "0.187.0"
+  }
+}

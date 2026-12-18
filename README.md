@@ -19,6 +19,20 @@ I am a **Deaf engineer, maker, and designer** specializing in haptic feedback sy
 
 ---
 
+## Universe · Explore this repository as a city
+
+[Fly through Universe](https://dillonsimeone.com/Projects/Universe/index.html) or [start above the skyline](https://dillonsimeone.com/Projects/Universe/index.html?view=aerial). Choose **Play history** to watch the city grow. Fly with WASD, hold Shift to accelerate and drag to look around. Select a tower and choose **Enter** to browse its folder.
+
+I gave each file a permanent lot so you can follow a neighborhood across years of changes. The December 2026 snapshot contains **16,609 historical file records** and ends with **8,291 active buildings**. Rewind past a deletion and the building returns to its original address.
+
+An offline Git walker reconstructs the timeline. A browser worker lays out streets and districts. Three.js and WebGL2 render the city with instanced geometry and custom GLSL shaders for façades, glass shadows, weather and reflections. One challenge was keeping clicks tied to the right file as playback changes which towers share a draw call.
+
+Read the [project guide](https://dillonsimeone.com/Projects/Universe/llms.txt) or the [rendering architecture](https://dillonsimeone.com/Projects/Universe/ARCHITECTURE.md).
+
+**Interested in commissioning a project?** I build interactive visualizations, 3D websites and installations. [Email me](mailto:dillonsimeone@gmail.com) with what you want people to explore and where they’ll experience it.
+
+---
+
 ## Tech Stack
 - **Core**: HTML5, Vanilla JavaScript, CSS3
 - **Build Engine**: [Vite](https://vitejs.dev/)

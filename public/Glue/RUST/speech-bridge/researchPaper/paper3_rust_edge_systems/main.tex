@@ -1,0 +1,308 @@
+% !TEX program = xelatex
+% Paper 3: Pure-Rust Systems & Edge AI Architecture (IEEEtran conference format)
+% Ready for collaborative editing on Murfy / Overleaf.
+% Flip \showtodostrue to \showtodosfalse before final submission.
+\documentclass[conference]{IEEEtran}
+
+\usepackage{cite}
+\usepackage{amsmath,amssymb}
+\usepackage{booktabs}
+\usepackage{url}
+\usepackage{xcolor}
+\usepackage{listings}
+\usepackage{tikz}
+\usepackage{pgfplots}
+\pgfplotsset{compat=1.18}
+\usetikzlibrary{arrows.meta,positioning,fit,backgrounds}
+\emergencystretch=1.5em
+
+% --- Toggleable Collaborator TODO Macro ---
+\newif\ifshowtodos
+\showtodostrue
+
+\definecolor{todobg}{RGB}{255,248,225}
+\definecolor{todoborder}{RGB}{217,119,6}
+\definecolor{cblue}{RGB}{29,78,216}
+\definecolor{cteal}{RGB}{15,118,110}
+\definecolor{cpurple}{RGB}{109,40,217}
+\definecolor{camber}{RGB}{180,83,9}
+\definecolor{codebg}{RGB}{248,250,252}
+
+\newcommand{\collabtodo}[1]{%
+  \ifshowtodos
+    \par\vspace{4pt}\noindent
+    \fcolorbox{todoborder}{todobg}{%
+      \begin{minipage}{\dimexpr\linewidth-2\fboxsep-2\fboxrule\relax}
+        \footnotesize\textbf{\textcolor{todoborder}{[Collaborator TODO]:}} #1
+      \end{minipage}%
+    }\par\vspace{4pt}%
+  \fi
+}
+
+\lstdefinelanguage{Rust}{
+  keywords={pub, fn, let, mut, const, type, struct, impl, if, else, for, in, match, return, unsafe, use},
+  sensitive=true,
+  comment=[l]{//},
+  morestring=[b]"
+}
+
+\lstset{
+  language=Rust,
+  basicstyle=\ttfamily\scriptsize,
+  backgroundcolor=\color{codebg},
+  frame=single,
+  rulecolor=\color{black!20},
+  keywordstyle=\color{cblue}\bfseries,
+  commentstyle=\color{black!55}\itshape,
+  breaklines=true,
+  columns=fullflexible
+}
+
+\begin{document}
+
+\title{Zero-Allocation Pure-Rust Orchestration of Multi-Model Offline Speech Pipelines on Consumer Laptop GPUs}
+
+\author{
+\IEEEauthorblockN{Dillon Simeone}
+\IEEEauthorblockA{\textit{CymaSpace}\\
+Portland, Oregon, USA\\
+dillonsimeone@gmail.com}
+\and
+\IEEEauthorblockN{[Co-Author Placeholder 1]}
+\IEEEauthorblockA{\textit{[Collaborator Institution]}\\
+{[City, Country]}\\
+coauthor1@institution.edu}
+\and
+\IEEEauthorblockN{[Co-Author Placeholder 2]}
+\IEEEauthorblockA{\textit{[Collaborator Institution]}\\
+{[City, Country]}\\
+coauthor2@institution.edu}
+}
+
+\maketitle
+
+\begin{abstract}
+Deploying multi-model real-time speech pipelines (combining neural speech enhancement, voice activity detection [VAD], streaming automatic speech recognition [ASR], speaker clustering, local large language model [LLM] post-correction, and neural text-to-speech [TTS]) on consumer Windows laptops is typically encumbered by the ``Python tax'': large interpreter environments, fragile system-wide CUDA Toolkit installations, garbage-collection jitter inside real-time audio paths, and high cold-start overhead. Conversely, built-in CPU-only operating-system captioners such as Windows 11 Live Captions work well in quiet rooms but collapse in loud social venues because they expose no neural denoising or VAD controls. We present the systems architecture of \textbf{Speech Bridge}, a 714\,KB native Rust desktop binary (\texttt{speech-bridge.exe}) that orchestrates a five-model offline GPU speech stack with zero Python dependencies and zero system-wide CUDA installation, while retaining graceful CPU fallback. Through dynamic Win32 \texttt{LoadLibraryW} foreign-function bindings to portable CUDA 12 / cuDNN 9 \texttt{sherpa-onnx} libraries, persistent localhost IPC to \texttt{llama-server}, lock-free stack-allocated WASAPI multi-mic capture (\texttt{[i16; 512]} frames), and zero-allocation hot-path buffers, the entire stack fits within \textbf{3.4\,GB of 6.14\,GB VRAM} on an NVIDIA RTX 3050 Laptop GPU at \textbf{$\sim$9.6\,W} (Parakeet alone). Compared against an apples-to-apples Python 3.14 wrapper loading the exact same ONNX/CUDA DLL on the same laptop, our Rust orchestrator achieves a \textbf{28.3$\times$ faster cold start} (16.5\,ms vs.\ 467.7\,ms), \textbf{405$\times$ smaller runtime footprint} (0.70\,MB vs.\ 283.9\,MB), and \textbf{55$\times$ faster p99 audio-frame DSP execution} (0.031\,ms vs.\ 1.72\,ms) with zero audio-callback heap allocations.
+\end{abstract}
+
+\begin{IEEEkeywords}
+Rust, real-time audio, WASAPI, edge AI, FFI, zero-allocation, CUDA, speech processing, multi-model orchestration
+\end{IEEEkeywords}
+
+\section{Introduction}
+Modern edge speech applications rarely rely on a single neural network. Delivering reliable real-time communication in noisy environments requires coordinating at least five distinct models concurrently: (1) a causal frame-level neural denoiser (e.g., GTCRN~\cite{rong2024gtcrn}), (2) a neural voice activity detector (Silero VAD~\cite{silerovad2024}), (3) an acoustic-to-text ASR model (e.g., TDT~\cite{xu2023tdt} or Whisper~\cite{radford2023whisper}), (4) a speaker-embedding extractor (WeSpeaker~\cite{wang2023wespeaker}), and (5) an optional local LLM (Qwen2.5~\cite{yang2024qwen25}) for phonetic post-correction and expressive TTS prosody direction, alongside a neural TTS synthesizer.
+
+In research prototypes, this stack is overwhelmingly glued together in Python using PyTorch, ONNX Runtime, and Electron or Qt frontends. While convenient in laboratories, fragile multi-component setup and technical overhead disproportionately burden Deaf and Hard-of-Hearing (DHH) assistive-technology users in real-world settings~\cite{cavdir2025sonic}, where Python-based desktop orchestration introduces three recurring systems liabilities:
+\begin{itemize}
+    \item \textbf{Environment Fragility:} Users must install matching Python versions, \texttt{pip}/\texttt{conda} wheels, and multi-gigabyte system CUDA Toolkits; a single driver or PATH mismatch breaks the application.
+    \item \textbf{Real-Time Audio Jitter:} Interpreted runtimes, the Global Interpreter Lock (GIL), and garbage collection introduce latency spikes incompatible with strict 32\,ms OS audio callbacks.
+    \item \textbf{Startup \& Footprint Bloat:} Packaging Python, scientific libraries, and web-based UI runtimes adds hundreds of megabytes to gigabytes of disk footprint and multi-second cold starts before loading model weights.
+\end{itemize}
+
+In this paper, we present the native systems architecture of \textbf{Speech Bridge}, written in 12,773 lines of code (LOC) of pure Rust~\cite{matsakis2014rust,balasubramanian2017system} across 17 modules, compiling with \texttt{opt-level="z"}, link-time optimization (LTO), and symbol stripping into a \textbf{730,624-byte (713.5\,KB)} native Win32 GUI executable (\texttt{speech-bridge.exe}) and a \textbf{660,992-byte (645.5\,KB)} CLI benchmark harness (\texttt{speech-bench.exe}). Our contributions are:
+\begin{enumerate}
+    \item \textbf{Portable Zero-Python GPU Orchestration \& CPU Fallback:} Dynamic Win32 \texttt{LoadLibraryW} bindings to \texttt{sherpa-onnx-c-api.dll}~\cite{sherpaonnx2024} plus local CUDA 12 / cuDNN 9 DLLs and isolated \texttt{llama-server}~\cite{llamacpp2024} / \texttt{whisper-server} sidecars, requiring zero system CUDA Toolkit installation while preserving graceful fallback to CPU ONNX or Windows 11 Live Captions.
+    \item \textbf{Zero-Allocation Real-Time Audio \& Multi-Mic Switching:} Stack-allocated \texttt{[i16; 512]} WASAPI capture frames, simultaneous multi-microphone switching based on Signal-to-Noise Ratio (SNR) with smooth crossfade and hysteresis, and a 24-band Goertzel frequency analyzer~\cite{goertzel1958algorithm} running lock-free from the OS audio callback.
+    \item \textbf{Deterministic Hot-Path Memory Reuse:} Elimination of per-decode heap allocations ($\sim$1.9\,MB/s churn) and 30\,Hz UI string clones via persistent scratch buffers, in-place overlap trims, and fixed-size ring buffers.
+    \item \textbf{Empirical Laptop GPU \& Rust-vs.-Python Profiling:} Measured VRAM, power, thermal, cold-start, host RAM, and p99 audio-callback latency comparing our Rust orchestrator directly against a Python 3.14 wrapper loading the same ONNX/CUDA library on an RTX 3050 6\,GB laptop.
+\end{enumerate}
+
+\section{System Architecture and Portable Runtime}
+Speech Bridge is structured as a single Rust library crate (\texttt{speech\_bridge}) shared identically between the interactive Win32 GDI GUI (\texttt{speech-bridge.exe}) and the deterministic offline benchmark CLI (\texttt{speech-bench.exe}). Table~\ref{tab:modules} summarizes the module decomposition and code size in Lines of Code (LOC).
+
+\begin{table}[t]
+\centering
+\caption{Speech Bridge Rust crate module breakdown (total 12,773 Lines of Code [LOC]; release GUI binary 713.5\,KB).}
+\label{tab:modules}
+\resizebox{\columnwidth}{!}{%
+\begin{tabular}{@{}lrl@{}}
+\toprule
+\textbf{Module} & \textbf{Lines (LOC)} & \textbf{Systems Responsibility} \\
+\midrule
+\texttt{ui.rs} & 3,342 & Double-buffered Win32 GDI HUD, zero-clone telemetry \\
+\texttt{tts.rs} & 1,756 & Piper/WinRT TTS, \texttt{TtsEchoGate}, \texttt{TtsWordTracker} \\
+\texttt{sherpa\_ffi.rs} & 1,530 & Dynamic \texttt{LoadLibraryW} C-API FFI, RAII wrappers \\
+\texttt{speech\_bench.rs} & 1,088 & CLI runner for automated SNR benchmark sweeps \\
+\texttt{llm\_polish.rs} & 909 & \texttt{llama-server} CUDA IPC, edit guard, prosody beats \\
+\texttt{meter.rs} & 896 & Multi-mic WASAPI, active-SNR switch, Goertzel bands \\
+\texttt{bench.rs} & 857 & Calibrated WAV+noise mixer, WER/CER/flicker engine \\
+\texttt{stt.rs} & 713 & Warm GPU model controller \& engine hot-switching \\
+\texttt{stream\_decoder.rs} & 650 & Zero-alloc streaming FIFO, VAD, \texttt{LocalAgreement-2} \\
+\texttt{whisper\_gpu.rs} & 274 & Persistent \texttt{whisper-server} CUDA/CPU HTTP client \\
+Other (7 modules) & 758 & \texttt{denoise.rs}, \texttt{live\_captions.rs}, \texttt{win\_util.rs}, \texttt{main.rs} \\
+\bottomrule
+\end{tabular}}
+\end{table}
+
+\subsection{Portable CUDA DLL Resolution via Dynamic FFI}
+Rather than statically linking C++ ONNX Runtime libraries or requiring system-wide environment variables, \texttt{src/sherpa\_ffi.rs} resolves portable runtime directories relative to the executable (\texttt{runtime/sherpa-cuda/lib}, \texttt{runtime/whisper-cuda}, \texttt{runtime/llama-cuda}) and invokes Win32 \texttt{SetDllDirectoryW} followed by \texttt{LoadLibraryW} and \texttt{GetProcAddress}. Every C-API model, denoiser, and VAD configuration struct is declared \texttt{\#[repr(C)]} to match \texttt{sherpa-onnx} v2.0.1 bit-for-bit, wrapped in safe RAII Rust handles that deterministically invoke \texttt{FreeLibrary} and native C destructors on \texttt{Drop}. This makes the entire application folder xcopy-portable across Windows 11 machines with standard NVIDIA drivers.
+
+\subsection{Warm Model Retention and Isolated Sidecar IPC}
+Loading NVIDIA Parakeet TDT 0.6B FP16 (built on the Token-and-Duration Transducer~\cite{xu2023tdt}) and Qwen2.5-1.5B-Instruct Q4\_K\_M~\cite{yang2024qwen25} onto GPU takes several seconds. \texttt{src/stt.rs} keeps loaded GPU models resident across start/stop toggles and engine switches. For \texttt{llama-server.exe} and \texttt{whisper-server.exe}, Speech Bridge spawns headless child processes with \texttt{CREATE\_NO\_WINDOW} on dynamically bound ephemeral loopback ports (\texttt{127.0.0.1:<port>}), communicating via raw zero-dependency \texttt{std::net::TcpStream} HTTP/1.1 requests. Avoiding heavy async HTTP crates (e.g., \texttt{reqwest}, \texttt{tokio}) keeps compile times and binary size minimal.
+
+\subsection{CPU-Only Baselines and Graceful Fallback}
+Not every laptop includes a discrete NVIDIA GPU, so Speech Bridge is designed to degrade gracefully rather than fail at dynamic-link load time. However, our empirical evaluation highlights sharp architectural trade-offs among CPU-only alternatives (Table~\ref{tab:cpu-tradeoffs}):
+\begin{itemize}
+    \item \textbf{Windows 11 Live Captions (\texttt{src/live\_captions.rs}):} Accessed via Windows UI Automation, Microsoft's built-in CPU captioner works reliably in quiet offices with zero extra model downloads. Its critical limitation is opacity: it runs as a closed OS black box with no access to raw microphone audio, no neural speech enhancement, no customizable VAD hangover, and no speaker clustering. In loud cafes, restaurants, or overlapping group chatter, it rapidly collapses into garbled fragments or drops speech entirely.
+    \item \textbf{Legacy Whisper \texttt{base.en} CPU (\texttt{whisper-server}):} Provides open local control over audio input, but CPU decoding averages \textbf{934\,ms} per partial window on an i5-13420H (lagging conversational cadence) and hits \textbf{80.0\% WER} under $-5$\,dB competing cafe babble.
+    \item \textbf{ONNX CPU Fallback:} When CUDA initialization fails, \texttt{sherpa\_ffi.rs} falls back cleanly to ONNX CPU execution on the same binary, preserving the full denoiser and VAD pipeline at higher latency.
+\end{itemize}
+
+\begin{table}[t]
+\centering
+\caption{Architectural trade-offs between CPU-only captioning baselines and Speech Bridge's GPU-accelerated pipeline.}
+\label{tab:cpu-tradeoffs}
+\resizebox{\columnwidth}{!}{%
+\begin{tabular}{@{}llll@{}}
+\toprule
+\textbf{Backend} & \textbf{Hardware} & \textbf{Key Strength} & \textbf{Primary Limitation} \\
+\midrule
+Win11 Live Captions & CPU (OS) & Quiet-room accuracy, 0\,MB setup & Black-box; collapses in loud rooms \\
+Whisper \texttt{base.en} & CPU & Open local audio control & 934\,ms infer; 80\% $-5$\,dB babble WER \\
+ONNX CPU Fallback & CPU & Full DNS + VAD without GPU & Higher decode latency than CUDA \\
+Parakeet 0.6B FP16 & RTX 3050 & 238\,ms infer; 5.8\% 0\,dB WER & Requires 2.3\,GB CUDA VRAM \\
+\bottomrule
+\end{tabular}}
+\end{table}
+
+\section{Zero-Allocation Real-Time Audio Engineering}
+Figure~\ref{fig:memory-flow} shows the threading model and lock-free data flow from OS WASAPI callbacks to the Win32 GDI UI thread.
+
+\begin{figure*}[t]
+\centering
+\begin{tikzpicture}[
+    node distance=0.55cm and 0.7cm,
+    stage/.style={rectangle, rounded corners=3pt, draw=#1, fill=#1!8, thick, align=center, minimum height=0.9cm, inner sep=5pt, font=\footnotesize},
+    mem/.style={rectangle, draw=black!50, fill=codebg, dashed, align=center, inner sep=3pt, font=\scriptsize\ttfamily},
+    arr/.style={-{Latex[length=2mm]}, thick, draw=black!75}
+]
+\node[stage=cblue] (wasapi) {\textbf{WASAPI Callbacks}\\(1..N Mics via \texttt{cpal})\\Real-time OS thread};
+\node[stage=cteal, right=0.95cm of wasapi] (mux) {\textbf{Active-SNR Mux}\\16-samp crossfade\\250\,ms hysteresis};
+\node[stage=cteal, right=0.95cm of mux] (dec) {\textbf{StreamDecoder}\\O(1) GTCRN/DPDF8\\Silero VAD + LA-2};
+\node[stage=cpurple, right=0.95cm of dec] (gpu) {\textbf{GPU Backends}\\Parakeet FFI (CUDA)\\Qwen2.5 HTTP (CUDA)};
+\node[stage=camber, right=0.95cm of gpu] (ui) {\textbf{Win32 GDI UI}\\Double-buffered\\30\,Hz \texttt{health\_buf}};
+
+\node[mem, below=0.35cm of wasapi] (m1) {[i16; 512] stack\\0 heap allocs};
+\node[mem, below=0.35cm of mux] (m2) {SyncSender<AudioFrame>\\AtomicBool EchoGate};
+\node[mem, below=0.35cm of dec] (m3) {[f32; 512] pre-roll\\asr\_scratch + copy\_within};
+\node[mem, below=0.35cm of gpu] (m4) {3.4\,GB / 6.14\,GB VRAM\\Warm resident models};
+\node[mem, below=0.35cm of ui] (m5) {BeginPaint / EndPaint\\0 String clones/tick};
+
+\draw[arr] (wasapi) -- (mux);
+\draw[arr] (mux) -- (dec);
+\draw[arr] (dec) -- (gpu);
+\draw[arr] (gpu) -- (ui);
+\end{tikzpicture}
+\caption{Zero-allocation threading and memory ownership pipeline in Speech Bridge. Real-time WASAPI audio callbacks emit stack-allocated \texttt{[i16; 512]} frames across bounded channels into reusable scratch buffers, avoiding heap churn and lock contention across the 32\,ms audio cadence.}
+\label{fig:memory-flow}
+\end{figure*}
+
+\subsection{Lock-Free Multi-Mic WASAPI Capture}
+In \texttt{src/meter.rs}, each selected input device runs a dedicated \texttt{cpal} WASAPI capture stream resampled to 16\,kHz mono. Earlier prototypes sent heap-allocated \texttt{Vec<i16>} buffers over a channel inside the real-time OS audio callback, an anti-pattern that risks allocator lock contention and audio dropouts. We replaced this with a fixed stack-allocated frame type:
+\begin{lstlisting}
+pub type AudioFrame = [i16; 512]; // 32 ms @ 16 kHz
+// Sent via bounded SyncSender<AudioFrame> (0 heap allocs)
+\end{lstlisting}
+For each 32\,ms frame, simultaneous microphones estimate signal loudness via \textbf{Root Mean Square (RMS)} energy and track an adaptive background noise floor to compute live \textbf{Signal-to-Noise Ratio (SNR)}, the ratio of speech energy to ambient noise in decibels. The multiplexer routes whichever microphone currently has the highest SNR into the decoder, applying a 16-sample (1\,ms) linear \textbf{crossfade} (a smooth amplitude ramp between the outgoing and incoming signals that prevents audible switching clicks) and a 250\,ms \textbf{hysteresis (hangover) window} that briefly holds the active microphone so rapid background chatter cannot cause back-and-forth toggling.
+
+To power the live acoustic visualizer without linking an external Fast Fourier Transform (FFT) library, a 24-band \textbf{Goertzel filter bank}~\cite{goertzel1958algorithm} computes narrowband energy at 24 logarithmically spaced frequencies in $O(24 \cdot N)$ scalar arithmetic. Cross-thread signaling for \texttt{TtsEchoGate} and \texttt{SpeechActivity} relies solely on lock-free \texttt{AtomicBool} and \texttt{AtomicU64} variables with \texttt{Acquire}/\texttt{Release} memory ordering.
+
+\subsection{Hot-Path Memory Reuse and Real-Time Determinism}
+To maintain deterministic frame timing across long multi-hour conversations, we eliminated all recurring heap allocations along the real-time audio, decoding, and rendering hot paths:
+\begin{itemize}
+    \item \textbf{Reusable ASR Scratch Buffer:} In \texttt{src/stream\_decoder.rs}, per-decode \texttt{Vec<f32>} allocations ($\sim$640\,KB $\times$ 3\,Hz $\approx$ 1.9\,MB/s churn) were replaced with a persistent \texttt{asr\_scratch: Vec<f32>} populated in place via \texttt{prepare\_asr\_audio\_into}, while 0.8\,s continuation overlaps are shifted in place with \texttt{copy\_within}.
+    \item \textbf{Fixed Ring Pre-Roll \& In-Place Denoising:} The 320\,ms pre-speech buffer uses fixed \texttt{[f32; 512]} stack arrays, and streaming neural denoisers write directly into caller-owned \texttt{\&mut [f32; 512]} slices (\texttt{enhance\_stream\_chunk\_into}).
+    \item \textbf{Zero-Clone 30\,Hz UI Ticks:} \texttt{src/ui.rs} formats the acoustic health telemetry into a reusable \texttt{health\_buf: String} (\texttt{clear()} + \texttt{write!}), eliminating per-frame string allocations inside the 30\,Hz Win32 \texttt{WM\_PAINT} double-buffered rendering loop.
+\end{itemize}
+
+\section{GPU Profiling and Rust-vs.-Python Evaluation}
+We profiled Speech Bridge on an Intel Core i5-13420H (8C/12T, 16\,GB RAM) laptop equipped with an \textbf{NVIDIA GeForce RTX 3050 6\,GB Laptop GPU} (CUDA 13.3 driver, portable CUDA 12.4 / cuDNN 9 runtime DLLs).
+
+\begin{figure}[t]
+\centering
+\begin{tikzpicture}
+\begin{axis}[
+    ybar stacked,
+    width=\linewidth,
+    height=4.6cm,
+    bar width=22pt,
+    ylabel={VRAM Footprint (GB)},
+    ymin=0, ymax=6.5,
+    symbolic x coords={Parakeet Only, Parakeet + LLM, GPU Budget},
+    xtick=data,
+    xticklabel style={font=\scriptsize},
+    ylabel style={font=\footnotesize},
+    legend style={at={(0.5,1.03)}, anchor=south, legend columns=2, font=\scriptsize, draw=none},
+    grid=major,
+    grid style={dashed, gray!30}
+]
+\addplot+[fill=cblue!70, draw=cblue] coordinates {(Parakeet Only,2.26) (Parakeet + LLM,2.26) (GPU Budget,0)};
+\addplot+[fill=cpurple!70, draw=cpurple] coordinates {(Parakeet Only,0) (Parakeet + LLM,1.14) (GPU Budget,0)};
+\addplot+[fill=cteal!45, draw=cteal] coordinates {(Parakeet Only,0) (Parakeet + LLM,0) (GPU Budget,6.14)};
+\legend{Parakeet FP16 + VAD/DNS/Spk, Qwen2.5-1.5B Q4\_K\_M, RTX 3050 6\,GB Capacity}
+\end{axis}
+\end{tikzpicture}
+\caption{Verified \texttt{nvidia-smi} VRAM footprint on an RTX 3050 6\,GB Laptop GPU. Even with all five neural models resident simultaneously (3.40\,GB), 2.74\,GB of VRAM headroom remains free.}
+\label{fig:vram}
+\end{figure}
+
+\subsection{GPU Memory, Power, and Thermal Footprint}
+Running Parakeet TDT 0.6B FP16 CUDA alone consumes \textbf{2.26\,GB VRAM}, $\sim$31\% GPU utilization, and \textbf{$\sim$9.6\,W} at 62\,$^\circ$C (less than a fifth of the RTX 3050's thermal design power). Adding the resident Qwen2.5-1.5B-Instruct Q4\_K\_M CUDA server brings total VRAM to \textbf{$\sim$3.40\,GB} (55\% of 6.14\,GB capacity, Figure~\ref{fig:vram}), while adding only $\sim$120\,ms asynchronous post-correction latency per finalized sentence (Table~\ref{tab:sys-profile}).
+
+\begin{table}[t]
+\centering
+\caption{Measured systems resource profile on i5-13420H + RTX 3050 6\,GB Laptop GPU.}
+\label{tab:sys-profile}
+\resizebox{\columnwidth}{!}{%
+\begin{tabular}{@{}lr@{}}
+\toprule
+\textbf{Systems Metric} & \textbf{Measured Value} \\
+\midrule
+Release GUI binary (\texttt{speech-bridge.exe}) & 713.5\,KB (730,624\,B) \\
+Release CLI benchmark (\texttt{speech-bench.exe}) & 645.5\,KB (660,992\,B) \\
+Audio callback heap allocations & 0 allocs / 32\,ms frame \\
+Parakeet FP16 CUDA VRAM / Power / Temp & 2.26\,GB / 9.6\,W / 62\,$^\circ$C \\
+Parakeet + Qwen2.5-1.5B Q4 CUDA VRAM & $\sim$3.40\,GB / 6.14\,GB \\
+Avg ASR inference (Parakeet \texttt{OFF} / \texttt{GTCRN}) & 238\,ms / 353\,ms \\
+Qwen2.5-1.5B phonetic polish latency & $\sim$120\,ms / sentence \\
+Unit test suite (\texttt{cargo test}) & 5/5 pass in $<10$\,ms \\
+\bottomrule
+\end{tabular}}
+\end{table}
+
+\subsection{Apples-to-Apples Rust vs.\ Python Orchestration Benchmark}
+To quantify the orchestration overhead of Python versus pure Rust without confounding differences in neural-network kernels, we built a minimal Python 3.14 wrapper (\texttt{sounddevice} + \texttt{numpy} + \texttt{ctypes}) that loads the \emph{exact same} portable \texttt{sherpa-onnx-c-api.dll} on the same i5-13420H Windows 11 laptop and executes the same 32\,ms RMS + 24-band Goertzel audio callback under concurrent background object/GC churn mimicking live transcript and UI updates.
+
+\begin{table}[t]
+\centering
+\caption{Measured Rust vs.\ Python 3.14 orchestration overhead on the same laptop and identical \texttt{sherpa-onnx} DLL (excluding shared model weights).}
+\label{tab:rust-vs-py}
+\resizebox{\columnwidth}{!}{%
+\begin{tabular}{@{}lrrr@{}}
+\toprule
+\textbf{Systems Metric} & \textbf{Rust Native} & \textbf{Python 3.14} & \textbf{Speedup / Ratio} \\
+\midrule
+Cold-start median (5 runs) & \textbf{16.5\,ms} & 467.7\,ms & \textbf{28.3$\times$ faster} \\
+First-launch cold start & \textbf{150.3\,ms} & 2,674.6\,ms & \textbf{17.8$\times$ faster} \\
+Orchestrator disk footprint & \textbf{0.70\,MB} & 283.9\,MB* & \textbf{405$\times$ smaller} \\
+Wrapper-only host RAM (RSS) & --$^\dagger$ & 38.4\,MB & (before models/GUI) \\
+Audio DSP exec (p50 / p99) & \textbf{0.023 / 0.031\,ms} & 0.49 / 1.72\,ms & \textbf{55$\times$ faster (p99)} \\
+Live WASAPI callback jitter (p99) & \textbf{0 allocs} & 26.81\,ms (max 37.7) & exceeds 32\,ms frame \\
+\bottomrule
+\multicolumn{4}{l}{\scriptsize *Python 3.14 base + \texttt{numpy}/\texttt{sounddevice} only (before PyTorch/Qt/Electron).}\\
+\multicolumn{4}{l}{\scriptsize $^\dagger$\texttt{speech-bridge.exe} auto-preloads Parakeet FP16 host tensors (1.61\,GB total RSS).}
+\end{tabular}}
+\end{table}
+
+As shown in Table~\ref{tab:rust-vs-py}, even a stripped-down Python wrapper without PyTorch or a GUI framework incurs a \textbf{28.3$\times$ slower cold start} (467.7\,ms median; 2.67\,s first launch), \textbf{405$\times$ larger orchestrator disk footprint} (283.9\,MB vs.\ 0.70\,MB), and \textbf{55$\times$ slower p99 DSP execution} inside the 32\,ms audio callback (1.72\,ms vs.\ 0.031\,ms). Under concurrent GC/string churn, Python's live WASAPI callback interval jitter reached \textbf{26.81\,ms at p99} and \textbf{37.68\,ms max} (exceeding an entire 32\,ms audio frame), whereas Rust completes full 512-sample RMS and 24-band Goertzel processing in \textbf{0.031\,ms at p99} ($<0.1\%$ of the frame budget) with zero heap allocations.
+
+\section{Conclusion}
+We presented the pure-Rust systems architecture of \textbf{Speech Bridge}, demonstrating that a five-model real-time speech stack can be orchestrated natively in a 714\,KB Windows binary with zero Python dependencies, zero system CUDA installation, graceful CPU fallback, and zero audio-callback heap allocations. Fitting comfortably inside 3.4\,GB VRAM and $\sim$9.6\,W GPU power while outperforming an equivalent Python wrapper by $28\times$ in cold start and $55\times$ in p99 audio-frame execution, this architecture establishes a practical blueprint for portable, privacy-preserving edge AI desktop instruments.
+
+\section*{Acknowledgment}
+We thank the CymaSpace community\footnote{\url{https://cymaspace.github.io/Website/}} for ongoing feedback on Deaf-led assistive technology design, and the PDX Hackerspace (Pdxhacker) community\footnote{\url{https://pdxhackerspace.org/}} for live-testing early prototypes during \emph{The Haptic Petting Zoo} project.\footnote{\url{https://dillonsimeone.com/Projects/HapticPettingZoo/index.html}}
+
+\bibliographystyle{IEEEtran}
+\bibliography{references}
+
+\end{document}
