@@ -6,6 +6,14 @@ import shutil
 
 Import("env")
 
+# The uploader isolates UART builds so they cannot replace USB firmware.
+if os.environ.get("EMBER_UART_BOOT") == "1":
+    flags = env.GetProjectOption("build_flags")
+    if isinstance(flags, str):
+        flags = flags.splitlines()
+    env.Replace(BUILD_FLAGS=[flag.replace("ARDUINO_USB_CDC_ON_BOOT=1", "ARDUINO_USB_CDC_ON_BOOT=0")
+                             for flag in flags])
+
 project_dir = env.subst("$PROJECT_DIR")
 repo_dir = os.path.abspath(os.path.join(project_dir, ".."))
 src_dir = os.path.join(repo_dir, "web_ui")
@@ -28,6 +36,10 @@ def _write_gz_if_changed(src_file, gz_dst_file):
         return
     with open(src_file, "rb") as f:
         raw = f.read()
+    if os.path.basename(src_file) == "index.html":
+        with open(os.path.join(src_dir, "response.js"), "rb") as response:
+            raw = raw.replace(b'<script src="response.js"></script>',
+                              b"<script>" + response.read() + b"</script>")
     buf = io.BytesIO()
     with gzip.GzipFile(fileobj=buf, mode="wb", compresslevel=9, mtime=0) as gz:
         gz.write(raw)
@@ -59,6 +71,8 @@ def sync_webui(*args, **kwargs):
         target_root = dst_dir if rel == "." else os.path.join(dst_dir, rel)
         os.makedirs(target_root, exist_ok=True)
         for fname in files:
+            if fname == "response.js":
+                continue  # Inlined into the compressed portal above.
             src_path = os.path.join(root, fname)
             if fname.endswith((".html", ".json")):
                 _write_gz_if_changed(src_path, os.path.join(target_root, fname + ".gz"))

@@ -21,23 +21,20 @@
         href="https://fonts.googleapis.com/css2?family=Share+Tech+Mono&family=Space+Mono:ital,wght@0,400;0,700;1,400;1,700&display=swap"
         rel="stylesheet">
     <link rel="stylesheet" href="style.css">
+    <link rel="stylesheet" href="panels.css">
 </head>
 
 <body>
 
-    <div class="scanline"></div>
-    <div class="blueprint-border"></div>
+
 
     <!-- Drawing Title Block -->
     <header>
         <div class="title-block">
             <div class="drawing-number">DWG-2026-LBAT-01</div>
-            <h1>LIGHT BATON PARAMETRIC CONFIGURATOR</h1>
+            <h1>LIGHT BATON</h1>
         </div>
-        <div style="font-size: 0.75rem; text-align: right; line-height: 1.4;">
-            <div>SCALE: <span style="color: var(--bp-accent);">1.00 : 1</span></div>
-            <div>UNIT: <span style="color: var(--bp-accent);">METRIC (MM)</span></div>
-        </div>
+        <span class="unit-note">Parametric configurator &nbsp; / &nbsp; mm</span>
     </header>
 
     <!-- Main Workspace -->
@@ -45,18 +42,18 @@
         <!-- Left Panel: Component Parameters -->
         <div class="panel">
             <div class="panel-header">
-                <span class="panel-title">1. Component Parameters</span>
+                <span class="panel-title">Baton design</span>
             </div>
             <div class="panel-content">
                 <!-- Piece Navigation Tabs -->
                 <div class="tab-container">
-                    <button class="tab-btn active" id="tab-btn-rod" onclick="switchTab('rod')">ROD</button>
-                    <button class="tab-btn" id="tab-btn-guard" onclick="switchTab('guard')">GUARD</button>
-                    <button class="tab-btn" id="tab-btn-cylinder" onclick="switchTab('cylinder')">CYLINDER</button>
-                    <button class="tab-btn" id="tab-btn-rings" onclick="switchTab('rings')">RINGS</button>
-                    <button class="tab-btn" id="tab-btn-led" onclick="switchTab('led')">LED</button>
-                    <button class="tab-btn" id="tab-btn-screws" onclick="switchTab('screws')">SCREWS</button>
-                    <button class="tab-btn" id="tab-btn-handle" onclick="switchTab('handle')">HANDLE</button>
+                    <button class="tab-btn active" id="tab-btn-rod" onclick="switchTab('rod')">Rod</button>
+                    <button class="tab-btn" id="tab-btn-led" onclick="switchTab('led')">LEDs</button>
+                    <button class="tab-btn" id="tab-btn-handle" onclick="switchTab('handle')">Handle</button>
+                    <button class="tab-btn" id="tab-btn-guard" onclick="switchTab('guard')">Guard</button>
+                    <button class="tab-btn" id="tab-btn-cylinder" onclick="switchTab('cylinder')">Cylinders</button>
+                    <button class="tab-btn" id="tab-btn-rings" onclick="switchTab('rings')">Rings</button>
+                    <button class="tab-btn" id="tab-btn-screws" onclick="switchTab('screws')">Screws</button>
                 </div>
 
                 <!-- ROD TAB -->
@@ -82,6 +79,8 @@
                 <div id="tab-guard" class="tab-content-panel">
                     <div class="control-group">
                         <div class="control-group-title">Guard / Sled Housing</div>
+                        <label class="tool-option" for="railGap">Lid clearance per side<output id="railGapValue"></output></label>
+                        <input id="railGap" type="range" min="0.15" max="0.5" step="0.05">
                         <div class="param-row" data-param="guardWall">
                             <div class="param-info"><span class="param-label">Guard Wall Thickness</span><span
                                     class="param-value"><input type="number" id="val-guardWall" class="param-num-input"
@@ -95,26 +94,32 @@
                             <input type="range" id="input-guardLength" min="90" max="180" step="1" value="115">
                         </div>
                     </div>
-                    <div class="control-group" style="margin-top: 15px;">
-                        <div class="control-group-title">Packaged Electronics (Fixed Size)</div>
+                    <details>
+                        <summary>Electronics dimensions</summary>
                         <div style="font-size: 0.75rem; color: rgba(255,255,255,0.7); line-height: 1.5; padding: 5px;">
                             <div style="margin-bottom: 4px;">• <strong>18650 Battery Holder</strong>: 22 &times; 75 &times; 24 mm</div>
                             <div style="margin-bottom: 4px;">• <strong>LIPO USB-C Charger</strong>: 17 &times; 28 &times; 4 mm</div>
                             <div style="margin-bottom: 4px;">• <strong>ESP32 C3 Supermini</strong>: 19 &times; 23 &times; 4 mm</div>
                             <div style="margin-bottom: 4px;">• <strong>Motor Driver Board</strong>: 25 &times; 22 &times; 8 mm</div>
                             <div style="margin-bottom: 4px;">• <strong>MPU 6500 IMU</strong>: 16 &times; 27 &times; 4 mm</div>
-                            <div style="margin-bottom: 4px;">• <strong>Coin Vibration Cells (x2)</strong>: 11 mm &Oslash; &times; 3 mm</div>
+                            <div style="margin-bottom: 4px;">• <strong>Coin Vibration Cells (x2)</strong>: 10 mm &Oslash; &times; 3 mm</div>
                             <div>• <strong>Power Switch</strong>: 9 &times; 15 &times; 20 mm</div>
                         </div>
-                    </div>
+                    </details>
                 </div>
 
                 <!-- CYLINDER TAB -->
                 <div id="tab-cylinder" class="tab-content-panel">
                     <div class="control-group">
                         <div class="control-group-title">Transparent Cylinders</div>
+                        <div class="param-row" data-param="finGap">
+                            <div class="param-info"><span class="param-label">Fin to rod clearance</span>
+                                <span class="param-value"><input type="number" id="val-finGap" class="param-num-input"
+                                    min="0" max="0.6" step="0.1" value="0.0"> mm</span></div>
+                            <input type="range" id="input-finGap" min="0" max="0.6" step="0.1" value="0">
+                        </div>
                         <div class="param-row" data-param="cylLedGap">
-                            <div class="param-info"><span class="param-label">Cylinder-LED Radial Gap</span><span
+                            <div class="param-info"><span class="param-label">Connector Wall Allowance</span><span
                                     class="param-value"><input type="number" id="val-cylLedGap" class="param-num-input"
                                         step="any" value="2.0"> mm</span></div>
                             <input type="range" id="input-cylLedGap" min="1.5" max="5.0" step="0.1" value="2.0">
@@ -145,6 +150,13 @@
                 <div id="tab-rings" class="tab-content-panel">
                     <div class="control-group">
                         <div class="control-group-title">Connector Ring Profile</div>
+                        <label class="tool-option">Surface
+                            <select id="ringTexture">
+                                <option value="smooth">Smooth</option>
+                                <option value="diamond">Diamond bumps</option>
+                                <option value="spiral">Spiral ribs</option>
+                            </select>
+                        </label>
                         <div class="param-row" data-param="ringHeight">
                             <div class="param-info"><span class="param-label">Ring Height</span><span
                                     class="param-value"><input type="number" id="val-ringHeight" class="param-num-input"
@@ -229,6 +241,13 @@
                 <div id="tab-handle" class="tab-content-panel">
                     <div class="control-group">
                         <div class="control-group-title">Handle & Pommel</div>
+                        <label class="tool-option">Surface
+                            <select id="handleTexture">
+                                <option value="smooth">Smooth</option>
+                                <option value="diamond">Diamond bumps</option>
+                                <option value="spiral">Spiral ribs</option>
+                            </select>
+                        </label>
                         <div class="param-row" data-param="handleLength">
                             <div class="param-info"><span class="param-label">Handle Length</span><span
                                     class="param-value"><input type="number" id="val-handleLength" class="param-num-input"
@@ -254,143 +273,214 @@
             <svg id="dimensions-overlay"></svg>
         </div>
 
-        <!-- Right Panel: Diagnostics, Visibility & Export -->
-        <div class="panel panel-right">
-            <div class="panel-header">
-                <span class="panel-title">2. Draw & Spec Sheet</span>
-            </div>
+        <aside class="panel panel-right">
+            <div class="panel-header"><span class="panel-title">Assembly</span></div>
             <div class="panel-content">
-                <!-- Visibilities -->
-                <div class="control-group">
-                    <div class="control-group-title">Assembly Elements</div>
-                    <div class="toggle-row">
-                        <span>Central Rod</span>
-                        <input type="checkbox" id="show-rod" checked>
+                <nav id="workspace-nav" aria-label="Assembly tools">
+                    <button aria-controls="preview" aria-pressed="true">Preview</button>
+                    <button aria-controls="print" aria-pressed="false">Print</button>
+                    <button aria-controls="tab-tools" aria-pressed="false">Jigs</button>
+                </nav>
+                <section id="preview">
+                    <div class="btn-group modes">
+                        <button class="btn active" id="btn-blueprint-mode">Blueprint</button>
+                        <button class="btn" id="btn-render-mode">Neon render</button>
                     </div>
-                    <div class="toggle-row">
-                        <span>Guard / Housing</span>
-                        <input type="checkbox" id="show-guard" checked>
-                    </div>
-                    <div class="toggle-row">
-                        <span>Electronics Sled</span>
-                        <input type="checkbox" id="show-sled" checked>
-                    </div>
-                    <div class="toggle-row">
-                        <span>Transparent Cylinders</span>
-                        <input type="checkbox" id="show-cylinders" checked>
-                    </div>
-                    <div class="toggle-row">
-                        <span>Connector Rings</span>
-                        <input type="checkbox" id="show-rings" checked>
-                    </div>
-                    <div class="toggle-row">
-                        <span>Decorative Ridges</span>
-                        <input type="checkbox" id="show-ridges" checked>
-                    </div>
-                    <div class="toggle-row">
-                        <span>LED Strips</span>
-                        <input type="checkbox" id="show-leds" checked>
-                    </div>
-                    <div class="toggle-row">
-                        <span>Handle & Pommel</span>
-                        <input type="checkbox" id="show-handle" checked>
-                    </div>
-                    <div class="toggle-row">
-                        <span>Screw Holes (Amber)</span>
-                        <input type="checkbox" id="show-screwholes">
-                    </div>
-                </div>
-
-                <!-- Display settings -->
-                <div class="control-group">
-                    <div class="control-group-title">Display Settings</div>
                     <div class="param-row" data-param="explode">
-                        <div class="param-info"><span class="param-label">Explode Assembly</span><span
+                        <div class="param-info"><span class="param-label">Explode assembly</span><span
                                 class="param-value"><input type="number" id="val-explode" class="param-num-input"
                                     step="any" value="0">%</span></div>
-                        <input type="range" id="input-explode" min="0" max="100" step="5" value="0">
+                        <input type="range" id="input-explode" min="0" max="100" step="1" value="0">
                     </div>
                     <div class="param-row" data-param="opacity">
-                        <div class="param-info"><span class="param-label">Shell Opacity</span><span
+                        <div class="param-info"><span class="param-label">Shell opacity</span><span
                                 class="param-value"><input type="number" id="val-opacity" class="param-num-input"
                                     step="any" value="80">%</span></div>
                         <input type="range" id="input-opacity" min="10" max="100" step="5" value="80">
                     </div>
 
-                    <div style="margin-top: 15px;">
-                        <span class="param-label" style="display:block; margin-bottom: 6px; font-size: 0.75rem;">Render
-                            Mode</span>
-                        <div class="btn-group">
-                            <button class="btn" id="btn-render-mode">Neon Render</button>
-                            <button class="btn active" id="btn-blueprint-mode">Blueprint</button>
-                        </div>
+                    <div id="light-settings" hidden>
+                        <label class="tool-option">LED lighting
+                            <select id="light-mode">
+                                <option value="auto">Auto</option>
+                                <option value="on">On</option>
+                                <option value="off">Off</option>
+                            </select>
+                        </label>
+                        <label class="tool-option">Effect
+                            <select id="led-effect">
+                                <option value="solid">Solid</option>
+                                <option value="rainbow">Moving rainbow</option>
+                                <option value="pulse">Breathe</option>
+                                <option value="chase">Comet</option>
+                            </select>
+                        </label>
+                        <label class="tool-option">LED color
+                            <input id="led-color" type="color" value="#28ffc3">
+                        </label>
+                        <label class="tool-option" for="led-brightness">Brightness
+                            <output id="brightness-value" for="led-brightness">80%</output>
+                        </label>
+                        <input type="range" id="led-brightness" min="0" max="100" value="80">
+                        <label class="tool-option">Preview LEDs / m
+                            <select id="led-density">
+                                <option>30</option><option selected>60</option><option>96</option><option>144</option>
+                            </select>
+                        </label>
+                        <output id="light-status"></output>
                     </div>
-                </div>
-
-                <!-- Specs -->
-                <div class="control-group">
-                    <div class="control-group-title">Calculated Dimensions</div>
+                    <h2>Visible parts</h2>
+                    <div class="visibility-list">
+                    <label class="toggle-row">
+                        <span>Rod</span>
+                        <input type="checkbox" id="show-rod" checked>
+                    </label>
+                    <label class="toggle-row">
+                        <span>Guard</span>
+                        <input type="checkbox" id="show-guard" checked>
+                    </label>
+                    <label class="toggle-row">
+                        <span>Electronics</span>
+                        <input type="checkbox" id="show-sled" checked>
+                    </label>
+                    <label class="toggle-row">
+                        <span>Cylinders</span>
+                        <input type="checkbox" id="show-cylinders" checked>
+                    </label>
+                    <label class="toggle-row">
+                        <span>Rings</span>
+                        <input type="checkbox" id="show-rings" checked>
+                    </label>
+                    <label class="toggle-row">
+                        <span>Ridges</span>
+                        <input type="checkbox" id="show-ridges" checked>
+                    </label>
+                    <label class="toggle-row">
+                        <span>LEDs</span>
+                        <input type="checkbox" id="show-leds" checked>
+                    </label>
+                    <label class="toggle-row">
+                        <span>Handle</span>
+                        <input type="checkbox" id="show-handle" checked>
+                    </label>
+                    <label class="toggle-row">
+                        <span>Screw holes</span>
+                        <input type="checkbox" id="show-screwholes">
+                    </label>
+                    </div>
+                    <h2>Dimensions</h2>
                     <div class="spec-item">
-                        <span class="spec-label">Total Length:</span>
+                        <span class="spec-label">Length</span>
                         <span class="spec-val" id="spec-total-length">533.4 mm</span>
                     </div>
                     <div class="spec-item">
-                        <span class="spec-label">LED Section:</span>
+                        <span class="spec-label">LED section</span>
                         <span class="spec-val" id="spec-led-section">304.8 mm</span>
                     </div>
                     <div class="spec-item">
-                        <span class="spec-label">Handle Length:</span>
+                        <span class="spec-label">Grip</span>
                         <span class="spec-val" id="spec-handle-length">--- mm</span>
                     </div>
                     <div class="spec-item">
-                        <span class="spec-label">Guard OD:</span>
+                        <span class="spec-label">Guard OD</span>
                         <span class="spec-val" id="spec-guard-od">--- mm</span>
                     </div>
                     <div class="spec-item">
-                        <span class="spec-label">Cylinder Section:</span>
+                        <span class="spec-label">Cylinder</span>
                         <span class="spec-val" id="spec-cyl-section">--- mm</span>
                     </div>
                     <div class="spec-item">
-                        <span class="spec-label">Total Screws:</span>
+                        <span class="spec-label">Screws</span>
                         <span class="spec-val" id="spec-total-screws"
                             style="color: var(--bp-accent); text-shadow: 0 0 5px var(--bp-accent);">18 x M3</span>
                     </div>
 
-                    <button class="btn btn-accent" id="btn-test">Download lock test plate (STL)</button>
-                    <small id="lock-summary"></small>
-                    <small>Check both ends. Measure screw reach through trim and sleeve. Verify retention off-body before use.</small>
-                    <button class="btn btn-accent" id="btn-export-all"
-                        style="margin-bottom: 12px; font-weight: bold; background: linear-gradient(135deg, var(--bp-accent), #00f2ff); color: #000; border: none; box-shadow: 0 0 10px rgba(191, 0, 255, 0.4);">Download All (Bed Layout)</button>
-                    <button class="btn btn-accent" id="btn-export-guard"
-                        style="margin-bottom: 8px; margin-top: 0;">Export Guard STL</button>
-                    <button class="btn btn-accent" id="btn-export-covers"
-                        style="margin-bottom: 8px; margin-top: 0;">Export Covers STL</button>
-                    <button class="btn btn-accent" id="btn-export-cylinder"
-                        style="margin-bottom: 8px; margin-top: 0;">Export Cylinder STL</button>
-                    <button class="btn btn-accent" id="btn-export-ring"
-                        style="margin-bottom: 8px; margin-top: 0;">Export Ring STL</button>
-                    <button class="btn btn-accent" id="btn-export-ridges"
-                        style="margin-bottom: 8px; margin-top: 0;">Export Ridges STL</button>
-                    <button class="btn btn-accent" id="btn-export-handle" style="margin-top: 0;">Export Handle STL</button>
-                </div>
+                </section>
+                <section id="print" hidden>
+                    <h2>Export STLs</h2>
+                    <div class="export-list">
+                        <button class="btn primary" id="btn-export-all">All baton parts</button>
+                        <button class="btn" id="btn-export-guard">Guard</button>
+                        <button class="btn" id="btn-export-covers">Covers</button>
+                        <button class="btn" id="btn-export-cylinder">Cylinders</button>
+                        <button class="btn" id="btn-export-ring">Rings</button>
+                        <button class="btn" id="btn-export-ridges">Ridges</button>
+                        <button class="btn" id="btn-export-handle">Handle</button>
+                    </div>
+                    <h2>Fit samples</h2>
+                    <div class="export-list">
+                        <button class="btn" id="btn-test">Fin &amp; lock</button>
+                        <button class="btn" id="btn-railSample">Lid rails</button>
+                    </div>
+                    <p id="fit-warning" role="alert" hidden></p>
+                    <details>
+                        <summary>Fin fit &amp; assembly</summary>
+                        <p id="fin-summary"></p>
+                        <p>Try the sample over a fitted strip. If it binds on the bare rod, increase fin clearance in Cylinders.</p>
+                    </details>
+                    <details>
+                        <summary>Screws &amp; sliding lids</summary>
+                        <p id="lock-summary"></p>
+                        <p>Check screw reach through the trim and sleeve at both ends before use.</p>
+                        <p>Slide the lids from the grip end. Use one M3 screw per lid, at the bottom for the battery and the top for electronics. Pilot depth is 5 mm.</p>
+                    </details>
+                </section>
+                <section id="tab-tools" hidden>
+                    <h2>Pipe gauge</h2>
+                    <p>Clipped corner at top left. Hover to measure. Select a hole to size the rings over the LEDs.</p>
+                    <svg id="gauge-map" aria-label="Pipe gauge hole map"></svg>
+                    <output id="gauge-reading" aria-live="polite">Select a hole</output>
+                    <label class="tool-option" for="gaugeGap">Clearance per side<output id="gaugeGapValue"></output></label>
+                    <input id="gaugeGap" type="range" min="0" max="1" step="0.05" disabled>
+                    <p id="gauge-fit" aria-live="polite"></p>
+                    <div class="btn-group">
+                        <button class="btn" id="gauge-auto" disabled>Reset to auto</button>
+                        <button class="btn" id="btn-gauge">Gauge STL</button>
+                    </div>
+                    <div class="spec-item"><span>Ring opening</span><output id="ring-opening"></output></div>
+                    <div class="spec-item"><span>Across fins</span><output id="fin-span"></output></div>
+                    <details>
+                        <summary>How to measure</summary>
+                        <p>Print at 100% and verify the openings. Measure the bare rod first for Rod OD. The fins touch at zero clearance.</p>
+                        <p>With LEDs installed, find the smallest hole that slides over all strips and solder joints. Select that hole. Clearance is added on both sides. The fins still follow the bare rod. Confirm with the fin and lock sample before printing all parts.</p>
+                    </details>
+                    <h2>LED alignment</h2>
+                    <small id="guide-summary"></small>
+                        <label class="tool-option" for="guideGap">Guide clearance per side<output id="guideGapValue"></output></label>
+                        <input id="guideGap" type="range" min="0.15" max="0.5" step="0.05">
+                        <button class="btn btn-accent" id="btn-guide">Alignment collars</button>
+
+                    <small class="guide-warning">Increase rod diameter or reduce strip width to separate the lanes.</small>
+                    <details>
+                        <summary>Using the collars</summary>
+                        <p>Leave the adhesive liners on. Thread all four strips through both collars, slide them onto the rod and mark the edges. Remove the collars before bonding or soldering.</p>
+                    </details>
+                </section>
             </div>
-        </div>
+        </aside>
     </main>
 
     <!-- Footer Status -->
     <footer>
         <div class="status-left">
             <div class="status-dot"></div>
-            <span>CAD SYSTEM ENGAGED</span>
-            <span>|</span>
-            <span>MANIFOLD KERNEL LOADED</span>
+            <span>Loading geometry…</span>
         </div>
-        <div style="text-align: center; color: var(--bp-accent);">LIGHT BATON CONFIGURATOR v2026.1</div>
-        <div style="text-align: right;">COORDINATES: LOCAL GRID</div>
+        <span>Drag to orbit &nbsp; / &nbsp; Scroll to zoom &nbsp; / &nbsp; Right-drag to pan</span>
     </footer>
 
     <!-- Inline Tab Navigation -->
     <script>
+        const workspace = document.getElementById('workspace-nav');
+        workspace.addEventListener('click', event => {
+            if (!event.target.matches('button')) return;
+            for (const button of workspace.children) {
+                const selected = button === event.target;
+                button.setAttribute('aria-pressed', selected);
+                document.getElementById(button.getAttribute('aria-controls')).hidden = !selected;
+            }
+        });
+
         let currentTab = 'rod';
 
         function switchTab(tabId) {
@@ -421,6 +511,10 @@
         updateTabVisibility();
     </script>
 
+    <dialog id="redrawing" aria-labelledby="redraw-title">
+        <div id="redraw-title" role="status">Redrawing...</div>
+        <div class="redraw-spinner" aria-hidden="true"></div>
+    </dialog>
     <!-- JavaScript Module -->
     <script type="module" src="app.js"></script>
 </body>

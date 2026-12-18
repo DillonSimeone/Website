@@ -485,3 +485,35 @@ footer {
 .slider-tooltip .tooltip-desc {
     color: rgba(255, 255, 255, 0.85);
 }
+
+.tool-option {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    margin: 12px 0;
+    font-size: .82rem;
+}
+.tool-option select {
+    background: #091c34;
+    border: 1px solid var(--bp-accent);
+    padding: 6px;
+    color: white;
+}
+.tool-option output, #gauge-reading { color: var(--bp-accent); }
+#tab-tools small, #tab-guard small {
+    display: block;
+    line-height: 1.55;
+    margin: 8px 0;
+}
+#tab-tools .guide-warning { display: none; color: #ffc76c; }
+#btn-guide:disabled { opacity: .45; cursor: not-allowed; }
+#btn-guide:disabled ~ .guide-warning { display: block; }
+#gauge-map { width: 100%; display: block; margin: 14px auto; }
+#gauge-map path { fill: #123755; stroke: #51ccda; }
+#gauge-map circle { fill: #041322; stroke: #5ddde9; cursor: pointer; }
+#gauge-map circle.selected, #gauge-map circle:focus-visible {
+    fill: #6927a5;
+    stroke: white;
+    stroke-width: 2;
+}
+#gauge-reading { display: block; text-align: center; font-size: .9rem; }

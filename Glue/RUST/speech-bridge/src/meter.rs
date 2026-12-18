@@ -408,11 +408,11 @@ impl MicSignalStats {
 }
 
 /// Resamples arbitrary-channel / arbitrary-sample-rate WASAPI audio to 16 kHz mono 512-sample chunks
-/// using a boxcar anti-aliasing prefilter to prevent high-frequency noise folding into the speech band.
+/// using a one-pole prefilter when downsampling.
 struct StreamResampler {
     channels: usize,
-    step: f64,
-    frac_pos: f64,
+    src_rate: usize,
+    phase: usize, // source position in units of 1/16000 sample
     prev_sample: f32,
     mono_buf: Vec<f32>,
     chunk_buf: AudioFrame,
@@ -423,8 +423,8 @@ impl StreamResampler {
     fn new(channels: usize, src_rate: u32) -> Self {
         Self {
             channels: channels.max(1),
-            step: src_rate as f64 / SAMPLE_RATE as f64,
-            frac_pos: 0.0,
+            src_rate: src_rate.max(1) as usize,
+            phase: 0,
             prev_sample: 0.0,
             mono_buf: Vec::with_capacity(2048),
             chunk_buf: [0i16; CHUNK_SAMPLES],
@@ -433,13 +433,12 @@ impl StreamResampler {
     }
 
     fn push_f32(&mut self, input: &[f32], mut on_chunk: impl FnMut(&AudioFrame)) {
-        self.mono_buf.clear();
         let inv_ch = 1.0 / self.channels as f32;
         for frame in input.chunks_exact(self.channels) {
             let sum: f32 = frame.iter().copied().sum();
             let raw = sum * inv_ch;
             // Light 1-pole anti-aliasing prefilter when downsampling (e.g., 48k -> 16k).
-            let filt = if self.step > 1.5 {
+            let filt = if self.src_rate > 24_000 {
                 let y = 0.55 * raw + 0.45 * self.prev_sample;
                 self.prev_sample = y;
                 y
@@ -452,12 +451,11 @@ impl StreamResampler {
     }
 
     fn push_i16(&mut self, input: &[i16], mut on_chunk: impl FnMut(&AudioFrame)) {
-        self.mono_buf.clear();
         let inv_ch = 1.0 / (self.channels as f32 * 32768.0);
         for frame in input.chunks_exact(self.channels) {
             let sum: f32 = frame.iter().map(|&s| s as f32).sum();
             let raw = sum * inv_ch;
-            let filt = if self.step > 1.5 {
+            let filt = if self.src_rate > 24_000 {
                 let y = 0.55 * raw + 0.45 * self.prev_sample;
                 self.prev_sample = y;
                 y
@@ -473,23 +471,43 @@ impl StreamResampler {
         if self.mono_buf.len() < 2 {
             return;
         }
-        while (self.frac_pos as usize) + 1 < self.mono_buf.len() {
-            let idx = self.frac_pos as usize;
-            let t = (self.frac_pos - idx as f64) as f32;
+        let rate = AUDIO_SAMPLE_RATE as usize;
+        while self.phase / rate + 1 < self.mono_buf.len() {
+            let idx = self.phase / rate;
+            let t = (self.phase % rate) as f32 / SAMPLE_RATE;
             let s = self.mono_buf[idx] * (1.0 - t) + self.mono_buf[idx + 1] * t;
             self.chunk_buf[self.chunk_len] = (s.clamp(-1.0, 1.0) * 32767.0) as i16;
             self.chunk_len += 1;
-            self.frac_pos += self.step;
+            self.phase += self.src_rate;
 
             if self.chunk_len == CHUNK_SAMPLES {
                 on_chunk(&self.chunk_buf);
                 self.chunk_len = 0;
             }
         }
-        self.frac_pos -= self.mono_buf.len() as f64;
-        if self.frac_pos < 0.0 {
-            self.frac_pos = 0.0;
-        }
+        // Keep the left interpolation endpoint if the right one is in the next packet.
+        let consumed = (self.phase / rate).min(self.mono_buf.len());
+        self.mono_buf.drain(..consumed);
+        self.phase -= consumed * rate;
+    }
+}
+
+#[test]
+fn resampling_is_independent_of_packet_boundaries() {
+    let pcm: Vec<i16> = (0..16_000).map(|i| (i * 71) as i16).collect();
+    for rate in [8_000, 16_000, 44_100, 48_000, 96_000] {
+        let render = |size| {
+            let mut resampler = StreamResampler::new(1, rate);
+            let mut out = Vec::new();
+            for packet in pcm.chunks(size) {
+                resampler.push_i16(packet, |frame| out.extend_from_slice(frame));
+            }
+            out.extend_from_slice(&resampler.chunk_buf[..resampler.chunk_len]);
+            out
+        };
+        let whole = render(pcm.len());
+        assert_eq!(whole.len(), ((pcm.len() - 1) * 16_000).div_ceil(rate as usize));
+        assert_eq!(whole, render(479));
     }
 }
 
@@ -589,8 +607,9 @@ fn run_multi_mic_capture(
     let mut streams = Vec::with_capacity(devices.len());
     let mut stats = Vec::with_capacity(devices.len());
 
-    for (idx, (name, dev)) in devices.into_iter().enumerate() {
-        if let Some(s) = open_cpal_input_stream(&dev, idx, frame_tx.clone()) {
+    for (name, dev) in devices {
+        // Failed opens must not leave holes or collide with the first ESP32 slot.
+        if let Some(s) = open_cpal_input_stream(&dev, stats.len(), frame_tx.clone()) {
             streams.push(s);
             stats.push(MicSignalStats::new(name));
         }
@@ -648,6 +667,7 @@ fn run_multi_mic_capture(
     let active_mic_count = stats.len();
     let mut active_idx: usize = 0;
     let mut last_switch = Instant::now();
+    let mut last_active_frame = last_switch;
     let mut prev_tail: [i16; 16] = [0; 16];
     let mut need_crossfade = false;
 
@@ -674,7 +694,10 @@ fn run_multi_mic_capture(
             } else {
                 2.8
             };
-            if snr_db > cur_snr + switch_margin && snr_db > 3.5 && !stats[frame.mic_idx].clipping {
+            // A disconnected mic can retain a high last SNR indefinitely.
+            if last_active_frame.elapsed() >= Duration::from_millis(250)
+                || (snr_db > cur_snr + switch_margin && snr_db > 3.5 && !stats[frame.mic_idx].clipping)
+            {
                 active_idx = frame.mic_idx;
                 last_switch = Instant::now();
                 need_crossfade = true;
@@ -684,6 +707,7 @@ fn run_multi_mic_capture(
         if frame.mic_idx != active_idx {
             continue;
         }
+        last_active_frame = Instant::now();
 
         if need_crossfade {
             for i in 0..16.min(frame.pcm.len()) {

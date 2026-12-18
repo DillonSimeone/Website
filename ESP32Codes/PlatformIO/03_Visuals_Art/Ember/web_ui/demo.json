@@ -138,5 +138,25 @@
     "name": "Equalizer",
     "tags": ["audio", "spectrum"],
     "code": "// Continuous spectrum across the strip — no hard band edges.\nx = i/n;\nbIdx = x * 7;\nb1 = floor(bIdx);\nb2 = b1 + 1;\nfrac = bIdx - b1;\nlev = mix(band(b1), band(b2), frac);\nhsv(x * 0.83, 1, lev);"
-  }
+  },
+  {"name": "Tile Bloom", "code": "x = frac(i/8)*8 - 3.5;\ny = floor(frac(i/64)*8) - 3.5;\nr = (x*x+y*y)/32;\nhsv(0.78+r*0.22, 0.76, 0.1+0.7*wave(r-time(6)));", "tags": ["matrix", "static"]},
+  {"name": "Polar Silk", "code": "x = abs(frac(i/8)*8 - 3.5);\ny = floor(frac(i/64)*8)/8;\na = wave(y + 0.24*wave(x/5 + time(9)) - time(7));\nhsv(0.44+0.2*a, 0.84, 0.09+0.62*a*a);", "tags": ["matrix", "static"]},
+  {"name": "Solar Weave", "code": "x=frac(i/8); y=floor(frac(i/64)*8)/8; r=sqrt((x-0.4375)*(x-0.4375)+(y-0.4375)*(y-0.4375)); hsv(0.06+x*0.1,1,wave(x+t*0.12)*wave(y-t*0.14));", "tags": ["matrix", "static"]},
+  {"name": "Prism Steps", "code": "x=frac(i/8); y=floor(frac(i/64)*8)/8; r=sqrt((x-0.4375)*(x-0.4375)+(y-0.4375)*(y-0.4375)); hsv(floor((x+y)*4+t*1.5)/8,1,0.7);", "tags": ["matrix", "static"]},
+  {"name": "Moon Pool", "code": "x=frac(i/8); y=floor(frac(i/64)*8)/8; r=sqrt((x-0.4375)*(x-0.4375)+(y-0.4375)*(y-0.4375)); hsv(0.6+r*0.15,1,wave(r*2-t*0.24));", "tags": ["matrix", "static"]},
+  {"name": "Lanterns", "code": "x=frac(i/8); y=floor(frac(i/64)*8)/8; r=sqrt((x-0.4375)*(x-0.4375)+(y-0.4375)*(y-0.4375)); hsv(0.07+0.04*wave(y+t*0.1),1,pow(wave(x*2+t*0.16)*wave(y*2),2));", "tags": ["matrix", "static"]},
+  {"name": "Mint Rain", "code": "x=frac(i/8); y=floor(frac(i/64)*8)/8; r=sqrt((x-0.4375)*(x-0.4375)+(y-0.4375)*(y-0.4375)); hsv(0.42,1,pow(wave(y+x*x*5+t*0.6),5));", "tags": ["matrix", "static"]},
+  {"name": "Sunset", "code": "x=frac(i/8); y=floor(frac(i/64)*8)/8; r=sqrt((x-0.4375)*(x-0.4375)+(y-0.4375)*(y-0.4375)); hsv(0.86+y*0.24,1,0.45+0.5*wave(y*0.6+t*0.1));", "tags": ["matrix", "static"]},
+  {"name": "Diamond Drift", "code": "x=frac(i/8); y=floor(frac(i/64)*8)/8; r=sqrt((x-0.4375)*(x-0.4375)+(y-0.4375)*(y-0.4375)); hsv(0.5+t*0.06,1,wave((abs(x-0.5)+abs(y-0.5))*2-t*0.3));", "tags": ["matrix", "static"]},
+  {"name": "Silk Road", "code": "x=frac(i/8); y=floor(frac(i/64)*8)/8; r=sqrt((x-0.4375)*(x-0.4375)+(y-0.4375)*(y-0.4375)); hsv(x*0.7+t*0.04,1,pow(wave(y+wave(x+t*0.2)*0.4),4));", "tags": ["matrix", "static"]},
+  {"name": "Spectrum Towers", "code": "x=frac(i/8); y=floor(frac(i/64)*8)/8; r=sqrt((x-0.4375)*(x-0.4375)+(y-0.4375)*(y-0.4375)); hsv(x*0.8,1,clamp((band(x*8)-y)*8,0,1));", "tags": ["matrix", "audio"]},
+  {"name": "Bass Sun", "code": "x=frac(i/8); y=floor(frac(i/64)*8)/8; r=sqrt((x-0.4375)*(x-0.4375)+(y-0.4375)*(y-0.4375)); hsv(0.04+r*0.1,1,clamp(bass()*2-r*2,0,1));", "tags": ["matrix", "audio"]},
+  {"name": "Vocal Veil", "code": "x=frac(i/8); y=floor(frac(i/64)*8)/8; r=sqrt((x-0.4375)*(x-0.4375)+(y-0.4375)*(y-0.4375)); hsv(0.38+y*0.24,1,mid()*wave(x+y+t*0.3));", "tags": ["matrix", "audio"]},
+  {"name": "Crystal Rain", "code": "x=frac(i/8); y=floor(frac(i/64)*8)/8; r=sqrt((x-0.4375)*(x-0.4375)+(y-0.4375)*(y-0.4375)); hsv(0.56+x*0.2,1,treble()*pow(wave(y+x*x*8+t),4));", "tags": ["matrix", "audio"]},
+  {"name": "Beat Diamonds", "code": "x=frac(i/8); y=floor(frac(i/64)*8)/8; r=sqrt((x-0.4375)*(x-0.4375)+(y-0.4375)*(y-0.4375)); hsv(0.87,1,beat()*wave((abs(x-0.5)+abs(y-0.5))*2));", "tags": ["matrix", "audio"]},
+  {"name": "Pitch Beacon", "code": "x=frac(i/8); y=floor(frac(i/64)*8)/8; r=sqrt((x-0.4375)*(x-0.4375)+(y-0.4375)*(y-0.4375)); hsv(pitch()*0.8,1,vu()*clamp(1-abs(x-pitch())*4,0,1));", "tags": ["matrix", "audio"]},
+  {"name": "Stereo Petals", "code": "x=frac(i/8); y=floor(frac(i/64)*8)/8; r=sqrt((x-0.4375)*(x-0.4375)+(y-0.4375)*(y-0.4375)); hsv(0.1+x*0.5,1,band(abs(x-0.5)*14)*wave(y+t*0.2));", "tags": ["matrix", "audio"]},
+  {"name": "Level Tide", "code": "x=frac(i/8); y=floor(frac(i/64)*8)/8; r=sqrt((x-0.4375)*(x-0.4375)+(y-0.4375)*(y-0.4375)); hsv(0.32-y*0.32,1,clamp((vu()-y+0.05*wave(x+t))*8,0,1));", "tags": ["matrix", "audio"]},
+  {"name": "Octave Orbit", "code": "x=frac(i/8); y=floor(frac(i/64)*8)/8; r=sqrt((x-0.4375)*(x-0.4375)+(y-0.4375)*(y-0.4375)); hsv(r,1,band(r*10)*wave(r*3-t*0.4));", "tags": ["matrix", "audio"]},
+  {"name": "Cymatic Cube", "code": "cymaticCube();", "tags": ["matrix", "audio"]}
 ]

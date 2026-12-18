@@ -20,6 +20,30 @@ use windows::Win32::System::LibraryLoader::{GetProcAddress, LoadLibraryW, SetDll
 use crate::stream_decoder::{AsrModel, DenoiserModel, SpeakerIdModel, VadModel, CHUNK_SAMPLES};
 use crate::win_util::{resolve_asset_path, to_wide, AUDIO_SAMPLE_RATE};
 
+/// Probe the system driver once. No CUDA toolkit or nvidia-smi required.
+pub fn prefer_cuda() -> bool {
+    static AVAILABLE: std::sync::OnceLock<bool> = std::sync::OnceLock::new();
+    *AVAILABLE.get_or_init(|| {
+        if std::env::var("SPEECH_BRIDGE_CPU").as_deref() == Ok("1") {
+            return false;
+        }
+        let Some(root) = std::env::var_os("SystemRoot") else { return false };
+        let Ok(driver) = WinDll::open(&PathBuf::from(root).join("System32/nvcuda.dll")) else {
+            return false;
+        };
+        unsafe {
+            let Ok(init) = driver.sym::<unsafe extern "system" fn(u32) -> i32>(b"cuInit\0") else {
+                return false;
+            };
+            let Ok(count) = driver.sym::<unsafe extern "system" fn(*mut i32) -> i32>(b"cuDeviceGetCount\0") else {
+                return false;
+            };
+            let mut devices = 0;
+            init(0) == 0 && count(&mut devices) == 0 && devices > 0
+        }
+    })
+}
+
 struct WinDll {
     handle: HMODULE,
 }
@@ -911,7 +935,7 @@ impl ParakeetAsr {
             None
         };
 
-        let providers: &[&str] = if prefer_cuda { &["cuda", "cpu"] } else { &["cpu"] };
+        let providers: &[&str] = if prefer_cuda && self::prefer_cuda() { &["cuda", "cpu"] } else { &["cpu"] };
         for &prov in providers {
             // If both bpe.vocab and hotwords.txt are present, enable modified_beam_search biasing;
             // otherwise use greedy_search (hotwords.txt still biases the Qwen2.5-1.5B LLM polish pass).
@@ -994,7 +1018,12 @@ fn create_parakeet_handle(
     cfg.model_config.transducer.decoder = c_dec.as_ptr();
     cfg.model_config.transducer.joiner = c_joi.as_ptr();
     cfg.model_config.tokens = c_tok.as_ptr();
-    cfg.model_config.num_threads = if provider == "cuda" { 2 } else { 6 };
+    cfg.model_config.num_threads = if provider == "cuda" {
+        2
+    } else {
+        std::thread::available_parallelism()
+            .map_or(2, |n| n.get().saturating_sub(1).clamp(1, 6)) as i32
+    };
     cfg.model_config.provider = c_prov.as_ptr();
     cfg.model_config.model_type = c_mtype.as_ptr();
     cfg.decoding_method = c_decode.as_ptr();
@@ -1085,7 +1114,7 @@ unsafe impl Send for NeuralDenoiser {}
 
 impl NeuralDenoiser {
     pub fn load(rt: Arc<SherpaRuntime>, kind: DenoiserKind, prefer_cuda: bool) -> Result<Self, String> {
-        let providers: &[&str] = if prefer_cuda { &["cuda", "cpu"] } else { &["cpu"] };
+        let providers: &[&str] = if prefer_cuda && self::prefer_cuda() { &["cuda", "cpu"] } else { &["cpu"] };
 
         // Resolve paths cleanly before constructing CStrings.
         let (c_primary, c_secondary) = match kind {
@@ -1388,12 +1417,22 @@ impl WeSpeakerTracker {
             extractor,
             dim,
             centroids: Vec::new(),
-            cosine_threshold: 0.40,
-            max_speakers: 8,
+            cosine_threshold: std::env::var("SPEECH_BRIDGE_SPEAKER_THRESHOLD")
+                .ok()
+                .and_then(|value| value.parse::<f32>().ok())
+                .filter(|value| (0.0..=1.0).contains(value))
+                .unwrap_or(0.82),
+            max_speakers: 12,
         })
     }
 
     fn compute_embedding(&self, samples_16k: &[f32]) -> Option<Vec<f32>> {
+        // Exclude pre-roll and trailing silence from the speaker features only.
+        let peak = samples_16k.iter().fold(0.0_f32, |acc, s| acc.max(s.abs()));
+        let active = |s: &f32| s.abs() > peak * 0.04;
+        let start = samples_16k.iter().position(active)?;
+        let end = samples_16k.iter().rposition(active)?;
+        let samples_16k = &samples_16k[start..=end];
         // Need at least ~0.45s of voice for a reliable speaker embedding.
         if samples_16k.len() < 7_200 {
             return None;
@@ -1446,7 +1485,11 @@ impl SpeakerIdModel for WeSpeakerTracker {
         }
 
         if let Some(idx) = best_idx {
-            if best_sim >= self.cosine_threshold || self.centroids.len() >= self.max_speakers as usize {
+            if best_sim < self.cosine_threshold && self.centroids.len() >= self.max_speakers as usize {
+                // An unmatched voice must not overwrite a known person's profile.
+                return None;
+            }
+            if best_sim >= self.cosine_threshold {
                 let c = &mut self.centroids[idx];
                 // Smooth running centroid update so speaker embedding adapts to room/distance.
                 let alpha = (1.0 / (c.count as f32 + 1.0)).max(0.15);
@@ -1527,4 +1570,47 @@ fn find_parakeet_files(dir: &Path) -> Result<(PathBuf, PathBuf, PathBuf, &'stati
         }
     }
     Err(format!("No Parakeet encoder/decoder/joiner ONNX files found in {}", dir.display()))
+}
+
+#[test]
+#[ignore = "requires installed Sherpa models and speech-bench group fixture"]
+fn group_voice_turns() {
+    use crate::stream_decoder::{DenoiseMode, StreamDecoder, StreamEvent};
+    struct Stub;
+    impl AsrModel for Stub {
+        fn transcribe(&mut self, _: &[f32]) -> Result<String, String> { Ok("words".into()) }
+        fn model_name(&self) -> &str { "stub" }
+    }
+    let path = std::env::var("GROUP_WAV").unwrap_or_else(|_| "bench_data/speech/02_group_table.wav".into());
+    let samples = crate::bench::decode_wav_to_16k_mono(&std::fs::read(path).unwrap()).unwrap();
+    let (pcm, _) = crate::bench::mix_at_snr_db(&samples, &[], None);
+    let rt = SherpaRuntime::load().unwrap();
+    let mut vad = SileroVad::load(Arc::clone(&rt), 0.35).unwrap();
+    let mut tracker = WeSpeakerTracker::load(rt).unwrap();
+    let mut decoder = StreamDecoder::new(DenoiseMode::Off, true);
+    let mut events = Vec::new();
+    for chunk in pcm.chunks_exact(CHUNK_SAMPLES) {
+        decoder.push_chunk(chunk, &mut vad, None, &mut Stub, Some(&mut tracker), &mut events).unwrap();
+    }
+    decoder.flush(None, &mut Stub, Some(&mut tracker), &mut events).unwrap();
+    let ids: Vec<_> = events.into_iter().filter_map(|e| match e {
+        StreamEvent::Final { speaker_id, .. } => Some(speaker_id.unwrap_or(0)),
+        _ => None,
+    }).collect();
+    assert_eq!(ids, [1, 2, 3, 2]);
+}
+
+#[test]
+#[ignore = "requires installed Sherpa runtime, Parakeet and speech-bench fixtures"]
+fn cpu_transcription() {
+    let path = std::env::var("GROUP_WAV").unwrap_or_else(|_| "bench_data/speech/02_group_table.wav".into());
+    let samples = crate::bench::decode_wav_to_16k_mono(&std::fs::read(path).unwrap()).unwrap();
+    let mut model = ParakeetAsr::load(SherpaRuntime::load().unwrap(), false).unwrap();
+    assert_eq!(model.provider(), "cpu");
+    for _ in 0..2 {
+        let start = std::time::Instant::now();
+        let result = model.transcribe(&samples[..64_000]).unwrap();
+        eprintln!("4s CPU decode in {:?}: {result}", start.elapsed());
+        assert!(!result.trim().is_empty());
+    }
 }

@@ -1,3 +1,4 @@
+import { groovePair, polygonEdges } from '../../00-CommonParts/led/channels.js';
 import * as THREE from 'three';
 import { OrbitControls } from 'three/examples/jsm/controls/OrbitControls.js';
 import { makeBox, makeCylinder, manifoldToThree } from '../../00-CommonParts/helpers.js';
@@ -317,25 +318,12 @@ function buildShapeLoopChannel(sides, outerSize, wall, base, wallHeight) {
     // 8mm LED strip channels joined into a Triangle / Square / Hexagon loop
     const chW = 8.6;
     const r = (outerSize / 2) - wall - chW / 2 - 1.0;
-    const verts = [];
-    const angleOffset = sides === 4 ? Math.PI / 4 : Math.PI / 2;
-    for (let i = 0; i < sides; i++) {
-        const a = angleOffset + (i * Math.PI * 2) / sides;
-        verts.push([Math.cos(a) * r, Math.sin(a) * r]);
-    }
-
     const outSegs = [];
     const inSegs = [];
     const totalH = base + wallHeight;
 
-    for (let i = 0; i < sides; i++) {
-        const [x1, y1] = verts[i];
-        const [x2, y2] = verts[(i + 1) % sides];
-        const segLen = Math.hypot(x2 - x1, y2 - y1) + chW + wall * 2;
-        const cx = (x1 + x2) / 2;
-        const cy = (y1 + y2) / 2;
-        const deg = THREE.MathUtils.radToDeg(Math.atan2(y2 - y1, x2 - x1));
-
+    for (const {x:cx, y:cy, length, angle:deg} of polygonEdges(sides, r)) {
+        const segLen = length + chW + wall * 2;
         outSegs.push(
             makeBox(M, segLen, chW + wall * 2, totalH, true)
                 .translate([0, 0, totalH / 2])
@@ -432,20 +420,12 @@ function buildSingleBinManifold(bin) {
     // 4b. LED Strip 45-deg Diamond V-Grooves (cut through both ends, zero overhangs)
     if (preset.isLedStrip) {
         const lenY = od + 1.0;
-        const botDiag = 2.0;
-        const topDiag = 1.8;
-        for (const sideX of [-innerW / 2, innerW / 2]) {
-            const botG = makeBox(M, botDiag, lenY, botDiag, true)
-                .rotate([0, 45, 0])
-                .translate([sideX, 0, base + 1.5]);
-            const topG = makeBox(M, topDiag, lenY, topDiag, true)
-                .rotate([0, 45, 0])
-                .translate([sideX, 0, base + bin.wallHeight - 1.5]);
-            next = acc.subtract(botG).subtract(topG);
-            acc.delete(); botG.delete(); topG.delete(); acc = next;
+        for (const cutter of [...groovePair(M, innerW, lenY, base + 1.5, 2),
+                              ...groovePair(M, innerW, lenY, base + bin.wallHeight - 1.5)]) {
+            next = acc.subtract(cutter);
+            acc.delete(); cutter.delete(); acc = next;
         }
     }
-
     // 5. Upright Motor Cradle
     if (bin.cradle) {
         for (const cw of buildCradleWalls(innerW, innerD, wall, base)) {

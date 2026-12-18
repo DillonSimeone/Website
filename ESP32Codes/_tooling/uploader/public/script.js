@@ -38,8 +38,7 @@ const tabButtons = document.querySelectorAll('.tab-buttons .tab-btn');
 const btnRefreshProjects = document.getElementById('btn-refresh-projects');
 const btnRefreshPorts = document.getElementById('btn-refresh-ports');
 const btnBuildFlash = document.getElementById('btn-build-flash');
-const btnQuickFlash = document.getElementById('btn-quick-flash');
-const btnKillActive = document.getElementById('btn-kill-active');
+let flashRequested=false;
 const btnClearConsole = document.getElementById('btn-clear-console');
 
 let isEditingReadme = false;
@@ -75,25 +74,68 @@ function connectWS() {
       return;
     }
 
-    if (msg.type === 'log') {
+    if (msg.type === 'identified' && selectedProject?.path===msg.projectDir) {
+      detectedChip=msg.chip;
+      if (msg.auto && msg.env!==envSelectEl.value) {
+        const submitted=boardSetup.payload();
+        envSelectEl.value=msg.env;
+        onEnvChanged();
+        boardSetup.adopt(submitted);
+      } else if (msg.matching.length && !msg.matching.includes(envSelectEl.value)) {
+        envSelectEl.value = msg.matching[0];
+        onEnvChanged();
+      }
+      portSelectEl.value = msg.port;
+      targetResult.textContent = msg.port+' · '+msg.chip.toUpperCase().replace('ESP32','ESP32-').replace(/-$/,'')+
+        (msg.matching.length ? ' detected' : ' · no matching target in this project');
+      if (msg.inspectOnly || !msg.matching.includes(msg.env)) {
+        if (msg.matching.length) document.querySelector('[data-tab="setup"]:not([hidden])')?.click();
+      }
+    } else if (msg.type === 'log') {
       if (msg.stream === 'build') {
+        if (/Setup rejected|Check environment/.test(msg.text)) {
+          flashRequested=false;
+          document.querySelector('[data-tab="build"]').click();
+        }
+        const failure=msg.text.split(/\r?\n/).find(line=>/\[ERROR\]|error:|FAILED|aborted|Setup rejected|Check environment|No matching environment/i.test(line));
+        if (failure) {
+          const alert=document.getElementById('flash-error');
+          if (targetResult.textContent==='Identifying board…') targetResult.textContent='Detection failed · check the port and USB connection';
+          alert.hidden=false;
+          if (!alert.textContent || !/FAILED/i.test(failure)) alert.textContent=failure.slice(0,450);
+        }
         logBuildOutputEl.textContent += msg.text;
         logBuildOutputEl.scrollTop = logBuildOutputEl.scrollHeight;
       } else if (msg.stream === 'monitor') {
         logMonitorOutputEl.textContent += msg.text;
+        const tail=logMonitorOutputEl.textContent.slice(-1500);
+        const stats=[...tail.matchAll(/cpu=(\d+)MHz heap=(\d+) minHeap=(\d+) uptime=(\d+)s/g)].at(-1);
+        const fps=[...tail.matchAll(/fps=([\d.]+)\s/g)].at(-1);
+        const rates=[...tail.matchAll(/ledFPS=([\d.]+) activeFPS=([\d.]+)\s/g)].at(-1);
+        if (stats) {
+          const el=document.getElementById('telemetry');
+          el.hidden=false;
+          el.textContent='CPU '+stats[1]+' MHz   •   Free heap '+Math.round(stats[2]/1024)+' KiB   •   Minimum '+Math.round(stats[3]/1024)+' KiB   •   Uptime '+stats[4]+' s'+(fps?'   •   '+fps[1]+' render FPS':'')+(rates?'   •   '+rates[1]+' LED FPS   •   '+rates[2]+' active FPS':'');
+        }
         logMonitorOutputEl.scrollTop = logMonitorOutputEl.scrollHeight;
       }
     } else if (msg.type === 'status') {
       updateProcessStatus(msg.stream, msg.active);
+      if (msg.stream==='build' && !msg.active && flashRequested) {
+        flashRequested=false;
+        if (msg.flashed) document.querySelector('[data-tab="monitor"]').click();
+      }
     }
   };
 
   ws.onclose = () => {
     console.warn('[WS] Connection lost. Reconnecting in 3s...');
+    flashRequested=false;
     if (isFlashing) {
+      btnRefreshPorts.disabled=false;
       finishFlash();
-      btnBuildFlash.textContent = 'BUILD & FLASH DEVICE';
-      updateQuickFlashState();
+      btnBuildFlash.textContent = 'FLASH';
+
       logBuildOutputEl.textContent += '\n[System] WebSocket disconnected — UI unlocked. Reconnecting...\n';
     }
     setTimeout(connectWS, 3000);
@@ -102,12 +144,13 @@ function connectWS() {
 
 // Prepare UI for flashing (lock serial logs tab)
 function prepareForFlash() {
+  btnBuildFlash.classList.add('stop');
   isFlashing = true;
   stopMonitor();
-  
+
   const buildTabBtn = document.querySelector('[data-tab="build"]');
   const monitorTabBtn = document.querySelector('[data-tab="monitor"]');
-  
+
   if (buildTabBtn) buildTabBtn.click();
   if (monitorTabBtn) {
     monitorTabBtn.classList.add('disabled');
@@ -117,6 +160,7 @@ function prepareForFlash() {
 
 // Unlock UI after flashing is done
 function finishFlash() {
+  btnBuildFlash.classList.remove('stop');
   isFlashing = false;
   const monitorTabBtn = document.querySelector('[data-tab="monitor"]');
   if (monitorTabBtn) {
@@ -130,15 +174,17 @@ function updateProcessStatus(type, isActive) {
   if (type === 'monitor') {
     // Monitor status tracking
   } else if (type === 'build') {
-    btnBuildFlash.disabled = isActive || (selectedProject && !selectedProject.isPlatformIO);
+    btnRefreshPorts.disabled = isActive;
+    btnBuildFlash.disabled = (!isActive && selectedProject && !selectedProject.isPlatformIO);
     if (isActive) {
-      btnQuickFlash.disabled = true;
-      btnBuildFlash.textContent = 'FLASHING...';
+
+      btnBuildFlash.textContent = 'STOP';
       prepareForFlash();
+      if (flashRequested) document.querySelector('.console-card').scrollIntoView({behavior:'smooth',block:'center'});
     } else {
-      btnBuildFlash.textContent = 'BUILD & FLASH DEVICE';
+      btnBuildFlash.textContent = 'FLASH';
       finishFlash();
-      refreshSelectedProjectFreshness();
+      loadProjects({ silent: true });
     }
   }
 }
@@ -149,11 +195,8 @@ async function loadProjects(options = {}) {
   try {
     const res = await fetch('/api/projects', { cache: 'no-store' });
     projects = await res.json();
-
-    // Automatically open the first folder if none is open
-    if (openFolders.size === 0 && projects.length > 0) {
-      const firstFolder = projects[0].folder || '.';
-      openFolders.add(firstFolder);
+    for (const project of projects) {
+      if (project.name.endsWith('/Ember/firmware')) project.envs=project.envs.filter(e=>e!=='audio');
     }
 
     if (selectedProject) {
@@ -180,6 +223,25 @@ function renderProjects() {
     projectListEl.innerHTML = '<p class="loading-text">No PlatformIO projects found.</p>';
     return;
   }
+
+  // Direct entry points for the two projects with hardware profiles.
+  const shortcuts = document.createElement('div');
+  shortcuts.className = 'board-shortcuts';
+  for (const name of ['Ember','Haxel']) {
+    const project = projects.find(p => p.name.endsWith('/'+name+'/firmware') && p.isPlatformIO);
+    if (!project) continue;
+    const button = document.createElement('button');
+    button.className = 'neo-btn neo-btn-cyan';
+    button.textContent = name;
+    button.onclick = () => {
+      if (isFlashing) return;
+      selectProject(project);
+      renderProjects();
+      document.querySelector('[data-tab="setup"]:not([hidden])')?.click();
+    };
+    shortcuts.append(button);
+  }
+  if (shortcuts.childElementCount) projectListEl.append(shortcuts);
 
   // Group projects by folder
   const groups = {};
@@ -252,9 +314,10 @@ function renderProjects() {
       const extraCount = allEnvs.length - 3;
       const envsDisplay = visibleEnvs.join(', ') + (extraCount > 0 ? `, ... (${extraCount} more envs)` : '');
 
+      const boardLabel = BoardProfiles.board(project.path,"c6") || BoardProfiles.board(project.path,"c6WIFI") ? "Multi-board · USB scan" : project.board;
       card.innerHTML = `
         <h3>${escapeHtml(displayName)}</h3>
-        <span class="board-tag">${escapeHtml(project.board)}</span>
+        <span class="board-tag">${escapeHtml(boardLabel)}</span>
         <p style="margin-top: 8px; opacity: 0.8; font-size: 0.8rem;">Envs: ${escapeHtml(envsDisplay)}</p>
       `;
 
@@ -289,31 +352,34 @@ function renderProjects() {
 function syncWorkspaceFromSelectedProject(preferredEnv, { refreshReadme = true } = {}) {
   if (!selectedProject) return;
   workspaceCardEl.style.display = 'block';
-  const shortTitle = selectedProject.name.split('/').pop().toUpperCase();
+  const parts = selectedProject.name.split('/');
+  const shortTitle = (parts.at(-1)==='firmware' ? parts.at(-2) : parts.at(-1)).toUpperCase();
   activeProjectNameEl.innerHTML = `<span class="title-text">${escapeHtml(shortTitle)}</span>`;
-  activeProjectNameEl.setAttribute('data-tooltip', selectedProject.name);
+  activeProjectNameEl.title=selectedProject.name;
 
   envSelectEl.innerHTML = '';
   (selectedProject.envs || []).forEach(env => {
     const opt = document.createElement('option');
     opt.value = env;
     const meta = selectedProject.envMeta && selectedProject.envMeta[env];
-    opt.textContent = meta && meta.label ? meta.label : env;
+    opt.textContent = selectedProject.name.endsWith('/Ember/firmware') && meta?.chip
+      ? meta.chip.toUpperCase().replace('ESP32','ESP32-') : meta?.label || env;
     envSelectEl.appendChild(opt);
   });
   if (preferredEnv && (selectedProject.envs || []).includes(preferredEnv)) {
     envSelectEl.value = preferredEnv;
   }
 
-  btnBuildFlash.disabled = isFlashing || !selectedProject.isPlatformIO;
+  btnBuildFlash.disabled = !isFlashing && !selectedProject.isPlatformIO;
   if (!selectedProject.isPlatformIO) {
     btnBuildFlash.title = 'Not a PlatformIO project (missing platformio.ini)';
   } else {
     btnBuildFlash.title = '';
   }
 
-  updateQuickFlashState();
+
   updateEnvFlags();
+  boardSetup.select(selectedProject.path, envSelectEl.value);
   renderLibraries();
 
   if (refreshReadme) {
@@ -322,10 +388,13 @@ function syncWorkspaceFromSelectedProject(preferredEnv, { refreshReadme = true }
 }
 
 // Select active project
-function selectProject(project) {
+function selectProject(project, preferredEnv = null) {
   selectedProject = project;
   addEnvSelectEl.value = "";
-  syncWorkspaceFromSelectedProject(null, { refreshReadme: true });
+  targetResult.textContent = '';
+  const remembered = localStorage.getItem('env.'+project.path);
+  const matched = project.envs?.find(e=>detectedChip && project.envMeta?.[e]?.chip===detectedChip);
+  syncWorkspaceFromSelectedProject(preferredEnv || (detectedChip && project.envMeta?.[remembered]?.chip===detectedChip ? remembered : matched) || remembered, { refreshReadme: true });
 }
 envSelectEl.addEventListener('change', onEnvChanged);
 
@@ -354,18 +423,41 @@ function renderLibraries() {
 }
 
 // Check if pre-compiled bin exists for the active project env
+const targetResult = document.getElementById('target-result');
+let detectedChip = '';
+
+portSelectEl.addEventListener('change',()=>{ detectedChip=''; targetResult.textContent=''; });
 function onEnvChanged() {
-  updateQuickFlashState();
+  targetResult.textContent='';
+  localStorage.setItem('env.'+selectedProject.path,envSelectEl.value);
+
   updateEnvFlags();
+  boardSetup.select(selectedProject.path, envSelectEl.value);
   renderLibraries();
 }
 
 function updateEnvFlags() {
+  const transport=document.getElementById('transport');
+  const variant=envSelectEl.value.replace(/(WIFI|BLU)$/,'');
+  addEnvSelectEl.hidden=/\/(Ember|Haxel)\/firmware$/.test(selectedProject.name);
+  transport.hidden=!selectedProject.name.endsWith('/Haxel/firmware') || !selectedProject.envs.includes(variant+'BLU');
+  envSelectEl.hidden=addEnvSelectEl.hidden || (selectedProject.envs||[]).length<2;
+  document.querySelector('[for="env-select"]').hidden=envSelectEl.hidden;
+  if (!transport.hidden) {
+    const mode=envSelectEl.value.slice(variant.length);
+    transport.querySelector('small').textContent=mode==='BLU'?'Configure devices over Bluetooth after flashing.':'';
+    for(const b of transport.querySelectorAll('button')) {
+      b.setAttribute('aria-pressed',mode===b.dataset.mode);
+      b.onclick=()=>{envSelectEl.value=variant+b.dataset.mode;onEnvChanged();
+        document.querySelector('[data-tab="setup"]:not([hidden])')?.click();};
+    }
+  }
+
   const flagsEl = document.getElementById('env-flags');
   if (!flagsEl || !selectedProject) return;
   const env = envSelectEl.value;
   const meta = selectedProject.envMeta && selectedProject.envMeta[env];
-  if (!meta || !meta.flagLabels || meta.flagLabels.length === 0) {
+  if (!transport.hidden || !meta || !meta.flagLabels || meta.flagLabels.length === 0) {
     flagsEl.style.display = 'none';
     flagsEl.innerHTML = '';
     return;
@@ -379,37 +471,6 @@ function updateEnvFlags() {
     .join('') + fsHint;
 }
 
-function updateQuickFlashState() {
-  if (!selectedProject) return;
-  if (!selectedProject.isPlatformIO) {
-    btnQuickFlash.disabled = true;
-    btnQuickFlash.classList.remove('neo-btn-stale');
-    btnQuickFlash.title = 'Quick Flash is only available for PlatformIO projects.';
-    btnQuickFlash.textContent = 'QUICK FLASH (N/A)';
-    return;
-  }
-  const env = envSelectEl.value;
-  const status = selectedProject.firmwareStatus && selectedProject.firmwareStatus[env];
-
-  if (status && status.exists) {
-    btnQuickFlash.disabled = isFlashing;
-    if (status.stale) {
-      btnQuickFlash.classList.add('neo-btn-stale');
-      btnQuickFlash.title = `Source modified (${status.staleFile}) after firmware.bin was built on ${new Date(status.mtime).toLocaleString()}. Clicking Quick Flash will rebuild first.`;
-      btnQuickFlash.textContent = `QUICK FLASH (${env} · STALE)`;
-    } else {
-      btnQuickFlash.classList.remove('neo-btn-stale');
-      btnQuickFlash.title = `Flash up-to-date firmware.bin built on ${new Date(status.mtime).toLocaleString()}`;
-      btnQuickFlash.textContent = `QUICK FLASH (${env})`;
-    }
-  } else {
-    btnQuickFlash.disabled = true;
-    btnQuickFlash.classList.remove('neo-btn-stale');
-    btnQuickFlash.title = 'No compiled firmware.bin found. Run Build & Flash first.';
-    btnQuickFlash.textContent = 'QUICK FLASH (NO BIN)';
-  }
-}
-
 // Fetch and render README.md
 async function loadReadme(project) {
   readmeBodyEl.innerHTML = '<p style="opacity: 0.6;">Loading README...</p>';
@@ -420,7 +481,7 @@ async function loadReadme(project) {
   try {
     const res = await fetch(`/api/project/readme?projectPath=${encodeURIComponent(project.path)}`);
     const data = await res.json();
-    
+
     if (data.exists) {
       readmeCache = data.content;
       renderReadmeHtml(data.content);
@@ -481,7 +542,7 @@ function renderReadmeEditor(projectPath, existingContent = '') {
   btnOpenExplorer.style.display = 'none';
   readmeBodyEl.innerHTML = `
     <div class="readme-status-empty">NO README.md FOUND FOR THIS PROJECT.</div>
-    <textarea id="readme-input" class="readme-textarea" placeholder="Type project description, pin assignments, notes...">${escapeHtml(existingContent)}</textarea>
+    <textarea id="readme-input" class="readme-textarea" placeholder="Type project description, pin assignments, notes...">${existingContent}</textarea>
     <div class="readme-actions">
       ${existingContent ? `<button class="neo-btn neo-btn-pink btn-small" id="btn-cancel-readme-edit">CANCEL</button>` : ''}
       <button class="neo-btn neo-btn-green btn-small" id="btn-save-readme">SAVE README</button>
@@ -573,26 +634,6 @@ btnOpenExplorer.addEventListener('click', async () => {
 
 // Load COM Ports list
 let isLoadingPorts = false;
-let cachedPorts = [];
-
-function updatePortDetails() {
-  if (!portDetailsEl) return;
-  const selected = portSelectEl.value;
-  if (!selected) {
-    portDetailsEl.textContent = cachedPorts.length
-      ? `${cachedPorts.length} serial port${cachedPorts.length === 1 ? '' : 's'} detected (Auto-Detect enabled)`
-      : 'No serial ports detected yet.';
-    return;
-  }
-  const info = cachedPorts.find(p => p.port === selected);
-  if (info) {
-    const parts = [info.description, info.hwid].filter(Boolean);
-    portDetailsEl.textContent = parts.join(' · ') || selected;
-  } else {
-    portDetailsEl.textContent = selected;
-  }
-}
-
 async function loadPorts() {
   if (isLoadingPorts) return;
   isLoadingPorts = true;
@@ -603,19 +644,17 @@ async function loadPorts() {
   }
 
   try {
-    const res = await fetch('/api/ports', { cache: 'no-store' });
+    const res = await fetch('/api/ports');
     const ports = await res.json();
-    
+
     const currentVal = portSelectEl.value;
     portSelectEl.innerHTML = '<option value="">Auto-Detect Port</option>';
-    
+
     const seenPorts = new Set();
-    cachedPorts = [];
     if (Array.isArray(ports)) {
       ports.forEach(port => {
         if (!port || !port.port || seenPorts.has(port.port)) return;
         seenPorts.add(port.port);
-        cachedPorts.push(port);
         const opt = document.createElement('option');
         opt.value = port.port;
         opt.textContent = `${port.port} - ${port.description || 'Unknown Device'}`;
@@ -626,7 +665,6 @@ async function loadPorts() {
     if (currentVal && seenPorts.has(currentVal)) {
       portSelectEl.value = currentVal;
     }
-    updatePortDetails();
   } catch (err) {
     console.error('Failed to load ports:', err);
   } finally {
@@ -638,11 +676,10 @@ async function loadPorts() {
   }
 }
 
-portSelectEl.addEventListener('change', updatePortDetails);
-
 // Start and Stop Serial Monitor WebSocket helper
 function startMonitor() {
   if (ws && ws.readyState === WebSocket.OPEN) {
+    document.getElementById('telemetry').hidden=true;
     logMonitorOutputEl.textContent = '[System] Connecting serial monitor...\n';
     ws.send(JSON.stringify({
       type: 'start-monitor',
@@ -678,7 +715,14 @@ tabButtons.forEach(btn => {
     const newTab = btn.getAttribute('data-tab');
     if (newTab !== currentTab) {
       currentTab = newTab;
-      if (currentTab === 'build') {
+      if (currentTab!=='setup') EmberPreview.stopMic();
+      document.getElementById('console-setup').classList.toggle('active', currentTab === 'setup');
+      btnClearConsole.hidden = currentTab === 'setup';
+      if (currentTab === 'setup') {
+        consoleBuildEl.classList.remove('active');
+        consoleMonitorEl.classList.remove('active');
+        stopMonitor();
+      } else if (currentTab === 'build') {
         consoleBuildEl.classList.add('active');
         consoleMonitorEl.classList.remove('active');
         stopMonitor();
@@ -716,18 +760,18 @@ addEnvSelectEl.addEventListener('change', async () => {
       })
     });
     const result = await res.json();
-    
+
     if (result.success) {
       const currentPath = selectedProject.path;
       const currentEnv = selectedEnv;
-      
+
       await loadProjects();
-      
+
       const updatedProj = projects.find(p => p.path === currentPath);
       if (updatedProj) {
         selectProject(updatedProj);
         envSelectEl.value = currentEnv;
-        updateQuickFlashState();
+        onEnvChanged();
       }
     } else {
       alert('Failed to add environment: ' + (result.error || 'Unknown error'));
@@ -742,63 +786,35 @@ addEnvSelectEl.addEventListener('change', async () => {
 
 // Event Listeners
 btnRefreshProjects.addEventListener('click', loadProjects);
-btnRefreshPorts.addEventListener('click', loadPorts);
+btnRefreshPorts.addEventListener('click',loadPorts);
 
 btnBuildFlash.addEventListener('click', () => {
+  if (isFlashing) {
+    ws.send(JSON.stringify({type:'kill-build'}));
+    return;
+  }
+
   if (!selectedProject || !selectedProject.isPlatformIO) return;
   if (ws && ws.readyState === WebSocket.OPEN) {
+    if (flashRequested) return;
+    flashRequested=true;
+    document.getElementById('flash-error').hidden=true;
+    document.getElementById('flash-error').textContent='';
+    targetResult.textContent='Identifying board…';
+    logBuildOutputEl.textContent='Checking board before flashing…\n';
+    document.querySelector('[data-tab="build"]').click();
     ws.send(JSON.stringify({
       type: 'run-upload',
       payload: {
         projectDir: selectedProject.path,
         env: envSelectEl.value,
         port: portSelectEl.value,
-        quick: false
+        setup: boardSetup.payload(),
+        auto:true
       }
     }));
   } else {
     logBuildOutputEl.textContent += '\n[System] WebSocket not connected.\n';
-  }
-});
-
-btnQuickFlash.addEventListener('click', async () => {
-  if (!selectedProject || !selectedProject.isPlatformIO) return;
-  const env = envSelectEl.value;
-  // Re-check disk freshness right before flashing so edits made while server was open are caught immediately.
-  await refreshSelectedProjectFreshness();
-  const status = selectedProject.firmwareStatus && selectedProject.firmwareStatus[env];
-  if (!status || !status.exists) {
-    logBuildOutputEl.textContent += `\n[System] No firmware.bin found for "${env}". Run BUILD & FLASH first.\n`;
-    return;
-  }
-  let useQuick = true;
-  if (status.stale) {
-    const ok = confirm(
-      `Source file "${status.staleFile}" changed after firmware.bin was built (${new Date(status.mtime).toLocaleTimeString()}).\n\n` +
-      `Click OK to run BUILD & FLASH (recommended) so you flash the latest code, or Cancel to abort.`
-    );
-    if (!ok) return;
-    useQuick = false;
-  }
-  if (ws && ws.readyState === WebSocket.OPEN) {
-    ws.send(JSON.stringify({
-      type: 'run-upload',
-      payload: {
-        projectDir: selectedProject.path,
-        env,
-        port: portSelectEl.value,
-        quick: useQuick
-      }
-    }));
-  } else {
-    logBuildOutputEl.textContent += '\n[System] WebSocket not connected.\n';
-  }
-});
-
-btnKillActive.addEventListener('click', () => {
-  if (ws && ws.readyState === WebSocket.OPEN) {
-    ws.send(JSON.stringify({ type: 'kill-build' }));
-    logBuildOutputEl.textContent += '\n[System] Terminating running build/monitor operations...\n';
   }
 });
 
@@ -810,30 +826,13 @@ btnClearConsole.addEventListener('click', () => {
   }
 });
 
-// Lightweight freshness check for only the selected project (avoids full catalog crawl every 5s)
-async function refreshSelectedProjectFreshness() {
-  if (!selectedProject || !selectedProject.isPlatformIO) return;
-  try {
-    const res = await fetch(`/api/project/freshness?projectPath=${encodeURIComponent(selectedProject.path)}`, { cache: 'no-store' });
-    if (!res.ok) return;
-    const data = await res.json();
-    if (!selectedProject) return;
-    if (data.firmwareStatus) selectedProject.firmwareStatus = data.firmwareStatus;
-    if (data.envMeta) selectedProject.envMeta = data.envMeta;
-    updateQuickFlashState();
-    updateEnvFlags();
-  } catch {
-    // Ignore transient network errors during background poll
-  }
-}
-
-// Auto-refresh active project build freshness when returning to this browser tab or periodically while idle
+// Auto-refresh project build freshness when returning to this browser tab or periodically while idle
 window.addEventListener('focus', () => {
-  if (!isFlashing) refreshSelectedProjectFreshness();
+  if (!isFlashing) loadProjects({ silent: true });
 });
 setInterval(() => {
   if (!isFlashing && document.visibilityState === 'visible') {
-    refreshSelectedProjectFreshness();
+    loadProjects({ silent: true });
   }
 }, 5000);
 
@@ -841,4 +840,21 @@ setInterval(() => {
 connectWS();
 loadProjects();
 loadPorts();
-loadPorts();
+
+// Measure both states so native details can animate to content height.
+document.addEventListener('click',event=>{
+  const summary=event.target.closest('summary');
+  const box=summary?.parentElement;
+  if (box?.tagName!=='DETAILS' || matchMedia('(prefers-reduced-motion: reduce)').matches) return;
+  event.preventDefault();
+  if (box.dataset.animating) return;
+  box.dataset.animating='true';
+  const start=box.offsetHeight;
+  const expand=!box.open;
+  box.open=expand;
+  const end=box.offsetHeight;
+  box.open=true;
+  const anim=box.animate([{height:start+'px',overflow:'hidden'},{height:end+'px',overflow:'hidden'}],
+    {duration:250,easing:'ease-in-out'});
+  anim.onfinish=()=>{box.open=expand;delete box.dataset.animating;};
+});

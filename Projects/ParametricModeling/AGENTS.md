@@ -1,10 +1,17 @@
 # Project: Parametric Modeling (AI-Assisted CAD)
 
-This project explores the "State of the Art" (as of 2026) in code-first parametric 3D modeling using JavaScript and TypeScript. It serves as a testing ground for different geometry kernels and high-level CAD frameworks that are optimized for AI-assisted design.
+This workspace contains standalone, code-first parametric CAD experiments with live Three.js previews.
+
+## Workshop defaults
+
+- Printer: Bambu Lab A1, 0.6 mm nozzle. Usual materials: PETG and PLA.
+- Design walls, rails and snap arms around printable extrusion widths. Expose fit clearances in millimetres and provide small fit samples for sliding or flexing interfaces.
+- Export separate parts in millimetres. Check individual bounds, support needs and assembly access. Distinguish computational checks from physical print tests.
+- For 8 mm strip designs, reuse the polygon layout and diamond groove cutters in 00-CommonParts/led/channels.js. Check the strip cut pitch and leave room for jumpers and diffuser insertion.
 
 ## The Three Approaches
 
-We have implemented three parallel environments, each with a live Three.js viewport and parametric controls.
+The three reference environments each have a live Three.js viewport and parametric controls.
 
 ### 1. ForgeCAD / FluidCAD (`/01-ForgeCAD`)
 * **Paradigm**: High-level, declarative, and AI-friendly syntax.
@@ -26,7 +33,7 @@ We have implemented three parallel environments, each with a live Three.js viewp
 
 ---
 
-## ️ Technical Stack (2026 Stack)
+## Technical Stack
 * **Rendering**: [Three.js](https://threejs.org/) with `MeshPhysicalMaterial` for high-fidelity crystal/neon aesthetics.
 * **Dependency Management**: Zero-install ESM workflow using [esm.sh](https://esm.sh) and Browser **Import Maps**.
 * **UI/UX**: Glassmorphism dashboard with real-time feedback sliders.
@@ -48,6 +55,7 @@ For AI agents generating models in this project:
 /
 ├── 00-CommonParts/      # Reusable parametric components and utilities
 │   ├── Exporter/        # Shared STL and SVG exporter libraries
+│   ├── led/             # Shared strip channels and diffuser profiles
 │   └── ...
 ├── 01-ForgeCAD/         # The high-level studio approach
 ├── 02-OpenJSCAD/        # The functional CSG approach
@@ -55,12 +63,14 @@ For AI agents generating models in this project:
 ├── 06-SythKnobs/        # Access Synth Knobs parametric configurator
 │   └── src/             # Modular JS code split (state, geometry, ui)
 ├── 12-Potentiometer/    # Parametric box enclosure project
+├── 23-ProtoTray/        # Component trays and LED channel reference
+├── 26-MaskBuilder/      # Four-panel mask, hardware pockets and adjustable band
 └── ...
 ```
 
 ---
 
-## 🛠️ Modularization & Refactoring Standards
+## Modularization & Refactoring Standards
 
 To maintain code readability and make AI-assisted improvements easier, we enforce the following architectural rules for all projects:
 
