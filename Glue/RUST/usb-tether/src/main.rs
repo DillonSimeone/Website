@@ -364,8 +364,8 @@ fn main() {
             dev.model, dev.device, dev.serial
         ));
 
-        if dev.state == "unauthorized" {
-            log("Warning: Phone is unauthorized. Please unlock your phone and tap 'Allow USB Debugging'.");
+        if dev.state != "device" {
+            log("Warning: ADB is offline or unauthorized. Please unlock your phone and tap 'Allow USB Debugging'.");
             thread::sleep(Duration::from_secs(5));
             continue;
         }
@@ -374,7 +374,10 @@ fn main() {
         thread::sleep(Duration::from_secs(2));
 
         // Activate USB tethering if not already engaged
-        activate_usb_tethering(&adb_path);
+        if !activate_usb_tethering(&adb_path) {
+            thread::sleep(Duration::from_secs(20));
+            continue;
+        }
 
         // Monitor and log Windows network adapter link status
         thread::sleep(Duration::from_millis(1500));

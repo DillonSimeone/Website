@@ -500,10 +500,11 @@ class GrassStudyApp {
 
     _animate() {
         requestAnimationFrame(() => this._animate());
-        const dt = Math.min(this.clock.getDelta(), 0.1);
+        const frameTime = this.clock.getDelta();
+        const dt = Math.min(frameTime, 0.1);
 
         // 1. Dynamic 60 FPS Governor
-        this.perfGovernor.update(dt);
+        this.perfGovernor.update(frameTime);
 
         // 2. Sim vehicle & camera
         this.simVehicle.update(dt);

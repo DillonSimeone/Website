@@ -3,8 +3,8 @@ use windows_sys::Win32::Foundation::{HWND, LPARAM, LRESULT, WPARAM};
 use windows_sys::Win32::Graphics::Gdi::{GetStockObject, DEFAULT_GUI_FONT};
 use windows_sys::Win32::System::LibraryLoader::GetModuleHandleW;
 use windows_sys::Win32::System::Registry::{
-    RegCloseKey, RegCreateKeyW, RegDeleteValueW, RegOpenKeyExW, RegQueryValueExW,
-    RegSetValueExW, HKEY, HKEY_CURRENT_USER, KEY_READ, KEY_WRITE, REG_SZ,
+    RegCloseKey, RegCreateKeyW, RegDeleteValueW, RegOpenKeyExW, RegQueryValueExW, RegSetValueExW,
+    HKEY, HKEY_CURRENT_USER, KEY_READ, KEY_WRITE, REG_SZ,
 };
 use windows_sys::Win32::UI::WindowsAndMessaging::{
     AppendMenuW, CreatePopupMenu, CreateWindowExW, DefWindowProcW, DestroyMenu, DestroyWindow,
@@ -55,7 +55,13 @@ pub fn get_kwh_rate() -> f32 {
             );
             RegCloseKey(hkey);
             if res == 0 && val_type == REG_SZ {
-                let s = String::from_utf8_lossy(&buf[..data_len as usize]);
+                // Accept legacy ASCII and UTF-16 decimal rates.
+                let digits: Vec<_> = buf[..data_len as usize]
+                    .iter()
+                    .copied()
+                    .filter(|b| *b != 0)
+                    .collect();
+                let s = String::from_utf8_lossy(&digits);
                 let trimmed = s.trim_matches(char::from(0)).trim();
                 if let Ok(rate) = trimmed.parse::<f32>() {
                     if rate > 0.0 && rate < 10.0 {
@@ -74,21 +80,16 @@ pub fn set_kwh_rate(rate: f32) {
     let mut hkey: HKEY = std::ptr::null_mut();
 
     unsafe {
-        if RegCreateKeyW(
-            HKEY_CURRENT_USER,
-            subkey.as_ptr(),
-            &mut hkey,
-        ) == 0
-        {
+        if RegCreateKeyW(HKEY_CURRENT_USER, subkey.as_ptr(), &mut hkey) == 0 {
             let val_str = format!("{:.3}\0", rate);
-            let bytes = val_str.as_bytes();
+            let bytes: Vec<u16> = val_str.encode_utf16().collect();
             RegSetValueExW(
                 hkey,
                 val_name.as_ptr(),
                 0,
                 REG_SZ,
-                bytes.as_ptr(),
-                bytes.len() as u32,
+                bytes.as_ptr().cast(),
+                (bytes.len() * 2) as u32,
             );
             RegCloseKey(hkey);
         }
@@ -327,26 +328,53 @@ pub fn show_context_menu(hwnd: HWND) {
         };
 
         let r12_txt: Vec<u16> = "$0.12 / kWh (Low / Hydro)\0".encode_utf16().collect();
-        AppendMenuW(rate_menu, MF_STRING | check_rate(0.12), IDM_RATE_12, r12_txt.as_ptr());
+        AppendMenuW(
+            rate_menu,
+            MF_STRING | check_rate(0.12),
+            IDM_RATE_12,
+            r12_txt.as_ptr(),
+        );
 
         let r16_txt: Vec<u16> = "$0.16 / kWh (US Average)\0".encode_utf16().collect();
-        AppendMenuW(rate_menu, MF_STRING | check_rate(0.16), IDM_RATE_16, r16_txt.as_ptr());
+        AppendMenuW(
+            rate_menu,
+            MF_STRING | check_rate(0.16),
+            IDM_RATE_16,
+            r16_txt.as_ptr(),
+        );
 
         let r20_txt: Vec<u16> = "$0.20 / kWh (Standard)\0".encode_utf16().collect();
-        AppendMenuW(rate_menu, MF_STRING | check_rate(0.20), IDM_RATE_20, r20_txt.as_ptr());
+        AppendMenuW(
+            rate_menu,
+            MF_STRING | check_rate(0.20),
+            IDM_RATE_20,
+            r20_txt.as_ptr(),
+        );
 
         let r28_txt: Vec<u16> = "$0.28 / kWh (High / CA)\0".encode_utf16().collect();
-        AppendMenuW(rate_menu, MF_STRING | check_rate(0.28), IDM_RATE_28, r28_txt.as_ptr());
+        AppendMenuW(
+            rate_menu,
+            MF_STRING | check_rate(0.28),
+            IDM_RATE_28,
+            r28_txt.as_ptr(),
+        );
 
         let r36_txt: Vec<u16> = "$0.36 / kWh (Peak Tier)\0".encode_utf16().collect();
-        AppendMenuW(rate_menu, MF_STRING | check_rate(0.36), IDM_RATE_36, r36_txt.as_ptr());
+        AppendMenuW(
+            rate_menu,
+            MF_STRING | check_rate(0.36),
+            IDM_RATE_36,
+            r36_txt.as_ptr(),
+        );
 
         AppendMenuW(rate_menu, MF_SEPARATOR, 0, std::ptr::null());
 
         let r_custom_txt: Vec<u16> = "Custom Rate (Input Box)...\0".encode_utf16().collect();
         AppendMenuW(rate_menu, MF_STRING, IDM_RATE_CUSTOM, r_custom_txt.as_ptr());
 
-        let rate_title: Vec<u16> = format!("⚡ Electricity Rate (${:.2}/kWh)\0", curr_rate).encode_utf16().collect();
+        let rate_title: Vec<u16> = format!("⚡ Electricity Rate (${:.2}/kWh)\0", curr_rate)
+            .encode_utf16()
+            .collect();
         AppendMenuW(menu, MF_POPUP, rate_menu as usize, rate_title.as_ptr());
 
         AppendMenuW(menu, MF_SEPARATOR, 0, std::ptr::null());
@@ -357,7 +385,12 @@ pub fn show_context_menu(hwnd: HWND) {
             MF_UNCHECKED
         };
         let startup_txt: Vec<u16> = "Run on Startup\0".encode_utf16().collect();
-        AppendMenuW(menu, MF_STRING | startup_flag, IDM_STARTUP, startup_txt.as_ptr());
+        AppendMenuW(
+            menu,
+            MF_STRING | startup_flag,
+            IDM_STARTUP,
+            startup_txt.as_ptr(),
+        );
 
         AppendMenuW(menu, MF_SEPARATOR, 0, std::ptr::null());
 

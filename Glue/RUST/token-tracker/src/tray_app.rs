@@ -37,6 +37,9 @@ use windows_sys::Win32::UI::WindowsAndMessaging::{
     WM_APP, WM_DESTROY, WM_LBUTTONUP, WM_RBUTTONUP, WNDCLASSW,
 };
 
+#[path = "pill.rs"]
+mod pill;
+
 const CACHE_VERSION: u32 = 5;
 const WM_TRAY_CALLBACK: u32 = WM_APP + 1;
 const WM_TRAY_SHOW_POPUP: u32 = WM_APP + 2;
@@ -67,6 +70,7 @@ static TRAY_HWND: Mutex<usize> = Mutex::new(0);
 static TRAY_HICON: Mutex<usize> = Mutex::new(0);
 
 pub struct TokenTrackerApp {
+    scanner: Mutex<crate::openai::Scanner>,
     state: Mutex<AppState>,
     stop_flag: AtomicBool,
 }
@@ -87,8 +91,8 @@ impl TokenTrackerApp {
         };
         let sources = discover_all_sources(&providers, &extra_antigravity_dirs);
         let cache_file = data_dir_path.join("cache.json");
-
         Self {
+            scanner: Mutex::new(Default::default()),
             state: Mutex::new(AppState {
                 providers,
                 data_dir: data_dir_path,
@@ -222,14 +226,14 @@ impl TokenTrackerApp {
             version: u32,
             last_scan_time: Option<DateTime<Utc>>,
             sources: &'a HashMap<String, SourceScanState>,
-            entries: &'a [TokenEntry],
+            entries: Vec<&'a TokenEntry>,
         }
 
         let payload = CachePayloadRef {
             version: CACHE_VERSION,
             last_scan_time: st.last_scan_time,
             sources: &st.source_states,
-            entries: &st.entries,
+            entries: st.entries.iter().filter(|e| !matches!(e.provider.as_str(), "codex")).collect(),
         };
 
         let _ = fs::create_dir_all(&st.data_dir);
@@ -258,7 +262,17 @@ impl TokenTrackerApp {
         }
     }
 
+    fn poll_usage(&self) -> bool {
+        let mut scanner = self.scanner.lock().unwrap();
+        let mut st = self.state.lock().unwrap();
+        let AppState { providers, entries, .. } = &mut *st;
+        if !scanner.scan(providers, entries) { return false; }
+        *entries = merge_entries(std::mem::take(entries));
+        true
+    }
+
     pub fn refresh_data(&self) {
+        let mut scanner = self.scanner.lock().unwrap();
         log_info!("token_tracker", "Scanning all data sources...");
         let start = Instant::now();
 
@@ -382,6 +396,7 @@ impl TokenTrackerApp {
             .map(|s| s.account_key.as_str())
             .unwrap_or("");
         let csv_entries = scan_csv_directory(&cursor_csv_dir, cursor_account);
+        scanner.scan(&providers, &mut all_entries);
         let merged = merge_entries(all_entries);
         let merged = merge_csv_over_local(merged, csv_entries, 60);
 
@@ -411,7 +426,7 @@ impl TokenTrackerApp {
         if today_misses.total_misses > 0 || week_misses.total_misses > 0 {
             log_info!(
                 "cache_miss",
-                "Mega cache misses (>=20k): today={} ({} burned, {} <60s) | 7d={} ({} burned, {} <60s)",
+                "Mega cache misses (>=20k): today={} ({} uncached, {} <60s) | 7d={} ({} uncached, {} <60s)",
                 today_misses.total_misses,
                 format_token_count(today_misses.uncached_tokens_burned),
                 today_misses.replica_hop_misses,
@@ -469,11 +484,17 @@ impl TokenTrackerApp {
                     st.refresh_interval_minutes.max(1)
                 };
                 let total_secs = mins * 60;
-                for _ in 0..total_secs {
+                let mut today = local_today_start();
+                for tick in 1..=total_secs {
                     if bg_self.stop_flag.load(Ordering::Relaxed) {
                         return;
                     }
                     std::thread::sleep(Duration::from_secs(1));
+                    if tick % 3 == 0 && (bg_self.poll_usage() || today != local_today_start()) {
+                        today = local_today_start();
+                        let hwnd = *TRAY_HWND.lock().unwrap() as HWND;
+                        if !hwnd.is_null() { unsafe { PostMessageW(hwnd, WM_TRAY_REFRESH_UI, 0, 0); } }
+                    }
                 }
                 log_info!("token_tracker", "Auto-refreshing data...");
                 bg_self.refresh_data();
@@ -513,27 +534,18 @@ impl TokenTrackerApp {
         let misses_lifetime = compute_cache_misses(&st.entries, None, None, None);
 
         let mut provider_breakdown = HashMap::new();
-        for provider in ["antigravity", "cursor"] {
+        for provider in ["codex", "antigravity", "cursor"] {
             if !st.providers.iter().any(|p| p == provider) {
                 continue;
             }
             let p_today = compute_stats(&st.entries, Some(today_start), None, Some(provider), false);
-            let mut accounts: Vec<String> = st
-                .sources
-                .iter()
-                .filter(|s| s.provider == provider && !s.account_key.is_empty())
-                .map(|s| s.account_key.clone())
-                .collect::<HashSet<_>>()
-                .into_iter()
-                .collect();
-            accounts.sort();
-            let paths: Vec<String> = st
-                .sources
-                .iter()
-                .filter(|s| s.provider == provider)
-                .map(|s| s.path.to_string_lossy().to_string())
-                .collect();
-            let disclaimer = if provider == "cursor" {
+            let sources = st.sources.iter().filter(|s| s.provider == provider);
+            let source_count = sources.clone().count();
+            let account_count = sources.map(|s| s.account_key.as_str())
+                .filter(|key| !key.is_empty()).collect::<HashSet<_>>().len();
+            let disclaimer = if provider == "codex" {
+                "Local session usage · includes cached input".into()
+            } else if provider == "cursor" {
                 "Local estimate; import CSV for billing accuracy".to_string()
             } else {
                 String::new()
@@ -542,8 +554,8 @@ impl TokenTrackerApp {
                 provider.to_string(),
                 ProviderPopupInfo {
                     today_tokens: p_today.total_tokens,
-                    accounts,
-                    paths,
+                    account_count,
+                    source_count,
                     disclaimer,
                 },
             );
@@ -596,7 +608,7 @@ impl TokenTrackerApp {
         let icon = create_tray_icon(today_stats.total_tokens);
         let tip = if misses_today.total_misses > 0 {
             format!(
-                "Today: {} | {} miss{} ({} burned)",
+                "Today: {} | {} miss{} ({} uncached)",
                 format_token_count(today_stats.total_tokens),
                 misses_today.total_misses,
                 if misses_today.total_misses == 1 { "" } else { "es" },
@@ -622,6 +634,7 @@ unsafe fn set_tray_nid_tip(nid: &mut NOTIFYICONDATAW, tip: &str) {
 }
 
 unsafe fn update_tray_icon(hwnd: HWND, app: &TokenTrackerApp, add: bool) {
+    pill::update(hwnd, app);
     let (hicon, tip) = app.current_icon_and_tip();
     let mut nid: NOTIFYICONDATAW = std::mem::zeroed();
     nid.cbSize = std::mem::size_of::<NOTIFYICONDATAW>() as u32;
@@ -662,6 +675,12 @@ unsafe fn show_tray_context_menu(hwnd: HWND, app: &Arc<TokenTrackerApp>) {
     {
         let st = app.state.lock().unwrap();
         for provider in &st.providers {
+            if matches!(provider.as_str(), "codex") {
+                let records = st.entries.iter().filter(|e| &e.provider == provider).count();
+                let label = to_wide(&format!("{provider}: {records} records"));
+                AppendMenuW(hmenu, MF_STRING | MF_GRAYED, 0, label.as_ptr());
+                continue;
+            }
             let count = st.sources.iter().filter(|s| &s.provider == provider).count();
             let mut title = provider.clone();
             if let Some(first) = title.get_mut(0..1) {
@@ -715,6 +734,7 @@ unsafe fn show_tray_context_menu(hwnd: HWND, app: &Arc<TokenTrackerApp>) {
             if GetOpenFileNameW(&mut ofn) != 0 {
                 let len = file_buf.iter().position(|&c| c == 0).unwrap_or(0);
                 let path_str = String::from_utf16_lossy(&file_buf[..len]);
+                let _scan = app.scanner.lock().unwrap();
                 let csv_entries = parse_csv_file(Path::new(&path_str), "");
                 {
                     let mut st = app.state.lock().unwrap();

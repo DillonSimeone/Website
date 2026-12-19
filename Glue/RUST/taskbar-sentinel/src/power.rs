@@ -24,6 +24,25 @@ extern "system" {
     fn GetSystemPowerStatus(lp_system_power_status: *mut SystemPowerStatus) -> i32;
 }
 
+fn discharge_watts() -> Option<f32> {
+    use windows_sys::Win32::System::Power::{
+        CallNtPowerInformation, SystemBatteryState, SYSTEM_BATTERY_STATE,
+    };
+    let mut state: SYSTEM_BATTERY_STATE = unsafe { std::mem::zeroed() };
+    let status = unsafe {
+        CallNtPowerInformation(
+            SystemBatteryState,
+            std::ptr::null_mut(),
+            0,
+            (&mut state as *mut SYSTEM_BATTERY_STATE).cast(),
+            std::mem::size_of_val(&state) as u32,
+        )
+    };
+    let mw = (state.Rate as i32).unsigned_abs();
+    (status == 0 && state.Discharging != 0 && (2..=1000000).contains(&mw))
+        .then_some(mw as f32 / 1000.)
+}
+
 pub struct PowerSampler {
     device: NvmlDevice,
     get_power_fn: Option<NvmlDeviceGetPowerUsageFn>,
@@ -96,7 +115,7 @@ impl PowerSampler {
             if let Some(get_power) = self.get_power_fn {
                 // Poll NVML every 3 samples to avoid forcing continuous P0 wake locks on Optimus laptops
                 self.nvml_counter = (self.nvml_counter + 1) % 3;
-                if self.nvml_counter == 1 || self.cached_gpu_watts == 0.0 {
+                if self.nvml_counter == 1 {
                     let mut mw: u32 = 0;
                     unsafe {
                         if get_power(self.device, &mut mw) == 0 {
@@ -117,7 +136,7 @@ impl PowerSampler {
         &mut self,
         cpu_pct: u32,
         is_eco: bool,
-    ) -> (f32, f32, f32, bool, bool) {
+    ) -> (f32, f32, f32, bool, bool, bool) {
         let mut sps = SystemPowerStatus::default();
         let has_power_status = unsafe { GetSystemPowerStatus(&mut sps) != 0 };
 
@@ -127,6 +146,11 @@ impl PowerSampler {
         let is_charging = has_power_status && (sps.battery_flag & 8 != 0);
         let on_ac = has_power_status && (sps.ac_line_status == 1);
 
+        if is_laptop && sps.ac_line_status == 0 {
+            if let Some(w) = discharge_watts() {
+                return (w, w, 0., true, false, true);
+            }
+        }
         let gpu_watts = self.sample_gpu_watts();
         let pct = (cpu_pct.min(100) as f32) / 100.0;
 
@@ -156,21 +180,31 @@ impl PowerSampler {
                 compute_watts
             };
 
-            (total_wall_watts, compute_watts, gpu_watts, true, is_charging)
+            (
+                total_wall_watts,
+                compute_watts,
+                gpu_watts,
+                true,
+                is_charging,
+                false,
+            )
         } else {
             // DESKTOP RIG POWER MODEL (Ryzen / ATX Workstation)
-            let (cpu_base, cpu_scale) = if is_eco {
-                (10.0, 45.0)
-            } else {
-                (16.0, 79.0)
-            };
+            let (cpu_base, cpu_scale) = if is_eco { (10.0, 45.0) } else { (16.0, 79.0) };
 
             let cpu_watts = cpu_base + (pct * cpu_scale);
             let raw_system = gpu_watts.max(10.0) + cpu_watts + 28.0;
             let total_wall_watts = raw_system / 0.90;
             let compute_watts = raw_system;
 
-            (total_wall_watts, compute_watts, gpu_watts, false, false)
+            (
+                total_wall_watts,
+                compute_watts,
+                gpu_watts,
+                false,
+                false,
+                false,
+            )
         }
     }
 }

@@ -4,14 +4,14 @@ use crate::power::PowerSampler;
 use std::mem::zeroed;
 use windows_sys::Win32::Foundation::FILETIME;
 use windows_sys::Win32::System::Performance::{
-    PdhAddCounterW, PdhCloseQuery, PdhCollectQueryData, PdhGetFormattedCounterValue, PdhOpenQueryW,
-    PDH_FMT_COUNTERVALUE, PDH_FMT_DOUBLE,
+    PdhAddEnglishCounterW, PdhCloseQuery, PdhCollectQueryData, PdhGetFormattedCounterValue,
+    PdhOpenQueryW, PDH_FMT_COUNTERVALUE, PDH_FMT_DOUBLE,
 };
 use windows_sys::Win32::System::SystemInformation::{GlobalMemoryStatusEx, MEMORYSTATUSEX};
 use windows_sys::Win32::System::Threading::GetSystemTimes;
 
 #[allow(dead_code)]
-#[derive(Clone, Copy, Debug)]
+#[derive(Default, Clone, Copy, Debug)]
 pub struct TelemetrySnapshot {
     pub cpu_pct: u32,
     pub ram_pct: u32,
@@ -24,6 +24,7 @@ pub struct TelemetrySnapshot {
     pub monthly_cost: f32,
     pub is_laptop: bool,
     pub is_charging: bool,
+    pub battery_reading: bool,
     pub is_eco: bool,
 }
 
@@ -34,6 +35,7 @@ pub struct TelemetryCollector {
     pdh_query: isize,
     pdh_counter: isize,
     has_pdh: bool,
+    watts: std::collections::VecDeque<f32>,
     power_sampler: PowerSampler,
 }
 
@@ -54,9 +56,11 @@ impl TelemetryCollector {
 
         unsafe {
             if PdhOpenQueryW(std::ptr::null(), 0, &mut pdh_query) == 0 {
-                let counter_path: Vec<u16> =
-                    "\\PhysicalDisk(_Total)\\Disk Bytes/sec\0".encode_utf16().collect();
-                if PdhAddCounterW(pdh_query, counter_path.as_ptr(), 0, &mut pdh_counter) == 0 {
+                let counter_path: Vec<u16> = "\\PhysicalDisk(_Total)\\Disk Bytes/sec\0"
+                    .encode_utf16()
+                    .collect();
+                if PdhAddEnglishCounterW(pdh_query, counter_path.as_ptr(), 0, &mut pdh_counter) == 0
+                {
                     PdhCollectQueryData(pdh_query);
                     has_pdh = true;
                 } else {
@@ -75,6 +79,7 @@ impl TelemetryCollector {
             pdh_query,
             pdh_counter,
             has_pdh,
+            watts: Default::default(),
             power_sampler,
         }
     }
@@ -100,7 +105,9 @@ impl TelemetryCollector {
         let total_sys = kernel_delta + user_delta;
         let cpu_pct = if total_sys > 0 {
             let active = total_sys.saturating_sub(idle_delta);
-            ((active as f64 / total_sys as f64) * 100.0).clamp(0.0, 100.0) as u32
+            ((active as f64 / total_sys as f64) * 100.0)
+                .round()
+                .clamp(0.0, 100.0) as u32
         } else {
             0
         };
@@ -116,13 +123,15 @@ impl TelemetryCollector {
             GlobalMemoryStatusEx(&mut mem);
         }
 
-        let ram_pct = mem.dwMemoryLoad;
+        let ram_pct = (100. * mem.ullTotalPhys.saturating_sub(mem.ullAvailPhys) as f64
+            / mem.ullTotalPhys as f64)
+            .round() as u32;
         let ram_total_gb = mem.ullTotalPhys as f32 / (1024.0 * 1024.0 * 1024.0);
-        let ram_used_gb = (mem.ullTotalPhys.saturating_sub(mem.ullAvailPhys)) as f32
-            / (1024.0 * 1024.0 * 1024.0);
+        let ram_used_gb =
+            (mem.ullTotalPhys.saturating_sub(mem.ullAvailPhys)) as f32 / (1024.0 * 1024.0 * 1024.0);
 
         // --- Disk ---
-        let mut disk_mb_s = 0.0f32;
+        let mut disk_mb_s = f32::NAN;
         if self.has_pdh {
             unsafe {
                 if PdhCollectQueryData(self.pdh_query) == 0 {
@@ -135,8 +144,8 @@ impl TelemetryCollector {
                     ) == 0
                     {
                         let bytes_sec = val.Anonymous.doubleValue;
-                        if bytes_sec >= 0.0 {
-                            disk_mb_s = (bytes_sec / (1024.0 * 1024.0)) as f32;
+                        if val.CStatus <= 1 && bytes_sec.is_finite() && bytes_sec >= 0.0 {
+                            disk_mb_s = (bytes_sec / 1_000_000.0) as f32;
                         }
                     }
                 }
@@ -145,11 +154,16 @@ impl TelemetryCollector {
 
         // --- Wattage & Cost Estimation ---
         let is_eco = eco::is_eco_active();
-        let (wall_watts, compute_watts, gpu_watts, is_laptop, is_charging) =
+        let (wall_watts, compute_watts, gpu_watts, is_laptop, is_charging, battery_reading) =
             self.power_sampler.sample_power_telemetry(cpu_pct, is_eco);
         let kwh_rate = get_kwh_rate();
         // Monthly cost = (Watts / 1000 kW) * ($ / kWh) * 24h * 30 days
-        let monthly_cost = (wall_watts / 1000.0) * kwh_rate * 24.0 * 30.0;
+        if self.watts.len() == 60 {
+            self.watts.pop_front();
+        }
+        self.watts.push_back(wall_watts);
+        let mean = self.watts.iter().sum::<f32>() / self.watts.len() as f32;
+        let monthly_cost = (mean / 1000.0) * kwh_rate * 24.0 * 30.0;
 
         TelemetrySnapshot {
             cpu_pct,
@@ -163,6 +177,7 @@ impl TelemetryCollector {
             monthly_cost,
             is_laptop,
             is_charging,
+            battery_reading,
             is_eco,
         }
     }

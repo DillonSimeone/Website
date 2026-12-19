@@ -1,0 +1,65 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<title>3D Model Racing · Open Road</title>
+<link rel="stylesheet" href="game.css">
+</head>
+<body data-screen="boot">
+<canvas id="view" aria-label="3D driving world"></canvas>
+<div id="boot" class="panel center"><h2 id="loading">Preparing the road…</h2><a href="../three.js/index.html">Launch Three.js instead</a></div>
+<main id="menu" hidden>
+  <div class="eyebrow"><i></i> OPEN ROAD &nbsp; / &nbsp; 01</div>
+  <h1>3D MODEL<br><em>RACING</em></h1>
+  <p>Pick a ride. Take any road.</p>
+  <button id="endless" class="choice primary">Endless Drive <span>↗</span><small>Free roam · jumps · loops</small></button>
+  <button id="rogue" class="choice">Roguelite Run <span>↗</span><small>Earn XP and build your ride</small></button>
+  <a href="../three.js/index.html">Play the Three.js version ↗</a>
+</main>
+<section id="garage" class="panel" hidden>
+  <div class="row"><button id="back">← Menu</button><button id="mode">Endless Drive</button></div>
+  <h2>Garage</h2>
+  <label for="model" class="file">＋ Import STL, OBJ or GLB</label>
+  <input id="model" type="file" accept=".stl,.obj,.glb" hidden>
+  <small id="filename" role="status">Stock racer</small>
+  <div class="row"><button id="stock">Stock car</button><button id="reset">Reset facing</button></div>
+  <p>Drag the car to rotate it. Shift to roll.</p>
+  <div class="row"><button id="yaw">Yaw +90°</button><button id="pitch">Pitch +90°</button><button id="roll">Roll +90°</button></div>
+  <div class="row"><label>Paint <input id="color" type="color" value="#ff562c"></label>
+  <select id="pattern" aria-label="Paint pattern"><option>Solid</option><option>Stripes</option><option>Pulse</option></select></div>
+  <div id="stats"></div>
+  <button class="primary" id="start">Start driving →</button>
+</section>
+<div id="guide" hidden>↑ &nbsp; FRONT</div>
+<section id="hud" hidden>
+  <div id="left" class="panel">
+    <div id="distance"></div><canvas id="map" width="224" height="224" aria-label="Nearby roads and traffic"></canvas>
+    <small id="rank"></small><br>
+    <small id="perf"></small>
+  </div>
+  <div id="tools"><button id="theme">Meadow</button><button id="quality">Auto</button><button id="audio">Sound on</button><button id="pause">Ⅱ</button></div>
+  <div id="progress" class="panel" hidden><b id="level"></b><progress id="xp" max="1"></progress></div>
+  <div id="speedo" class="panel"><strong id="speed">0</strong> KM/H
+    <div class="row"><small id="state">CRUISE</small><small>BOOST</small></div><progress id="boost" max="1"></progress>
+  </div>
+  <div id="help">WASD / arrows &nbsp; Drive　 Shift &nbsp; Boost　 Space &nbsp; Drift　 R &nbsp; Recover　 Esc &nbsp; Pause</div>
+  <div id="touch">
+    <div><button data-key="left">◀</button><button data-key="right">▶</button></div>
+    <div><button data-key="drift">Drift</button><button data-key="boost">Boost</button><button data-key="reverse">▼</button><button data-key="forward">▲</button></div>
+  </div>
+</section>
+<section id="paused" class="panel center" hidden>
+  <div class="eyebrow" id="result">PIT STOP</div><h2 id="summary"></h2>
+  <p id="report"></p>
+  <button id="resume" class="primary">Resume</button>
+  <button id="recover">Recover car</button>
+  <button id="retry">Restart drive</button><button id="return">Garage</button>
+  <button id="quit">Main menu</button>
+</section>
+<section id="upgrade" class="panel center" hidden><div class="eyebrow">LEVEL UP</div>
+  <h2>Choose an upgrade</h2>
+  <button data-up="0">Top speed +12%</button><button data-up="1">Acceleration +15%</button><button data-up="2">Boost duration +25%</button>
+</section>
+<script type="module" src="game.mjs"></script>
+</body></html>

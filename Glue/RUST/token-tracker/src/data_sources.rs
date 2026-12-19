@@ -27,24 +27,8 @@ pub struct DataSource {
 }
 
 fn detect_runtime_root() -> PathBuf {
-    if let Ok(exe_path) = std::env::current_exe() {
-        if let Ok(resolved) = fs::canonicalize(&exe_path) {
-            let mut cur = resolved.parent().map(|p| p.to_path_buf());
-            let mut depth = 0;
-            while let Some(dir) = cur {
-                if dir.join("index.html").is_file() {
-                    return strip_unc_prefix(&dir);
-                }
-                if depth >= 5 {
-                    break;
-                }
-                cur = dir.parent().map(|p| p.to_path_buf());
-                depth += 1;
-            }
-            if let Some(p) = resolved.parent() {
-                return strip_unc_prefix(p);
-            }
-        }
+    if let Some(dir) = dirs::data_local_dir() {
+        return dir.join("GlueTokenTracker");
     }
     std::env::current_dir().unwrap_or_else(|_| PathBuf::from("."))
 }

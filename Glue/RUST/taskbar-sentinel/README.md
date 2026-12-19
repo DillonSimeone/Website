@@ -1,23 +1,23 @@
 # Taskbar Sentinel 🛡️⚡
 
-A high-performance, native Windows 11 taskbar telemetry and energy monitoring widget engineered in **Rust**. It docks in the bottom-left corner of the primary display—overlaying the default Windows weather area to block unwanted MSN flyouts while rendering real-time system metrics, live hardware wattage, and estimated electricity costs.
+A high-performance, native Windows 11 taskbar telemetry and energy monitoring widget engineered in **Rust**. It docks in the bottom-left corner of the primary display—overlaying the default Windows weather area to block unwanted MSN flyouts while rendering real-time system metrics, estimated power, and estimated electricity costs.
 
 ---
 
 ## Features
 
-* **🛡️ Weather Shield**: Pinned directly over the bottom-left taskbar region (`X=4, Y=1036, W=340, H=40` on 1080p). Completely intercepts mouse clicks, preventing the Windows MSN news/weather flyout and taskbar context menus from interfering.
+* **🛡️ Weather Shield**: Pinned directly over the bottom-left taskbar region (`X=4, Y=1036, W=418, H=40` on 1080p). Completely intercepts mouse clicks, preventing the Windows MSN news/weather flyout and taskbar context menus from interfering.
 * **⚡ 5-in-1 Real-Time Telemetry**:
   * **🔲 CPU %**: Processor utilization with a cyan accent micro-bar (`#4fc3f7`).
   * **🧠 RAM %**: Physical memory load with a neon green micro-bar (`#69f0ae`).
   * **💾 DSK**: Real-time physical disk bandwidth (MB/s) via Windows PDH with an amber micro-bar (`#ffd740`).
-  * **⚡ PWR (Watts)**: Live total wall draw modeled from hardware sensors with a flame orange micro-bar (`#ff9100`).
-    * **Direct GPU Hardware Shunt**: Queries NVIDIA RTX 5060 Ti milliwatts via **NVML** (`nvml.dll`).
-    * **AMD Ryzen 5 3600XT Dynamic Package Model**: Calculates CPU load wattage ($16\text{W} \rightarrow 95\text{W}$).
-    * **Base System & 80+ Gold PSU Efficiency**: Accounts for motherboard, RAM, fans, and 90% power supply conversion.
-  * **💵 EST (Monthly Cost)**: Projected monthly electricity running cost (e.g. `$11.2/m`) with an emerald green micro-bar (`#00e676`).
-* **🖱️ Native Mouse Controls & Settings**:
-  * **Left-Click**: Instantly launches **Windows Task Manager** (`taskmgr.exe`).
+  * **~PWR** estimates input watts using CPU load, Eco mode, platform assumptions and optional NVIDIA GPU 0 telemetry. Charging adds an assumed 36 W before conversion losses. Use a plug meter to check actual wall draw.
+  * **BAT** shows Windows battery discharge watts when available. Battery power excludes future recharge losses.
+  * **EST** projects the last 60 samples (about one minute) over 720 hours at your selected rate (default $0.18/kWh). This assumes continuous use and includes battery samples as energy equivalents.
+* **Native Mouse Controls & Settings**:
+  * Click the right chevron to collapse to a 24 px tab or restore the panel. Sampling continues while collapsed. Exclusive fullscreen games may cover the tab.
+  * Click ECO to toggle Eco mode.
+  * **Left-click metrics**: Instantly launches **Windows Task Manager** (`taskmgr.exe`).
   * **Right-Click**: Opens a native Rust popup menu (completely replacing default Windows taskbar popups):
     * `Open Task Manager`
     * `⚡ Electricity Rate ($/kWh)` Submenu:
@@ -59,10 +59,6 @@ F:\Github\Website\public\Glue\RustStudy\taskbar-sentinel\
 
 ## Building from Source
 
-```powershell
-# Navigate to the project directory
-cd F:\Github\Website\public\Glue\RustStudy\taskbar-sentinel
+Double-click rebuild.bat with Rust installed on Windows. It builds the locked release first, stops matching copies from this folder in your session, replaces the executable and starts it. Save any open rate edits first.
 
-# Build optimized release binary
-cargo build --release
-```
+Only one instance runs per Windows session. The startup menu controls the Run registry entry only. A separate Startup shortcut can still start Sentinel when that option is off.

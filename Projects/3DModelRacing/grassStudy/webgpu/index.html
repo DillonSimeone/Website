@@ -1,0 +1,78 @@
+<!doctype html>
+<html lang="en">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Meadow — WebGPU grass engine</title>
+<link rel="stylesheet" href="style.css">
+<header><a href="#top" class="brand"><svg width="34" height="32" viewBox="0 0 34 32" fill="currentColor" aria-hidden="true"><path d="M16 30Q16 10 2 7Q9 15 11 30M17 30Q11 7 24 1Q18 11 20 30M21 30Q21 14 34 12Q26 20 26 30"/></svg>Meadow</a>
+<nav><a href="#install">Quick start</a><a href="#inside">How it works</a><a href="meadow.zip" download>Download ↓</a></nav></header>
+<main id="top">
+<div class="intro"><div><small>WEBGPU GRASS ENGINE &nbsp; / &nbsp; MIT</small>
+<h1>Meadow</h1></div><p>Grow a windblown field in a single canvas. Watch sunlight pick up the color of leaves as it reaches the ground.</p></div>
+<section class="viewer" aria-label="Interactive meadow">
+<canvas aria-label="Animated field of grass and wildflowers"></canvas>
+<output id="stats">Starting WebGPU…</output>
+</section>
+<div class="controls">
+<label>Filtered light <input type="range" id="tint" min="0" max="1" step=".01" value="1"></label>
+<label>Sun position <input type="range" id="sun" min="-.92" max=".92" step=".01" value=".54"></label>
+<label>Camera height <input type="range" id="camera" min=".48" max="2.4" step=".01" value=".87"></label>
+<button id="wind">Pause wind</button>
+</div>
+<p class="hint">Pause the wind and raise the camera. Slide filtered light left for neutral shadows, then right for the colors transmitted by the plants.</p>
+<section id="install"><small>01 / QUICK START</small><h2>Bring it into your project</h2>
+<p>Copy <a href="meadow.mjs" download>meadow.mjs</a> next to your HTML, then paste this snippet. Serve it over HTTPS or localhost in a WebGPU browser. No packages or build step required.</p>
+<pre><code>&lt;canvas id="field" style="width:100%;height:55vh"&gt;&lt;/canvas&gt;
+&lt;script type="module"&gt;
+  import { createMeadow } from './meadow.mjs';
+  const field = await createMeadow(document.querySelector('#field'));
+  field.settings.tint = 0.9;
+  // Call field.destroy() when leaving the page.
+&lt;/script&gt;</code></pre>
+<p>Use a dedicated canvas. Meadow owns its device, camera and render loop. To put plants inside an existing 3D scene with shared depth, adapt the WGSL and render passes to your renderer.</p>
+<a class="download" href="meadow.zip" download>Download source & demo ↓</a> <a href="LICENSE">MIT license</a>
+</section>
+<section id="inside"><small>02 / RENDERING</small><h2>From blade to shadow</h2>
+<div class="columns">
+<article><h3>01 &nbsp; Grow</h3>Vertex shaders turn instance IDs into repeatable plants. Each ribbon bends with traveling gusts, with the strongest movement at the tip.</article>
+<article><h3>02 &nbsp; Filter</h3>A pass looking along the sunlight adds up how much red, green and blue each plant absorbs across three height bands.</article>
+<article><h3>03 &nbsp; Illuminate</h3>Leaves and soil sample the bands above them. The remaining light colors their surfaces. This models direct transmission, without secondary bounces.</article>
+</div>
+<p>Auto quality targets 60 FPS. It changes blade count, curve detail, light map size, update frequency and canvas resolution. Actual speed depends on the device and browser.</p>
+</section>
+<footer>Meadow &nbsp; / &nbsp; <a href="README.md">API notes</a></footer>
+</main>
+<script type="module">
+import {createMeadow} from './meadow.mjs';
+const $ = id => document.getElementById(id);
+// The extracted demo has no nested archive. Offer the module directly.
+fetch('./meadow.zip',{method:'HEAD'}).then(response=>{
+  if(response.status===404 || response.headers.get('content-type')?.includes('text/html')){
+    for(const link of document.querySelectorAll('a[href="meadow.zip"]')){
+      link.href='./meadow.mjs';
+      link.textContent='Download module ↓';
+    }
+  }
+}).catch(()=>{});
+function failed(error) {
+  $('stats').textContent=error.message;
+  document.querySelectorAll('button,input').forEach(el=>el.disabled=true);
+}
+try {
+  const field=await createMeadow(document.querySelector('canvas'),{
+    wind:matchMedia('(prefers-reduced-motion: reduce)').matches?0:1,
+    onStats:({fps,blades,resolution})=>{
+      $('stats').textContent=Math.round(fps)+' FPS  ·  '+blades.toLocaleString()+' plants  ·  '+resolution+'² light maps';
+    },onError:failed
+  });
+  for(const key of ['sun','tint','camera']){
+    const sync=()=>field.settings[key]=Number($(key).value);
+    $(key).oninput=sync;
+    sync();
+  }
+  const label=()=>$('wind').textContent=field.settings.wind?'Pause wind':'Resume wind';
+  $('wind').onclick=()=>{field.settings.wind=1-field.settings.wind;label()};
+  label();
+} catch(error){failed(error)}
+</script>
+</html>
