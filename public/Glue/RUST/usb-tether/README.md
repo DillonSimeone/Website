@@ -1,6 +1,6 @@
 # Native USB Tethering Daemon (`usb-tether`) 🦀⚡
 
-High-performance, zero-flicker native Windows background daemon written in Rust. It automatically activates and maintains USB tethering for Android devices (Google Pixel 6a / Tensor NCM, Qualcomm RNDIS, and general USB gadget devices) as soon as they are plugged into the system over USB.
+High-performance, zero-flicker native Windows background daemon written in Rust. It automatically activates and maintains USB tethering for Android devices (Google Pixel 6a / Tensor NCM, Qualcomm RNDIS, and general USB gadget devices) when Android permits USB data and tethering.
 
 Replaces the legacy Python script (`auto_tether.py`) with a native **371 KB standalone executable** consuming only **~1.0 MB RAM** and **0.00% idle CPU**.
 
@@ -14,9 +14,9 @@ Replaces the legacy Python script (`auto_tether.py`) with a native **371 KB stan
    - Runs 100% silently in the background without popups or console flashes.
 
 2. **Multi-Tier Tethering Activation**:
-   - **Tier 1 (Kernel Gadget Switch)**: Fast kernel-level switch via `svc usb setFunctions ncm,adb` (Pixel/Tensor standard) and `svc usb setFunctions rndis,adb`.
-   - **Tier 2 (UI Automation Fallback)**: Automatically wakes device (`KEYCODE_WAKEUP`), opens Tethering settings (`com.android.settings/.TetherSettings`), inspects UI hierarchy via `uiautomator dump`, taps the bounding box center of the tethering switch, and returns home (`KEYCODE_HOME`).
-   - **Tier 3 (Service Call)**: Issues Android framework commands `cmd connectivity start-tethering 1` and `cmd tethering start-tethering 1`.
+   - Check Android tethering status for an active USB interface before making changes.
+   - Try the connectivity command if advertised. Request a single USB function with svc usb setFunctions ncm or rndis and allow time for the interface to come up.
+   - Use the Settings fallback only when the keyguard reports unlocked. An authorized ADB key alone does not guarantee tethering while locked. The Pixel USB default applies on unlock.
 
 3. **Win32 Network Adapter Link Status Monitoring**:
    - Direct Win32 IP Helper API (`GetAdaptersAddresses`) querying with zero subprocess overhead.

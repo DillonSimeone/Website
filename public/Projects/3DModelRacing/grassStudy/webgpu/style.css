@@ -1,0 +1,37 @@
+*{box-sizing:border-box}
+body{margin:auto;width:min(92%,1180px);background:#f6f6ed;color:#173e31;font:17px/1.55 system-ui,sans-serif}
+header,.brand,nav,.intro,.controls,label,.columns{display:flex;align-items:center;gap:24px}
+header,.intro,.controls{justify-content:space-between}
+header{border-bottom:1px solid #173e3133;padding:20px 0;font-size:15px}
+.brand{gap:8px;font-size:24px;font-weight:700;letter-spacing:-1px}
+a{color:inherit;text-underline-offset:4px}
+header a,.download{text-decoration:none}
+nav a:hover{text-decoration:underline}
+.intro{margin:42px 0 30px;align-items:end}
+.intro p{max-width:410px;margin:0 0 5px}
+small,output{font:12px/1.5 ui-monospace,monospace;letter-spacing:.07em}
+h1,h2{font:normal clamp(70px,10vw,144px)/1 Georgia,serif;letter-spacing:-.065em;margin:7px 0 0}
+h2{font-size:clamp(38px,5vw,66px);letter-spacing:-.045em}
+.viewer{position:relative;overflow:hidden;border-radius:18px;background:#244a37 center/cover url(preview.png)}
+canvas{width:100%;height:clamp(340px,51vh,610px);display:block}
+output{position:absolute;top:16px;left:16px;color:white;background:#142e24db;padding:8px 14px;border-radius:12px;max-width:90%;overflow-wrap:anywhere}
+.controls{padding:20px 0;flex-wrap:wrap;font-size:14px;font-weight:600}
+label{flex:1;gap:12px;white-space:nowrap}
+input{width:100%;min-width:78px;accent-color:#24603f}
+button,.download{display:inline-block;background:#173e31;color:white;padding:11px 20px;border:0;border-radius:30px;cursor:pointer;font:inherit}
+button:hover,.download:hover{background:#326045}
+.hint,footer{font-size:14px;color:#496556}
+.hint{margin:0}
+#install,#inside,footer{margin-top:60px;border-top:1px solid #173e3133;padding:38px 0}
+p{max-width:780px}
+pre{background:#15372d;color:#e4f6be;padding:24px;border-radius:14px;overflow:auto;font-size:15px}
+.download{margin:10px 16px 0 0}
+.columns{align-items:start;gap:4%;margin:26px 0 38px}
+article{flex:1}
+@media(max-width:800px){
+.intro,.columns{display:block}.intro p{margin:18px 0 0}
+nav a:nth-child(2){display:none}nav,header{gap:12px;font-size:13px}
+.controls{display:grid;grid-template-columns:1fr 1fr;gap:14px}
+label{display:grid;gap:4px}button{align-self:end}
+}
+@media(max-width:420px){nav a:first-child{display:none}output{font-size:10px}}

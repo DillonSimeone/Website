@@ -10,6 +10,7 @@
  * - Elevation-aware road mask / polyline corridor clearance (preserves shaded grass under bridges)
  */
 import * as THREE from 'three';
+import { windField } from './wind_field.js';
 import {
     DEFAULT_GRASS_RINGS,
     DEFAULT_GRASS_CONFIG,
@@ -75,6 +76,20 @@ export class GrassField {
 
         this._initCommonShaders();
         this._initTextures();
+        this.windTexture = null;
+        if (this.hardwareProfile?.tier !== 'low' && globalThis.navigator?.gpu) {
+            windField().then(data => {
+                if (!data || this.destroyed) return;
+                const tex = new THREE.DataTexture(data, 256, 256);
+                tex.wrapS = tex.wrapT = THREE.RepeatWrapping;
+                tex.minFilter = tex.magFilter = THREE.LinearFilter;
+                tex.needsUpdate = true;
+                this.windTexture = tex;
+                for (const ring of this.rings) {
+                    if (ring) ring.uniforms.uFlow.value = tex;
+                }
+            });
+        }
 
         if (!cfg.deferred) {
             this.buildAllRings();
@@ -410,6 +425,7 @@ export class GrassField {
         const uniforms = {
             uTime:                 { value: this.elapsedTime },
             uNoiseTexture:         { value: this.noiseTexture },
+            uFlow:                 { value: this.windTexture || this.noiseTexture },
             uPlayerPosition:       { value: new THREE.Vector3() },
             uVehiclePositions:     { value: Array.from({ length: 8 }, () => new THREE.Vector3()) },
             uVehicleCount:         { value: 0 },
@@ -988,6 +1004,8 @@ export class GrassField {
     }
 
     destroy() {
+        this.destroyed = true;
+        this.windTexture?.dispose();
         if (this._rebuildTimer) clearTimeout(this._rebuildTimer);
         this._disposeRings();
         if (this.noiseTexture) this.noiseTexture.dispose();

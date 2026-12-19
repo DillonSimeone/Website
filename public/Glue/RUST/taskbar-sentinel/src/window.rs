@@ -9,9 +9,9 @@ use windows_sys::Win32::Foundation::{COLORREF, HWND, LPARAM, LRESULT, RECT, WPAR
 use windows_sys::Win32::Graphics::Gdi::{
     BeginPaint, BitBlt, CreateCompatibleBitmap, CreateCompatibleDC, CreateFontW, CreatePen,
     CreateRoundRectRgn, CreateSolidBrush, DeleteDC, DeleteObject, DrawTextW, EndPaint, FillRect,
-    GetStockObject, InvalidateRect, RoundRect, SelectObject, SetBkMode, SetTextColor,
-    SetWindowRgn, DT_CENTER, DT_SINGLELINE, DT_VCENTER, FW_BOLD, FW_SEMIBOLD, HDC, HFONT,
-    HGDIOBJ, NULL_BRUSH, PAINTSTRUCT, PS_SOLID, SRCCOPY, TRANSPARENT,
+    GetStockObject, InvalidateRect, RoundRect, SelectObject, SetBkMode, SetTextColor, SetWindowRgn,
+    DT_CENTER, DT_SINGLELINE, DT_VCENTER, FW_BOLD, FW_SEMIBOLD, HDC, HFONT, HGDIOBJ, NULL_BRUSH,
+    PAINTSTRUCT, PS_SOLID, SRCCOPY, TRANSPARENT,
 };
 use windows_sys::Win32::System::LibraryLoader::GetModuleHandleW;
 use windows_sys::Win32::UI::Shell::ShellExecuteW;
@@ -25,7 +25,35 @@ use windows_sys::Win32::UI::WindowsAndMessaging::{
 };
 
 const TIMER_ID: usize = 1;
-const WIDTH: i32 = 394;
+const TAB: i32 = 24;
+const WIDTH: i32 = 394 + TAB;
+const SLIDE: usize = 2;
+thread_local! {
+    static PANEL: std::cell::Cell<(i32,bool)> = const { std::cell::Cell::new((WIDTH,false)) };
+}
+unsafe fn slide(hwnd: HWND) {
+    let (width, closed) = PANEL.with(|p| p.get());
+    let target = if closed { TAB } else { WIDTH };
+    let next = width + (target - width).clamp(-36, 36);
+    PANEL.with(|p| p.set((next, closed)));
+    SetWindowPos(
+        hwnd,
+        HWND_TOPMOST,
+        0,
+        0,
+        next,
+        HEIGHT,
+        SWP_NOMOVE | SWP_NOACTIVATE,
+    );
+    let region = CreateRoundRectRgn(0, 0, next + 1, HEIGHT + 1, 16, 16);
+    if SetWindowRgn(hwnd, region, 1) == 0 {
+        DeleteObject(region);
+    }
+    InvalidateRect(hwnd, std::ptr::null(), 0);
+    if next == target {
+        KillTimer(hwnd, SLIDE);
+    }
+}
 const HEIGHT: i32 = 40;
 
 struct AppState {
@@ -68,19 +96,14 @@ pub fn run_app() {
 
         // Detect taskbar geometry
         let mut work_area: RECT = zeroed();
-        SystemParametersInfoW(
-            SPI_GETWORKAREA,
-            0,
-            &mut work_area as *mut _ as *mut _,
-            0,
-        );
+        SystemParametersInfoW(SPI_GETWORKAREA, 0, &mut work_area as *mut _ as *mut _, 0);
 
         let screen_h = GetSystemMetrics(SM_CYSCREEN);
         let taskbar_h = screen_h.saturating_sub(work_area.bottom);
         let taskbar_h = if taskbar_h <= 0 { 48 } else { taskbar_h };
 
         let pos_x = 4;
-        let pos_y = work_area.bottom + ((taskbar_h - HEIGHT) / 2).max(0);
+        let pos_y = (work_area.bottom + ((taskbar_h - HEIGHT) / 2).max(0)).min(screen_h - HEIGHT);
 
         let hwnd = CreateWindowExW(
             WS_EX_TOPMOST | WS_EX_TOOLWINDOW,
@@ -126,13 +149,12 @@ pub fn run_app() {
     }
 }
 
-unsafe extern "system" fn wndproc(
-    hwnd: HWND,
-    msg: u32,
-    wparam: WPARAM,
-    lparam: LPARAM,
-) -> LRESULT {
+unsafe extern "system" fn wndproc(hwnd: HWND, msg: u32, wparam: WPARAM, lparam: LPARAM) -> LRESULT {
     match msg {
+        WM_TIMER if wparam == SLIDE => {
+            slide(hwnd);
+            0
+        }
         WM_TIMER => {
             if let Ok(mut lock) = APP_STATE.lock() {
                 if let Some(state) = lock.as_mut() {
@@ -165,6 +187,12 @@ unsafe extern "system" fn wndproc(
         }
         WM_LBUTTONUP => {
             let x = (lparam & 0xFFFF) as i16 as i32;
+            let (width, closed) = PANEL.with(|p| p.get());
+            if x >= width - TAB || width != WIDTH {
+                PANEL.with(|p| p.set((width, !closed)));
+                SetTimer(hwnd, SLIDE, 15, None);
+                return 0;
+            }
             // The ECO toggle button is at x: 338..390
             if x >= 338 && x <= 390 {
                 let new_eco = crate::eco::toggle_eco_mode();
@@ -261,6 +289,8 @@ unsafe extern "system" fn wndproc(
         }
         WM_DESTROY => {
             KillTimer(hwnd, TIMER_ID);
+            KillTimer(hwnd, SLIDE);
+            APP_STATE.lock().unwrap().take();
             PostQuitMessage(0);
             0
         }
@@ -296,47 +326,46 @@ unsafe fn render_window(_hwnd: HWND, hdc: HDC) {
 
     SetBkMode(mem_dc, TRANSPARENT as i32);
 
-    let snapshot = if let Ok(lock) = APP_STATE.lock() {
-        lock.as_ref()
-            .map(|s| s.snapshot)
-            .unwrap_or(TelemetrySnapshot {
-                cpu_pct: 0,
-                ram_pct: 0,
-                ram_used_gb: 0.0,
-                ram_total_gb: 0.0,
-                disk_mb_s: 0.0,
-                wall_watts: 0.0,
-                compute_watts: 0.0,
-                gpu_watts: 0.0,
-                monthly_cost: 0.0,
-                is_laptop: false,
-                is_charging: false,
-                is_eco: false,
-            })
-    } else {
-        TelemetrySnapshot {
-            cpu_pct: 0,
-            ram_pct: 0,
-            ram_used_gb: 0.0,
-            ram_total_gb: 0.0,
-            disk_mb_s: 0.0,
-            wall_watts: 0.0,
-            compute_watts: 0.0,
-            gpu_watts: 0.0,
-            monthly_cost: 0.0,
-            is_laptop: false,
-            is_charging: false,
-            is_eco: false,
-        }
-    };
+    let snapshot = APP_STATE
+        .lock()
+        .unwrap()
+        .as_ref()
+        .map(|s| s.snapshot)
+        .unwrap_or_default();
 
     // Fonts: Segoe UI
     let font_name: Vec<u16> = "Segoe UI\0".encode_utf16().collect();
     let lbl_font = CreateFontW(
-        -10, 0, 0, 0, FW_SEMIBOLD as i32, 0, 0, 0, 0, 0, 0, 5, 0, font_name.as_ptr(),
+        -10,
+        0,
+        0,
+        0,
+        FW_SEMIBOLD as i32,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        5,
+        0,
+        font_name.as_ptr(),
     );
     let val_font = CreateFontW(
-        -12, 0, 0, 0, FW_BOLD as i32, 0, 0, 0, 0, 0, 0, 5, 0, font_name.as_ptr(),
+        -12,
+        0,
+        0,
+        0,
+        FW_BOLD as i32,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        5,
+        0,
+        font_name.as_ptr(),
     );
 
     // Section 1: CPU (left: 6..70)
@@ -374,23 +403,21 @@ unsafe fn render_window(_hwnd: HWND, hdc: HDC) {
     draw_vertical_divider(mem_dc, 138);
 
     // Section 3: DSK (left: 140..204)
-    let dsk_str = if snapshot.disk_mb_s >= 100.0 {
-        format!("{:.0}M", snapshot.disk_mb_s)
-    } else if snapshot.disk_mb_s >= 10.0 {
-        format!("{:.0}M", snapshot.disk_mb_s)
-    } else if snapshot.disk_mb_s >= 0.1 {
-        format!("{:.1}M", snapshot.disk_mb_s)
+    let dsk_str = if !snapshot.disk_mb_s.is_finite() {
+        "--".into()
+    } else if snapshot.disk_mb_s >= 10. {
+        format!("{:.0}", snapshot.disk_mb_s)
     } else {
-        "0M".to_string()
+        format!("{:.2}", snapshot.disk_mb_s)
     };
-    let dsk_fill = (snapshot.disk_mb_s / 50.0).clamp(0.0, 1.0);
+    let dsk_fill = (snapshot.disk_mb_s.max(0.) / 50.0).clamp(0.0, 1.0);
     draw_metric_cell(
         mem_dc,
         140,
         64,
         lbl_font,
         val_font,
-        "DSK",
+        "DSK MB/s",
         &dsk_str,
         dsk_fill,
         rgb(255, 215, 64), // Amber
@@ -399,11 +426,7 @@ unsafe fn render_window(_hwnd: HWND, hdc: HDC) {
     draw_vertical_divider(mem_dc, 205);
 
     // Section 4: PWR (left: 207..271)
-    let displayed_watts = if snapshot.is_laptop {
-        snapshot.compute_watts
-    } else {
-        snapshot.wall_watts
-    };
+    let displayed_watts = snapshot.wall_watts;
     let pwr_str = format!("{:.0}W", displayed_watts);
     let pwr_max = if snapshot.is_laptop { 50.0 } else { 250.0 };
     let pwr_fill = (displayed_watts / pwr_max).clamp(0.0, 1.0);
@@ -413,10 +436,12 @@ unsafe fn render_window(_hwnd: HWND, hdc: HDC) {
         64,
         lbl_font,
         val_font,
-        if snapshot.is_laptop && snapshot.is_charging {
-            "PWR⚡"
+        if snapshot.battery_reading {
+            "BAT"
+        } else if snapshot.is_laptop && snapshot.is_charging {
+            "~PWR⚡"
         } else {
-            "PWR"
+            "~PWR"
         },
         &pwr_str,
         pwr_fill,
@@ -456,7 +481,19 @@ unsafe fn render_window(_hwnd: HWND, hdc: HDC) {
     DeleteObject(lbl_font as HGDIOBJ);
     DeleteObject(val_font as HGDIOBJ);
 
-    BitBlt(hdc, 0, 0, WIDTH, HEIGHT, mem_dc, 0, 0, SRCCOPY);
+    let (width, closed) = PANEL.with(|p| p.get());
+    draw_vertical_divider(mem_dc, WIDTH - TAB);
+    let pen = CreatePen(PS_SOLID as i32, 2, rgb(79, 195, 247));
+    let old = SelectObject(mem_dc, pen);
+    use windows_sys::Win32::Graphics::Gdi::{LineTo, MoveToEx};
+    let x = WIDTH - TAB / 2;
+    let dir = if closed { 3 } else { -3 };
+    MoveToEx(mem_dc, x - dir, 14, std::ptr::null_mut());
+    LineTo(mem_dc, x + dir, 20);
+    LineTo(mem_dc, x - dir, 26);
+    SelectObject(mem_dc, old);
+    DeleteObject(pen);
+    BitBlt(hdc, 0, 0, width, HEIGHT, mem_dc, WIDTH - width, 0, SRCCOPY);
 
     SelectObject(mem_dc, old_bmp);
     DeleteObject(mem_bmp as HGDIOBJ);
@@ -543,14 +580,7 @@ unsafe fn draw_metric_cell(
     }
 }
 
-unsafe fn draw_eco_button(
-    dc: HDC,
-    x: i32,
-    w: i32,
-    lbl_font: HFONT,
-    val_font: HFONT,
-    is_eco: bool,
-) {
+unsafe fn draw_eco_button(dc: HDC, x: i32, w: i32, lbl_font: HFONT, val_font: HFONT, is_eco: bool) {
     let btn_x = x;
     let btn_y = 5;
     let btn_w = w;
@@ -559,16 +589,16 @@ unsafe fn draw_eco_button(
     // Background & Border
     let (bg_color, border_color, text_color, val_str) = if is_eco {
         (
-            rgb(16, 44, 28),     // Emerald dark tint
-            rgb(0, 230, 118),    // Neon green border
-            rgb(0, 230, 118),    // Neon green text
+            rgb(16, 44, 28),  // Emerald dark tint
+            rgb(0, 230, 118), // Neon green border
+            rgb(0, 230, 118), // Neon green text
             "ECO",
         )
     } else {
         (
-            rgb(32, 32, 38),     // Subtle slate
-            rgb(56, 56, 66),     // Zinc border
-            rgb(156, 156, 168),  // Cool muted text
+            rgb(32, 32, 38),    // Subtle slate
+            rgb(56, 56, 66),    // Zinc border
+            rgb(156, 156, 168), // Cool muted text
             "NORM",
         )
     };

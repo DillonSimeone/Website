@@ -25,6 +25,7 @@ export function createGrassVertexShader() {
 
         uniform float uTime;
         uniform sampler2D uNoiseTexture;
+        uniform sampler2D uFlow;
         uniform vec3 uPlayerPosition;
         uniform vec3 uVehiclePositions[8];
         uniform int uVehicleCount;
@@ -300,7 +301,9 @@ export function createGrassVertexShader() {
             float gust = sin(windPhase) * 0.15 + sin(windPhase * 2.3 + worldXZ.x * 0.04) * 0.06;
 
             vec2 scrollUV = worldXZ * 0.024 + vec2(uTime * 0.05, uTime * 0.03);
-            float curlGust = (texture2D(uNoiseTexture, scrollUV).r - 0.5) * 0.30;
+            vec2 flow = texture2D(uFlow, scrollUV).rg - 0.5;
+            float curlGust = flow.x * 0.30;
+            windDir += vec2(-windDir.y, windDir.x) * flow.y * 0.85;
 
             float windSway = (plantType >= 1.5 && plantType < 2.5) ? 1.35 : (plantType >= 0.5 && plantType < 1.5) ? 0.45 : 1.0;
             float stiff = max(0.05, uStiffness);
@@ -422,6 +425,7 @@ export function createGrassVertexShader() {
             float cShadowN = texture2D(uNoiseTexture, worldXZ * 0.0035 + uCloudOffset).r * 0.65
                            + texture2D(uNoiseTexture, worldXZ * 0.008 + uCloudOffset * 1.3).g * 0.35;
             float cloudShadow = smoothstep(0.38, 0.72, cShadowN) * uCloudShadowIntensity;
+            vec3 pigment = clamp(c, 0.0, 1.0);
             c *= (1.0 - cloudShadow * 0.50) * underBridgeShadow;
 
             // Global Day/Night/Theme Illumination
@@ -433,10 +437,18 @@ export function createGrassVertexShader() {
             // Subsurface Scattering (SSS) / Translucent Backlight
             vec3 viewDir = normalize(cameraPosition - pos);
             vec3 sDir = normalize(uSunDir);
-            float sssDot = max(0.0, dot(-viewDir, sDir));
-            float sssIntensity = (plantType >= 2.5) ? 0.85 : (plantType >= 1.5) ? 0.60 : 0.45;
-            float sss = pow(sssDot, 3.5) * sssIntensity * t * t;
-            vec3 sssGlow = mix(uColUpper, (plantType >= 2.5) ? c : uColTip, 0.65) * sss * (uTranslucency * 2.0) * uLightTint;
+            // Thin sheet approximation. Light enters the opposite face and
+            // loses more of the absorbed wavelengths through thicker tissue.
+            vec2 face = vec2(sideDir.z, -sideDir.x);
+            vec2 tilt = aDir.xz * (leanDist + bend * effectiveCurvature * bladeH * 0.60) + windDir * totalWind;
+            vec3 n = normalize(vec3(face.x, -dot(face, tilt) / max(0.05, bladeH), face.y));
+            float incidence = max(0.0, -dot(n, viewDir) * dot(n, sDir));
+            float forwardScatter = max(0.0, dot(-viewDir, sDir));
+            float daylight = smoothstep(0.0, 0.16, sDir.y) * (1.0 - cloudShadow) * underBridgeShadow;
+            float thin = t * (plantType >= 2.5 ? 1.0 : plantType >= 1.5 ? 0.85 : 0.70);
+            vec3 transmitted = mix(pigment * pigment, pigment, thin);
+            float scatter = (0.18 + 1.7 * incidence) * forwardScatter * forwardScatter;
+            vec3 sssGlow = transmitted * uLightTint * (scatter * thin * daylight * uTranslucency);
 
             vColor = (c * ao) + sssGlow + emissiveBoost;
             vFogDepth = length(pos - cameraPosition);

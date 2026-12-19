@@ -7,13 +7,16 @@ const __filename = fileURLToPath(import.meta.url);
 const __dirname = path.dirname(__filename);
 const PROJECT_ROOT = path.resolve(__dirname, '..');
 
-const PORT = process.env.PORT ? parseInt(process.env.PORT, 10) : 8099;
+const preview = process.argv.includes('--preview');
+const PORT = process.env.PORT ? parseInt(process.env.PORT, 10) : (preview ? 8100 : 8099);
 const CONFIG_FILE = path.resolve(PROJECT_ROOT, 'three.js/configure/grass.json');
 
 const MIME_TYPES = {
     '.html': 'text/html; charset=UTF-8',
     '.js':   'application/javascript; charset=UTF-8',
     '.mjs':  'application/javascript; charset=UTF-8',
+    '.zip':  'application/zip',
+    '.md':   'text/plain; charset=UTF-8',
     '.css':  'text/css; charset=UTF-8',
     '.json': 'application/json; charset=UTF-8',
     '.png':  'image/png',
@@ -34,7 +37,7 @@ function resolveSafeStaticPath(pathname) {
         candidate = CONFIG_FILE;
     } else if (clean.startsWith('shared/')) {
         candidate = path.resolve(PROJECT_ROOT, clean);
-    } else if (clean.startsWith('three.js/')) {
+    } else if (clean.startsWith('three.js/') || clean.startsWith('driving/') || clean.startsWith('play/')) {
         candidate = path.resolve(PROJECT_ROOT, clean);
     } else if (clean.startsWith('grassStudy/')) {
         candidate = path.resolve(PROJECT_ROOT, clean);
@@ -50,6 +53,11 @@ function resolveSafeStaticPath(pathname) {
 }
 
 const server = http.createServer((req, res) => {
+    if (preview && !['GET', 'HEAD'].includes(req.method)) {
+        res.writeHead(405);
+        res.end();
+        return;
+    }
     res.setHeader('Access-Control-Allow-Origin', '*');
     res.setHeader('Access-Control-Allow-Methods', 'GET, POST, OPTIONS');
     res.setHeader('Access-Control-Allow-Headers', 'Content-Type');
@@ -67,7 +75,7 @@ const server = http.createServer((req, res) => {
         res.writeHead(200, { 'Content-Type': 'application/json' });
         res.end(JSON.stringify({
             status: 'ok',
-            server: true,
+            server: !preview,
             port: PORT,
             targetConfig: 'three.js/configure/grass.json'
         }));
@@ -143,7 +151,7 @@ const server = http.createServer((req, res) => {
     });
 });
 
-server.listen(PORT, () => {
+server.listen(PORT, preview ? '127.0.0.1' : undefined, () => {
     console.log(`\n============================================================`);
     console.log(`  🌿 Grass Study Lab Server running at:`);
     console.log(`  ➔ Local:   http://localhost:${PORT}/`);

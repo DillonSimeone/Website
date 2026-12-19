@@ -9,7 +9,7 @@ use windows_sys::Win32::Graphics::Gdi::{
     InvalidateRect, LineTo, MoveToEx, RoundRect, ScreenToClient, SelectObject, SetBkMode,
     SetTextColor, CLEARTYPE_QUALITY, CLIP_DEFAULT_PRECIS, DEFAULT_CHARSET, DEFAULT_PITCH,
     DT_CALCRECT, DT_LEFT, DT_RIGHT, DT_SINGLELINE, DT_WORDBREAK, FF_DONTCARE, FW_BOLD,
-    FW_LIGHT, FW_NORMAL, FW_SEMIBOLD, OUT_DEFAULT_PRECIS, PAINTSTRUCT, PS_SOLID, SRCCOPY,
+    FW_NORMAL, FW_SEMIBOLD, OUT_DEFAULT_PRECIS, PAINTSTRUCT, PS_SOLID, SRCCOPY,
     TRANSPARENT,
 };
 use windows_sys::Win32::System::LibraryLoader::GetModuleHandleW;
@@ -26,7 +26,7 @@ use windows_sys::Win32::UI::WindowsAndMessaging::{
 
 pub const WM_APP_REFRESH_DONE: u32 = WM_APP + 10;
 
-const POPUP_W: i32 = 450;
+const POPUP_W: i32 = 540;
 const POPUP_H: i32 = 760;
 const TIMER_FADE: usize = 1;
 
@@ -34,7 +34,7 @@ const ML_PER_TOKEN: f64 = 0.0003;
 const HUMAN_DAILY_WATER_ML: f64 = 2500.0;
 
 // RGB -> COLORREF (0x00BBGGRR)
-const fn rgb(r: u8, g: u8, b: u8) -> u32 {
+pub(crate) const fn rgb(r: u8, g: u8, b: u8) -> u32 {
     ((b as u32) << 16) | ((g as u32) << 8) | (r as u32)
 }
 
@@ -43,23 +43,23 @@ const COL_BG_SEC: u32 = rgb(0x16, 0x21, 0x3e);
 const COL_CARD: u32 = rgb(0x1f, 0x29, 0x40);
 const COL_CARD_HOVER: u32 = rgb(0x26, 0x33, 0x50);
 const COL_BLUE: u32 = rgb(0x4f, 0xc3, 0xf7);
-const COL_PURPLE: u32 = rgb(0xb3, 0x88, 0xff);
+const COL_PURPLE: u32 = rgb(0xcf, 0xb3, 0xff);
 const COL_GREEN: u32 = rgb(0x69, 0xf0, 0xae);
 const COL_AMBER: u32 = rgb(0xff, 0xd7, 0x40);
-const COL_RED: u32 = rgb(0xff, 0x52, 0x52);
+const COL_RED: u32 = rgb(0xff, 0x96, 0x96);
 const COL_TEXT_PRI: u32 = rgb(0xe8, 0xea, 0xed);
-const COL_TEXT_SEC: u32 = rgb(0x9a, 0xa0, 0xa6);
-const COL_TEXT_DIM: u32 = rgb(0x5f, 0x63, 0x68);
+const COL_TEXT_SEC: u32 = rgb(0xd6, 0xe0, 0xef);
+const COL_TEXT_DIM: u32 = rgb(0xba, 0xc9, 0xde);
 const COL_BORDER: u32 = rgb(0x2d, 0x35, 0x48);
 const COL_DIVIDER: u32 = rgb(0x2a, 0x2a, 0x4a);
-const COL_WATER: u32 = rgb(0x29, 0xb6, 0xf6);
-const COL_HUMAN_WATER: u32 = rgb(0x26, 0xa6, 0x9a);
+const COL_WATER: u32 = rgb(0x77, 0xd6, 0xff);
+const COL_HUMAN_WATER: u32 = rgb(0x70, 0xee, 0xd5);
 
 #[derive(Clone)]
 pub struct ProviderPopupInfo {
     pub today_tokens: u64,
-    pub accounts: Vec<String>,
-    pub paths: Vec<String>,
+    pub account_count: usize,
+    pub source_count: usize,
     pub disclaimer: String,
 }
 
@@ -118,20 +118,15 @@ fn to_wide(s: &str) -> Vec<u16> {
 }
 
 pub fn format_tokens(count: u64) -> String {
-    if count >= 1_000_000_000 {
-        format!("{:.2}B", count as f64 / 1e9)
-    } else if count >= 1_000_000 {
-        format!("{:.2}M", count as f64 / 1e6)
-    } else if count >= 100_000 {
-        format!("{:.1}K", count as f64 / 1e3)
-    } else if count >= 1_000 {
-        format_with_commas(count)
-    } else {
-        count.to_string()
+    for (scale, suffix) in [(1e12, "T"), (1e9, "B"), (1e6, "M"), (1e3, "K")] {
+        if count as f64 >= scale * 0.9999995 {
+            return format!("{:.3}{suffix}", count as f64 / scale);
+        }
     }
+    count.to_string()
 }
 
-fn format_with_commas(n: u64) -> String {
+pub(crate) fn format_with_commas(n: u64) -> String {
     let s = n.to_string();
     let mut out = String::with_capacity(s.len() + s.len() / 3);
     for (i, ch) in s.chars().rev().enumerate() {
@@ -210,7 +205,7 @@ fn compute_cost(stats: &TokenStats) -> (f64, f64) {
     (cached_cost, retail_cost)
 }
 
-unsafe fn make_font(pt: i32, weight: u32) -> *mut core::ffi::c_void {
+pub(crate) unsafe fn make_font(pt: i32, weight: u32) -> *mut core::ffi::c_void {
     let name = to_wide("Segoe UI");
     CreateFontW(
         -pt,
@@ -230,13 +225,13 @@ unsafe fn make_font(pt: i32, weight: u32) -> *mut core::ffi::c_void {
     )
 }
 
-unsafe fn fill_rect_color(hdc: *mut core::ffi::c_void, rc: &RECT, color: u32) {
+pub(crate) unsafe fn fill_rect_color(hdc: *mut core::ffi::c_void, rc: &RECT, color: u32) {
     let brush = CreateSolidBrush(color);
     FillRect(hdc, rc, brush);
     DeleteObject(brush as _);
 }
 
-unsafe fn draw_round_card(
+pub(crate) unsafe fn draw_round_card(
     hdc: *mut core::ffi::c_void,
     rc: &RECT,
     bg: u32,
@@ -254,7 +249,7 @@ unsafe fn draw_round_card(
     DeleteObject(pen as _);
 }
 
-unsafe fn draw_text_line(
+pub(crate) unsafe fn draw_text_line(
     hdc: *mut core::ffi::c_void,
     text: &str,
     x: i32,
@@ -274,6 +269,10 @@ unsafe fn draw_text_line(
         right: x + w,
         bottom: y + h,
     };
+    let flags = flags | windows_sys::Win32::Graphics::Gdi::DT_NOPREFIX;
+    let flags = if flags & DT_SINGLELINE != 0 {
+        flags | windows_sys::Win32::Graphics::Gdi::DT_END_ELLIPSIS | windows_sys::Win32::Graphics::Gdi::DT_VCENTER
+    } else { flags };
     let drawn_h = DrawTextW(hdc, wide.as_mut_ptr(), wide.len() as i32, &mut rc, flags);
     SelectObject(hdc, old_f);
     drawn_h
@@ -309,13 +308,13 @@ unsafe fn render_popup(hdc: *mut core::ffi::c_void, state: &mut PopupState) {
     let sy = state.scroll_y;
 
     let f_title = make_font(18, FW_SEMIBOLD);
-    let f_hero_num = make_font(46, FW_LIGHT);
-    let f_h1 = make_font(12, FW_BOLD);
-    let f_sec = make_font(14, FW_SEMIBOLD);
+    let f_hero_num = make_font(36, FW_SEMIBOLD);
+    let f_h1 = make_font(14, FW_BOLD);
+    let f_sec = make_font(16, FW_SEMIBOLD);
     let f_body = make_font(13, FW_NORMAL);
-    let f_small = make_font(11, FW_NORMAL);
-    let f_small_bold = make_font(11, FW_BOLD);
-    let f_tiny = make_font(10, FW_NORMAL);
+    let f_small = make_font(13, FW_NORMAL);
+    let f_small_bold = make_font(13, FW_BOLD);
+    let f_tiny = make_font(13, FW_NORMAL);
     let f_close = make_font(16, FW_NORMAL);
 
     SetBkMode(hdc, TRANSPARENT as i32);
@@ -374,14 +373,14 @@ unsafe fn render_popup(hdc: *mut core::ffi::c_void, state: &mut PopupState) {
     if !state.data.provider_breakdown.is_empty() {
         draw_text_line(hdc, "BY PROVIDER (TODAY)", 20, y, 300, 18, COL_TEXT_SEC, f_h1, DT_LEFT | DT_SINGLELINE);
         y += 22;
-        for (key, label, color) in [("antigravity", "AntiGravity", COL_BLUE), ("cursor", "Cursor", COL_PURPLE)] {
+        for (key, label, color) in [("codex", "Codex", COL_HUMAN_WATER), ("antigravity", "AntiGravity", COL_BLUE), ("cursor", "Cursor", COL_PURPLE)] {
             if let Some(info) = state.data.provider_breakdown.get(key) {
-                let mut card_h = 34;
-                if !info.accounts.is_empty() {
-                    card_h += 16;
+                let mut card_h = 40;
+                if info.account_count > 0 {
+                    card_h += 20;
                 }
                 if !info.disclaimer.is_empty() {
-                    card_h += 15;
+                    card_h += 20;
                 }
                 let card_rc = RECT { left: 20, top: y, right: POPUP_W - 20, bottom: y + card_h };
                 draw_round_card(hdc, &card_rc, COL_CARD, None, 6);
@@ -391,13 +390,13 @@ unsafe fn render_popup(hdc: *mut core::ffi::c_void, state: &mut PopupState) {
                 draw_text_line(hdc, &format_tokens(info.today_tokens), POPUP_W - 180, cy, 148, 20, COL_TEXT_PRI, f_sec, DT_RIGHT | DT_SINGLELINE);
                 cy += 22;
 
-                if !info.accounts.is_empty() {
-                    let acct = format!("Account: {}", info.accounts.join(", "));
+                if info.account_count > 0 {
+                    let acct = format!("{} linked account(s)", info.account_count);
                     draw_text_line(hdc, &acct, 32, cy, POPUP_W - 64, 16, COL_TEXT_DIM, f_small, DT_LEFT | DT_SINGLELINE);
-                    cy += 16;
+                    cy += 20;
                 }
                 if !info.disclaimer.is_empty() {
-                    draw_text_line(hdc, &info.disclaimer, 32, cy, POPUP_W - 64, 15, COL_AMBER, f_tiny, DT_LEFT | DT_SINGLELINE);
+                    draw_text_line(hdc, &info.disclaimer, 32, cy, POPUP_W - 64, 19, COL_AMBER, f_tiny, DT_LEFT | DT_SINGLELINE);
                 }
                 y += card_h + 6;
             }
@@ -437,7 +436,7 @@ unsafe fn render_popup(hdc: *mut core::ffi::c_void, state: &mut PopupState) {
     y += 12;
 
     // --- Cache Miss Detector ---
-    draw_text_line(hdc, "🚨 CACHE MISS DETECTOR (≥20K DROPS)", 16, y, 360, 18, COL_RED, f_h1, DT_LEFT | DT_SINGLELINE);
+    draw_text_line(hdc, "🚨 POSSIBLE CACHE MISSES (20K+)", 16, y, 360, 18, COL_RED, f_h1, DT_LEFT | DT_SINGLELINE);
     y += 22;
 
     let miss_rows = [
@@ -456,7 +455,7 @@ unsafe fn render_popup(hdc: *mut core::ffi::c_void, state: &mut PopupState) {
             "0 misses".to_string()
         } else {
             format!(
-                "{} miss{} ({} burned | {} <60s)",
+                "{} miss{} ({} uncached | {} <60s)",
                 ms.total_misses,
                 if ms.total_misses == 1 { "" } else { "es" },
                 format_tokens(ms.uncached_tokens_burned),
@@ -485,7 +484,7 @@ unsafe fn render_popup(hdc: *mut core::ffi::c_void, state: &mut PopupState) {
     y += 12;
 
     // --- Plan Value & Cost Estimator ---
-    draw_text_line(hdc, "💰 PLAN VALUE & COST ESTIMATOR", 16, y, 360, 18, COL_GREEN, f_h1, DT_LEFT | DT_SINGLELINE);
+    draw_text_line(hdc, "💰 MODEL COST SCENARIO (NOT BILLING)", 16, y, 360, 18, COL_GREEN, f_h1, DT_LEFT | DT_SINGLELINE);
     y += 20;
     draw_text_line(hdc, "Compare flat subscription costs vs equivalent pay-per-token API market value", 16, y, POPUP_W - 32, 16, COL_TEXT_DIM, f_small, DT_LEFT | DT_SINGLELINE);
     y += 22;
@@ -530,9 +529,9 @@ unsafe fn render_popup(hdc: *mut core::ffi::c_void, state: &mut PopupState) {
     let mut px = 30;
     let py = y + 60;
     for (lbl, val) in presets {
-        let pw = (lbl.len() as i32) * 7 + 16;
+        let pw = (POPUP_W - 78) / 4;
         let p_rc = RECT { left: px, top: py, right: px + pw, bottom: py + 22 };
-        let bg = if state.hover_id == Some(HitId::Preset(val)) { rgb(0x3a, 0x48, 0x70) } else { rgb(0x2a, 0x35, 0x50) };
+        let bg = if state.hover_id == Some(HitId::Preset(val)) { rgb(0x2c, 0x38, 0x54) } else { rgb(0x2a, 0x35, 0x50) };
         draw_round_card(hdc, &p_rc, bg, None, 4);
         draw_text_line(hdc, lbl, px + 8, py + 4, pw - 16, 16, COL_BLUE, f_small_bold, DT_LEFT | DT_SINGLELINE);
         state.hits.push(HitRect { rect: p_rc, id: HitId::Preset(val) });
@@ -541,19 +540,19 @@ unsafe fn render_popup(hdc: *mut core::ffi::c_void, state: &mut PopupState) {
 
     // Benchmark pills
     let by = y + 88;
-    draw_text_line(hdc, "API Benchmark:", 30, by + 3, 90, 16, COL_TEXT_DIM, f_tiny, DT_LEFT | DT_SINGLELINE);
-    let c_rc = RECT { left: 120, top: by, right: 230, bottom: by + 20 };
-    let r_rc = RECT { left: 236, top: by, right: 356, bottom: by + 20 };
+    draw_text_line(hdc, "API Benchmark:", 30, by + 2, 112, 17, COL_TEXT_DIM, f_tiny, DT_LEFT | DT_SINGLELINE);
+    let c_rc = RECT { left: 146, top: by, right: 301, bottom: by + 20 };
+    let r_rc = RECT { left: 309, top: by, right: 478, bottom: by + 20 };
     if !state.retail_mode {
         draw_round_card(hdc, &c_rc, rgb(0x1f, 0x3b, 0x2f), None, 4);
-        draw_text_line(hdc, "⚡ Prompt Cached", c_rc.left + 6, by + 3, 100, 15, COL_GREEN, f_small_bold, DT_LEFT | DT_SINGLELINE);
+        draw_text_line(hdc, "Cached input", c_rc.left + 6, by + 2, 142, 17, COL_GREEN, f_small_bold, DT_LEFT | DT_SINGLELINE);
         draw_round_card(hdc, &r_rc, rgb(0x2a, 0x35, 0x50), None, 4);
-        draw_text_line(hdc, "🏷️ Retail Uncached", r_rc.left + 6, by + 3, 110, 15, COL_TEXT_DIM, f_small, DT_LEFT | DT_SINGLELINE);
+        draw_text_line(hdc, "Uncached input", r_rc.left + 6, by + 2, 156, 17, COL_TEXT_DIM, f_small, DT_LEFT | DT_SINGLELINE);
     } else {
         draw_round_card(hdc, &c_rc, rgb(0x2a, 0x35, 0x50), None, 4);
-        draw_text_line(hdc, "⚡ Prompt Cached", c_rc.left + 6, by + 3, 100, 15, COL_TEXT_DIM, f_small, DT_LEFT | DT_SINGLELINE);
+        draw_text_line(hdc, "Cached input", c_rc.left + 6, by + 2, 142, 17, COL_TEXT_DIM, f_small, DT_LEFT | DT_SINGLELINE);
         draw_round_card(hdc, &r_rc, rgb(0x3d, 0x2c, 0x55), None, 4);
-        draw_text_line(hdc, "🏷️ Retail Uncached", r_rc.left + 6, by + 3, 110, 15, COL_PURPLE, f_small_bold, DT_LEFT | DT_SINGLELINE);
+        draw_text_line(hdc, "Uncached input", r_rc.left + 6, by + 2, 156, 17, COL_PURPLE, f_small_bold, DT_LEFT | DT_SINGLELINE);
     }
     state.hits.push(HitRect { rect: c_rc, id: HitId::ModeCached });
     state.hits.push(HitRect { rect: r_rc, id: HitId::ModeRetail });
@@ -629,7 +628,7 @@ unsafe fn render_popup(hdc: *mut core::ffi::c_void, state: &mut PopupState) {
     y += 12;
 
     // --- Water Usage ---
-    draw_text_line(hdc, "💧 WATER USAGE", 20, y, 250, 18, COL_WATER, f_h1, DT_LEFT | DT_SINGLELINE);
+    draw_text_line(hdc, "💧 WATER SCENARIO", 20, y, 250, 18, COL_WATER, f_h1, DT_LEFT | DT_SINGLELINE);
     y += 24;
 
     let today_water = state.data.stats_today.total_tokens as f64 * ML_PER_TOKEN;
@@ -637,35 +636,28 @@ unsafe fn render_popup(hdc: *mut core::ffi::c_void, state: &mut PopupState) {
 
     let w1_rc = RECT { left: 20, top: y, right: POPUP_W - 20, bottom: y + 54 };
     draw_round_card(hdc, &w1_rc, COL_CARD, None, 6);
-    draw_text_line(hdc, "AI Water Usage Today", 34, y + 8, 300, 18, COL_TEXT_SEC, f_body, DT_LEFT | DT_SINGLELINE);
+    draw_text_line(hdc, "Today at 0.3 mL per 1,000 tokens", 34, y + 8, 300, 18, COL_TEXT_SEC, f_body, DT_LEFT | DT_SINGLELINE);
     draw_text_line(hdc, &format_water_equivalent(today_water), 34, y + 28, 380, 20, COL_WATER, f_sec, DT_LEFT | DT_SINGLELINE);
     y += 60;
 
     let w2_rc = RECT { left: 20, top: y, right: POPUP_W - 20, bottom: y + 54 };
     draw_round_card(hdc, &w2_rc, COL_CARD, None, 6);
-    draw_text_line(hdc, "AI Water Usage Lifetime", 34, y + 8, 300, 18, COL_TEXT_SEC, f_body, DT_LEFT | DT_SINGLELINE);
+    draw_text_line(hdc, "Lifetime at the same assumed rate", 34, y + 8, 300, 18, COL_TEXT_SEC, f_body, DT_LEFT | DT_SINGLELINE);
     draw_text_line(hdc, &format_water_equivalent(life_water), 34, y + 28, 380, 20, COL_WATER, f_sec, DT_LEFT | DT_SINGLELINE);
     y += 60;
 
     let human_rc = RECT { left: 20, top: y, right: POPUP_W - 20, bottom: y + 92 };
     draw_round_card(hdc, &human_rc, COL_CARD, None, 6);
-    draw_text_line(hdc, "🧍 Human Token-Water Usage", 34, y + 8, 300, 18, COL_HUMAN_WATER, f_h1, DT_LEFT | DT_SINGLELINE);
+    draw_text_line(hdc, "🧍 Illustration only", 34, y + 8, 300, 18, COL_HUMAN_WATER, f_h1, DT_LEFT | DT_SINGLELINE);
     let human_days = life_water / HUMAN_DAILY_WATER_ML;
     let human_equiv = if human_days < 1.0 {
-        format!("Your AI has used {human_days:.3} days of your drinking water")
+        format!("Equivalent to {human_days:.3} days at 2.5 L/day")
     } else {
-        format!("Your AI has used {human_days:.1} days of your drinking water")
+        format!("Equivalent to {human_days:.1} days at 2.5 L/day")
     };
     draw_text_line(hdc, &human_equiv, 34, y + 28, 380, 20, COL_TEXT_PRI, f_body, DT_LEFT | DT_SINGLELINE);
-    let human_tok = (HUMAN_DAILY_WATER_ML / ML_PER_TOKEN) as u64;
-    draw_text_line(hdc, &format!("You drink the equivalent of ~{} tokens/day", format_tokens(human_tok)), 34, y + 50, 380, 16, COL_TEXT_DIM, f_small, DT_LEFT | DT_SINGLELINE);
-    let ratio_text = if today_water > 0.0 {
-        let ratio = (HUMAN_DAILY_WATER_ML / today_water).round() as u64;
-        format!("You drink {}× more water than your AI used today", format_with_commas(ratio))
-    } else {
-        "No AI water used today — your body wins this round 🏆".to_string()
-    };
-    draw_text_line(hdc, &ratio_text, 34, y + 68, 380, 16, COL_TEXT_DIM, f_small, DT_LEFT | DT_SINGLELINE);
+    draw_text_line(hdc, "Actual cooling and power generation vary by site.", 34, y + 50, 380, 16, COL_TEXT_DIM, f_small, DT_LEFT | DT_SINGLELINE);
+    draw_text_line(hdc, "No per-request water measurements are available.", 34, y + 68, 380, 16, COL_TEXT_DIM, f_small, DT_LEFT | DT_SINGLELINE);
     y += 102;
 
     // Divider
@@ -723,7 +715,7 @@ unsafe fn render_popup(hdc: *mut core::ffi::c_void, state: &mut PopupState) {
 
     let int_rc = RECT { left: 20, top: y, right: POPUP_W - 20, bottom: y + 38 };
     draw_round_card(hdc, &int_rc, COL_CARD, None, 6);
-    draw_text_line(hdc, "Refresh interval", 32, y + 10, 180, 18, COL_TEXT_PRI, f_body, DT_LEFT | DT_SINGLELINE);
+    draw_text_line(hdc, "Full scan interval", 32, y + 10, 180, 18, COL_TEXT_PRI, f_body, DT_LEFT | DT_SINGLELINE);
 
     let dd_rc = RECT { left: POPUP_W - 132, top: y + 6, right: POPUP_W - 30, bottom: y + 32 };
     let dd_bg = if state.hover_id == Some(HitId::IntervalDropdown) { COL_CARD_HOVER } else { COL_BG };
@@ -753,15 +745,13 @@ unsafe fn render_popup(hdc: *mut core::ffi::c_void, state: &mut PopupState) {
         draw_text_line(hdc, "DATA SOURCES", 20, y, 200, 16, COL_TEXT_DIM, f_small_bold, DT_LEFT | DT_SINGLELINE);
         y += 18;
         for (provider, info) in &state.data.provider_breakdown {
-            for p in info.paths.iter().take(3) {
-                let disp = if p.len() < 55 {
-                    p.clone()
-                } else {
-                    format!("...{}", &p[p.len().saturating_sub(52)..])
-                };
-                draw_text_line(hdc, &format!("  {provider}: {disp}"), 20, y, POPUP_W - 40, 14, COL_TEXT_DIM, f_tiny, DT_LEFT | DT_SINGLELINE);
-                y += 15;
-            }
+            let label = if provider == "codex" {
+                "Codex sessions update every 3 seconds".to_string()
+            } else {
+                format!("{provider} · {} local sources", info.source_count)
+            };
+            draw_text_line(hdc, &label, 20, y, POPUP_W - 40, 20, COL_TEXT_DIM, f_small, DT_LEFT | DT_SINGLELINE);
+            y += 22;
         }
     }
 
@@ -832,15 +822,15 @@ unsafe extern "system" fn popup_wnd_proc(
         WM_TIMER => {
             if wparam == TIMER_FADE {
                 let mut done = false;
-                let mut alpha = 247u8;
+                let mut alpha = 255u8;
                 if let Ok(mut guard) = POPUP_STATE.lock() {
                     if let Some(ref mut state) = *guard {
                         if state.alpha < 240 {
-                            state.alpha = state.alpha.saturating_add(25).min(247);
+                            state.alpha = state.alpha.saturating_add(25).min(255);
                             alpha = state.alpha;
                         } else {
-                            state.alpha = 247;
-                            alpha = 247;
+                            state.alpha = 255;
+                            alpha = 255;
                             done = true;
                         }
                     }
@@ -857,7 +847,9 @@ unsafe extern "system" fn popup_wnd_proc(
             let step = -(delta / 120) * 40;
             if let Ok(mut guard) = POPUP_STATE.lock() {
                 if let Some(ref mut state) = *guard {
-                    let max_scroll = (state.content_h - POPUP_H).max(0);
+                    let mut client: RECT = std::mem::zeroed();
+                    GetClientRect(hwnd, &mut client);
+                    let max_scroll = (state.content_h - client.bottom).max(0);
                     state.scroll_y = (state.scroll_y + step).clamp(0, max_scroll);
                 }
             }
@@ -1068,8 +1060,12 @@ pub fn show_popup(data: PopupData) {
 
         let screen_w = GetSystemMetrics(SM_CXSCREEN);
         let screen_h = GetSystemMetrics(SM_CYSCREEN);
-        let x = (screen_w - POPUP_W - 12).max(0);
-        let y = (screen_h - POPUP_H - 52).max(0);
+        use windows_sys::Win32::UI::WindowsAndMessaging::{SystemParametersInfoW, SPI_GETWORKAREA};
+        let mut area = RECT { left:0, top:0, right:screen_w, bottom:screen_h };
+        SystemParametersInfoW(SPI_GETWORKAREA, 0, &mut area as *mut _ as _, 0);
+        let height = POPUP_H.min(area.bottom - area.top - 16);
+        let x = (area.right - POPUP_W - 12).max(area.left);
+        let y = area.bottom - height - 8;
 
         let title = to_wide("Token Tracker");
         let hwnd = CreateWindowExW(
@@ -1080,7 +1076,7 @@ pub fn show_popup(data: PopupData) {
             x,
             y,
             POPUP_W,
-            POPUP_H,
+            height,
             std::ptr::null_mut(),
             std::ptr::null_mut(),
             hinstance,

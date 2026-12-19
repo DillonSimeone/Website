@@ -40,17 +40,21 @@ pub fn run_adb(adb_path: &Path, args: &[&str], timeout_secs: u64) -> Result<AdbR
     let start = Instant::now();
     let timeout = Duration::from_secs(timeout_secs);
 
+    // Drain both pipes while the child runs. dumpsys can exceed the Windows pipe buffer.
+    fn drain(mut pipe: impl Read + Send + 'static) -> thread::JoinHandle<Vec<u8>> {
+        thread::spawn(move || {
+            let mut data = Vec::new();
+            let _ = pipe.read_to_end(&mut data);
+            data
+        })
+    }
+    let out = drain(child.stdout.take().unwrap());
+    let err = drain(child.stderr.take().unwrap());
     loop {
         match child.try_wait() {
             Ok(Some(status)) => {
-                let mut stdout_bytes = Vec::new();
-                let mut stderr_bytes = Vec::new();
-                if let Some(mut out) = child.stdout.take() {
-                    let _ = out.read_to_end(&mut stdout_bytes);
-                }
-                if let Some(mut err) = child.stderr.take() {
-                    let _ = err.read_to_end(&mut stderr_bytes);
-                }
+                let stdout_bytes = out.join().unwrap_or_default();
+                let stderr_bytes = err.join().unwrap_or_default();
                 let stdout = String::from_utf8_lossy(&stdout_bytes).trim().to_string();
                 let stderr = String::from_utf8_lossy(&stderr_bytes).trim().to_string();
                 return Ok(AdbResult {
@@ -62,6 +66,7 @@ pub fn run_adb(adb_path: &Path, args: &[&str], timeout_secs: u64) -> Result<AdbR
             Ok(None) => {
                 if start.elapsed() >= timeout {
                     let _ = child.kill();
+                    let _ = child.wait();
                     return Err(format!("Command timed out after {}s: adb {:?}", timeout_secs, args));
                 }
                 thread::sleep(Duration::from_millis(20));
@@ -198,59 +203,49 @@ pub fn get_connected_devices(adb_path: &Path) -> Vec<AndroidDevice> {
     devices
 }
 
-/// Checks whether USB tethering is currently active on the device.
+fn active_usb(dump: &str) -> bool {
+    dump.lines().any(|line| {
+        let mut fields = line.split_whitespace();
+        matches!(fields.next(), Some("ncm0" | "rndis0" | "usb0"))
+            && fields.next() == Some("-")
+            && fields.next() == Some("TetheredState")
+    })
+}
+
 pub fn is_usb_tethering_active(adb_path: &Path) -> bool {
-    // 1. Check dumpsys tethering
-    if let Ok(res) = run_adb(adb_path, &["shell", "dumpsys", "tethering"], 8) {
-        if res.exit_code == 0 {
-            let out_l = res.stdout.to_lowercase();
-            if out_l.contains("tetheredstate") || out_l.contains("state=tethered") {
-                return true;
-            }
-            // Check for tethered: [ ... ]
-            if let Some(pos) = out_l.find("tethered:") {
-                let rest = &out_l[pos..];
-                if let Some(end) = rest.find(']') {
-                    let block = &rest[..end];
-                    if block.contains("ncm") || block.contains("rndis") || block.contains("usb") {
-                        return true;
-                    }
-                }
-            }
-            // Check Tether state section: ncm0 - TetheredState
-            if out_l.contains("ncm0 - tethered") || out_l.contains("rndis0 - tethered") || out_l.contains("usb0 - tethered") {
-                return true;
-            }
-        }
-    }
+    run_adb(adb_path, &["shell", "dumpsys", "tethering"], 8)
+        .is_ok_and(|r| r.exit_code == 0 && active_usb(&r.stdout))
+}
 
-    // 2. Check ip -br link for active tethered interfaces
-    if let Ok(res_ip) = run_adb(adb_path, &["shell", "ip", "-br", "link"], 5) {
-        if res_ip.exit_code == 0 {
-            for line in res_ip.stdout.lines() {
-                let line_l = line.to_lowercase();
-                if line_l.contains("rndis0") || line_l.contains("ncm0") || line_l.contains("usb0") {
-                    if line_l.contains("up") {
-                        return true;
-                    }
-                }
-            }
-        }
-    }
-
-    false
+#[test]
+fn usb_status_ignores_history_and_hotspots() {
+    assert!(active_usb("    ncm0 - TetheredState - lastError = 0"));
+    assert!(!active_usb("wlan0 - TetheredState\nncm0 - AvailableState\nlog: ncm0 - TetheredState"));
 }
 
 /// Attempts kernel gadget switch (NCM/RNDIS).
 fn toggle_gadget(adb_path: &Path) -> bool {
     log("Attempting kernel gadget function switch (NCM/RNDIS)...");
-    let modes = ["ncm,adb", "rndis,adb", "ncm", "rndis"];
+    // svc accepts a single function. Android manages the debugging function itself.
+    let modes = ["ncm", "rndis"];
     for mode in &modes {
-        let _ = run_adb(adb_path, &["shell", "svc", "usb", "setFunctions", mode], 8);
-        thread::sleep(Duration::from_millis(1500));
-        if is_usb_tethering_active(adb_path) {
-            log(&format!("USB tethering enabled via gadget mode: {}", mode));
-            return true;
+        if is_usb_tethering_active(adb_path) { return true; }
+        let result = run_adb(adb_path, &["shell", "svc", "usb", "setFunctions", mode], 8);
+        if result.is_err() {
+            log("USB command interrupted. Waiting for ADB to reconnect.");
+        }
+        // Allow the device to enumerate and Android to start its network service.
+        for _ in 0..5 {
+            thread::sleep(Duration::from_secs(1));
+            if is_usb_tethering_active(adb_path) {
+                log(&format!("USB tethering verified after requesting {}", mode));
+                return true;
+            }
+        }
+        let Ok(current) = run_adb(adb_path, &["shell", "svc", "usb", "getFunctions"], 5) else { break };
+        if current.exit_code != 0 || current.stdout.contains("ncm") || current.stdout.contains("rndis") {
+            log("USB function active or ADB unavailable. Skipping further function changes.");
+            break;
         }
     }
     false
@@ -274,8 +269,12 @@ fn parse_bounds_center(bounds_str: &str) -> Option<(i32, i32)> {
 fn toggle_ui(adb_path: &Path) -> bool {
     log("Attempting TetherSettings UI automation...");
     // Wake screen and unlock if keyguard is on
-    let _ = run_adb(adb_path, &["shell", "input", "keyevent", "224"], 5); // KEYCODE_WAKEUP
-    let _ = run_adb(adb_path, &["shell", "input", "keyevent", "82"], 5);  // KEYCODE_MENU
+    let unlocked = run_adb(adb_path, &["shell", "dumpsys", "window", "policy"], 6)
+        .is_ok_and(|r| r.exit_code == 0 && r.stdout.lines().any(|l| l.trim() == "showing=false"));
+    if !unlocked {
+        log("Keyguard locked or unknown. Skipping Settings automation.");
+        return false;
+    }
 
     // Launch Hotspot & tethering settings page
     let _ = run_adb(adb_path, &["shell", "am", "start", "-n", "com.android.settings/.TetherSettings"], 8);
@@ -287,13 +286,13 @@ fn toggle_ui(adb_path: &Path) -> bool {
     let _ = run_adb(adb_path, &["shell", "rm", "-f", "/data/local/tmp/uidump.xml"], 5);
 
     if let Ok(res) = dump {
-        if res.exit_code == 0 && res.stdout.contains("<node") {
+        if res.exit_code == 0 && res.stdout.contains("com.android.settings") {
             let xml = res.stdout;
             let mut target_tap: Option<(i32, i32)> = None;
 
             for line in xml.split("/>") {
                 let line_l = line.to_lowercase();
-                if line_l.contains("usb tethering") || line_l.contains("usb-tethering") {
+                if line_l.contains("com.android.settings") && (line_l.contains("usb tethering") || line_l.contains("usb-tethering")) {
                     if line_l.contains(r#"checked="true""#) {
                         log("USB tethering toggle is already ON in UI.");
                         let _ = run_adb(adb_path, &["shell", "input", "keyevent", "3"], 5);
@@ -305,23 +304,6 @@ fn toggle_ui(adb_path: &Path) -> bool {
                             if let Some(center) = parse_bounds_center(&rest[..end]) {
                                 target_tap = Some(center);
                                 break;
-                            }
-                        }
-                    }
-                }
-            }
-
-            // Fallback: look for unchecked switch widget
-            if target_tap.is_none() {
-                for line in xml.split("/>") {
-                    if (line.contains("Switch") || line.contains("CompoundButton")) && line.contains(r#"checked="false""#) {
-                        if let Some(pos) = line.find(r#"bounds=""#) {
-                            let rest = &line[pos + 8..];
-                            if let Some(end) = rest.find('"') {
-                                if let Some(center) = parse_bounds_center(&rest[..end]) {
-                                    target_tap = Some(center);
-                                    break;
-                                }
                             }
                         }
                     }
@@ -348,7 +330,10 @@ fn toggle_ui(adb_path: &Path) -> bool {
 
 /// Connectivity service commands (Android 11+).
 fn toggle_cmd(adb_path: &Path) -> bool {
-    log("Attempting cmd connectivity/tethering start-tethering...");
+    log("Checking Android tethering command support...");
+    let supported = run_adb(adb_path, &["shell", "cmd", "connectivity", "help"], 5)
+        .is_ok_and(|r| r.stdout.contains("start-tethering"));
+    if !supported { return false; }
     let _ = run_adb(adb_path, &["shell", "cmd", "connectivity", "start-tethering", "1"], 6);
     thread::sleep(Duration::from_millis(1000));
     if is_usb_tethering_active(adb_path) {
@@ -375,18 +360,13 @@ pub fn activate_usb_tethering(adb_path: &Path) -> bool {
 
     log("Activating USB tethering on connected device...");
 
-    // Tier 1: Gadget mode switch (Fastest, native kernel level)
-    if toggle_gadget(adb_path) {
-        return true;
+    // Never change USB functions on an ambiguous or unavailable status.
+    let Ok(status) = run_adb(adb_path, &["shell", "dumpsys", "tethering"], 8) else { return false };
+    if status.exit_code != 0 || !status.stdout.contains("Tether state") {
+        log("Cannot verify tethering status. Leaving USB unchanged.");
+        return false;
     }
-
-    // Tier 2: UI Automation fallback
-    if toggle_ui(adb_path) {
-        return true;
-    }
-
-    // Tier 3: Android Connectivity / Tethering service command
-    if toggle_cmd(adb_path) {
+    if active_usb(&status.stdout) || toggle_cmd(adb_path) || toggle_gadget(adb_path) || toggle_ui(adb_path) {
         return true;
     }
 

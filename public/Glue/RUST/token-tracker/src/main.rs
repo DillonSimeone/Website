@@ -7,6 +7,7 @@ mod data_sources;
 mod icon_gen;
 mod logger;
 mod models;
+mod openai;
 mod popup_ui;
 mod proto_decoder;
 mod tray_app;
@@ -30,7 +31,7 @@ extern "system" {
 }
 
 #[derive(Parser, Debug)]
-#[command(name = "LLMTokenTracker", about = "LLM Token Tracker - System Tray App (AntiGravity + Cursor)")]
+#[command(name = "LLMTokenTracker", about = "LLM Token Tracker - System Tray App (AntiGravity + Cursor + Codex)")]
 struct Cli {
     #[arg(long)]
     data_dir: Option<String>,
@@ -38,7 +39,7 @@ struct Cli {
     #[arg(long)]
     conversations_dir: Option<String>,
 
-    #[arg(long, default_value = "antigravity,cursor")]
+    #[arg(long, default_value = "antigravity,cursor,codex")]
     providers: String,
 
     #[arg(long)]
@@ -76,13 +77,14 @@ fn acquire_single_instance() -> bool {
     unsafe {
         let handle = CreateMutexW(std::ptr::null(), 0, name.as_ptr());
         if handle.is_null() {
-            return true;
+            return false;
         }
         GetLastError() != ERROR_ALREADY_EXISTS
     }
 }
 
 fn main() {
+    unsafe { windows_sys::Win32::UI::WindowsAndMessaging::SetProcessDPIAware(); }
     let has_console = unsafe { AttachConsole(ATTACH_PARENT_PROCESS) != 0 };
 
     let cli = Cli::parse();
@@ -118,8 +120,10 @@ fn main() {
         extra_dirs.push(p);
     }
 
-    let pid_file = data_dir.join("token_tracker.pid");
-    let _ = fs::write(&pid_file, std::process::id().to_string());
+    // The supervisor looks beside the executable, independently of the private data directory.
+    let pid_file = std::env::current_exe().map(|exe| exe.with_file_name("token_tracker.pid"))
+        .unwrap_or_else(|_| data_dir.join("token_tracker.pid"));
+    if !cli.once { let _ = fs::write(&pid_file, std::process::id().to_string()); }
 
     let app = Arc::new(TokenTrackerApp::new(
         providers,
@@ -132,7 +136,7 @@ fn main() {
 
     app.start(headless_mode, cli.once);
 
-    if pid_file.is_file() {
+    if !cli.once && pid_file.is_file() {
         let _ = fs::remove_file(&pid_file);
     }
 }

@@ -1681,12 +1681,13 @@ class GameApp {
         if (this._hasCrashed) return;
 
         try {
-            const delta = Math.min(this.clock.getDelta(), 0.1);
+            const frameTime = this.clock.getDelta();
+            const delta = Math.min(frameTime, 0.1);
             const rawFps = 1.0 / Math.max(0.001, delta);
             this.currentFps = THREE.MathUtils.lerp(this.currentFps || 60, rawFps, 0.08);
 
             if (this.state === 'RACE') {
-                this.perfGovernor.update(delta);
+                this.perfGovernor.update(frameTime);
                 this._handleRaceInput();
                 if (this.streamer && this.player) {
                     this.trackData = this.streamer.update(this.player.position, delta);

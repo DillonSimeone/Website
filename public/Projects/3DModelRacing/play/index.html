@@ -1,0 +1,8 @@
+<!doctype html>
+<html lang="en"><meta charset="utf-8"><title>3D Model Racing</title>
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<p><a href="../driving/index.html">Launch 3D Model Racing</a> · <a href="../three.js/index.html">Three.js version</a></p>
+<script>
+const classic = new URLSearchParams(location.search).get('renderer') === 'three';
+location.replace(classic || !navigator.gpu ? '../three.js/index.html' : '../driving/index.html'+location.search);
+</script></html>
