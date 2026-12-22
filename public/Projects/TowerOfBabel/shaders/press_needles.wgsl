@@ -18,6 +18,8 @@ struct GpuTower {
 };
 
 struct PressNeedleState {
+    bends: array<vec4<f32>,12>,
+    route: vec4<u32>,
     pos_state: vec4<f32>,   // x, y, z, state (0=idle, 1=flying, 2=sewing, 3=reeling)
     dir_timer: vec4<f32>,   // dx, dy, dz, sew_timer
     target_info: vec4<u32>, // target_page_idx, stack_count, press_tower_idx, active
@@ -33,26 +35,19 @@ struct VsOut {
 };
 
 fn string_point(press_pos: vec3<f32>, needle_pos: vec3<f32>, t: f32, owner_ti: u32, t_count: u32) -> vec3<f32> {
-    var pt = mix(press_pos, needle_pos, t);
-    pt.y -= sin(t * 3.14159265) * 0.16;
-    if (t > 0.01 && t < 0.99) {
-        // Bend string laterally around any tower in the way rather than clipping through it
-        for (var ti = 0u; ti < t_count; ti = ti + 1u) {
-            if (ti == owner_ti) {
-                continue;
-            }
-            let tw = towers[ti];
-            let diff = pt.xz - tw.pos_range.xz;
-            let dist = length(diff);
-            let avoid_r = 1.38;
-            if (dist < avoid_r) {
-                let push_dir = select(vec2<f32>(1.0, 0.0), diff / max(dist, 0.001), dist > 0.001);
-                let blend = sin(t * 3.14159265);
-                pt.x = mix(pt.x, tw.pos_range.x + push_dir.x * avoid_r, 0.85 * blend + 0.15);
-                pt.z = mix(pt.z, tw.pos_range.z + push_dir.y * avoid_r, 0.85 * blend + 0.15);
-            }
-        }
-    }
+    let links=needles[owner_ti].route.x+1u;
+    let segment=min(u32(round(t*f32(STRING_SEGS))),STRING_SEGS);
+    let link=min(segment*links/STRING_SEGS,links-1u);
+    let begin=(link*STRING_SEGS+links-1u)/links;
+    let end=((link+1u)*STRING_SEGS+links-1u)/links;
+    let f=f32(segment-begin)/f32(end-begin);
+    var a=press_pos;
+    var b=needle_pos;
+    if(link>0u){ a=needles[owner_ti].bends[link-1u].xyz; }
+    if(link+1u<links){b=needles[owner_ti].bends[link].xyz;}
+    var pt=mix(a,b,f);
+    let sewing=needles[owner_ti].pos_state.w==2.0;
+    pt.y-=sin(f*3.14159)*select(0.11,0.025*sin(u.time_pad.x*66.0),sewing);
     return pt;
 }
 
@@ -99,7 +94,8 @@ fn vs_main(
         } else {
             side = normalize(side);
         }
-        let w = 0.032;
+        let w = 0.043;
+        col+=vec3<f32>(1.0,0.65,0.28)*pow(max(0.0,cos(t0*6.283+u.time_pad.x*9.0)),24.0);
         var s = -1.0;
         var end_p = p0;
         switch qv {

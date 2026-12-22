@@ -10,7 +10,7 @@ pub const GRID_CELLS_TOTAL: usize = (GRID_DIM * GRID_DIM) as usize;
 pub const HASH_DIM: u32 = 128;
 pub const HASH_CELLS_TOTAL: usize = (HASH_DIM * HASH_DIM) as usize;
 pub const HASH_CELL_SIZE: f32 = 2.0;
-pub const HASH_BIN_CAP: u32 = 64;
+// All books are indexed. Only the collision solver subsamples dense neighborhoods.
 
 pub const MAX_GPU_BOOKS: u32 = 131_072;
 pub const MAX_GPU_PAGES: u32 = 65_536;
@@ -93,7 +93,7 @@ pub struct GpuBook {
 #[repr(C)]
 #[derive(Copy, Clone, Pod, Zeroable, Debug)]
 pub struct GpuPage {
-    pub pos_scale: [f32; 4], // x, y, z, scale (0 = dead)
+    pub pos_scale: [f32; 4], // x, y, z, sheet count (0 = free)
     pub vel_life: [f32; 4],  // vx, vy, vz, life
     pub rot_meta: [f32; 4],  // rx, ry, rz, species_variant
 }
@@ -101,6 +101,8 @@ pub struct GpuPage {
 #[repr(C)]
 #[derive(Copy, Clone, Pod, Zeroable, Debug, Default)]
 pub struct PressNeedleState {
+    pub bends: [[f32; 4]; 12],
+    pub route: [u32; 4],
     pub pos_state: [f32; 4],   // x, y, z, state (0=idle, 1=flying, 2=sewing, 3=reeling)
     pub dir_timer: [f32; 4],   // dx, dy, dz, sew_timer
     pub target_info: [u32; 4], // target_page_idx, stack_count, press_tower_idx, active
@@ -112,7 +114,7 @@ pub struct GpuTower {
     pub pos_range: [f32; 4], // wx, wy, wz, range
     pub stats: [f32; 4],     // damage, fire_rate, knockback, cooldown
     pub ammo_aim: [f32; 4],  // ammo, max_ammo, aim_yaw, aoe_radius
-    pub flags: [u32; 4],     // tower_type, target_mode, story_flags, extra_shots
+    pub flags: [u32; 4],     // tower_type, target_mode, story_flags, (id << 8) | extra_shots
 }
 
 #[repr(C)]
@@ -124,7 +126,7 @@ pub struct GpuProjectile {
 }
 
 #[repr(C)]
-#[derive(Copy, Clone, Pod, Zeroable, Debug, Default)]
+#[derive(Copy, Clone, Pod, Zeroable, Debug)]
 pub struct GpuTelemetry {
     pub alive_books: u32,
     pub kills_delta: u32,
@@ -135,7 +137,14 @@ pub struct GpuTelemetry {
     pub projectiles_active: u32,
     pub waterfalls_active: u32,
     pub pages_harvested_delta: u32,
-    pub reserved: [u32; 7],
+    pub peak_bin: u32,
+    pub crowded: u32,
+    pub pending: u32,
+    pub consumed: u32,
+    pub snared: u32,
+    pub reserved: [u32; 2],
+    pub harvest: [[u32; 2]; 512],
+    pub regions: [[u32; 2]; 256],
 }
 
 #[repr(C)]
@@ -145,4 +154,47 @@ pub struct DrawIndirectArgs {
     pub instance_count: u32,
     pub first_vertex: u32,
     pub first_instance: u32,
+}
+
+impl Default for GpuTelemetry {
+    fn default() -> Self {
+        Self::zeroed()
+    }
+}
+impl GpuTelemetry {
+    // GPU totals are never cleared between frames. Skipping a busy staging buffer is safe.
+    pub fn since(mut self, prev: Self) -> Self {
+        self.kills_delta = self.kills_delta.wrapping_sub(prev.kills_delta);
+        self.gold_delta = self.gold_delta.wrapping_sub(prev.gold_delta);
+        self.heart_damage_delta = self.heart_damage_delta.wrapping_sub(prev.heart_damage_delta);
+        self.ring_outs_delta = self.ring_outs_delta.wrapping_sub(prev.ring_outs_delta);
+        self.pages_harvested_delta = self.pages_harvested_delta.wrapping_sub(prev.pages_harvested_delta);
+        for (now, old) in self.regions.iter_mut().zip(prev.regions) {
+            now[1] = now[1].wrapping_sub(old[1]);
+        }
+        for (now, old) in self.harvest.iter_mut().zip(prev.harvest) {
+            if now[0] == old[0] {
+                now[1] = now[1].wrapping_sub(old[1]);
+            }
+        }
+        self
+    }
+}
+#[cfg(test)]
+mod tests {
+    use super::*;
+    #[test]
+    fn skipped_frames_and_reused_slots() {
+        let mut a = GpuTelemetry::default();
+        a.gold_delta = u32::MAX;
+        a.harvest[3] = [7, 12];
+        let mut b = a;
+        b.gold_delta = 4;
+        b.harvest[3][1] += 16;
+        let d = b.since(a);
+        assert_eq!((d.gold_delta, d.harvest[3]), (5, [7, 16]));
+        assert_eq!(b.since(b).harvest[3][1], 0);
+        b.harvest[3] = [8, 2];
+        assert_eq!(b.since(a).harvest[3], [8, 2]);
+    }
 }

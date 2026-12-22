@@ -1,12 +1,12 @@
 //! Pure GPU-compute Monster Book swarm simulation & 1-instance-per-book indirect renderer.
-//! Uses a 4-pass compute pipeline (`clear_hash -> build_hash -> step_books -> compact_and_kill`)
-//! with <= 7 storage buffers per shader stage for WebGPU default limits compliance.
+//! The histogram, prefix allocation and scatter passes publish an immutable snapshot.
+//! Every compute entry point stays within the default eight storage bindings.
 
 use bytemuck::{Pod, Zeroable};
 use wgpu::util::DeviceExt;
 
 use crate::gpu::types::{
-    DrawIndirectArgs, GpuBook, HASH_BIN_CAP, HASH_CELLS_TOTAL, HP_FIXED_SCALE, MAX_GPU_BOOKS,
+    DrawIndirectArgs, GpuBook, HASH_CELLS_TOTAL, MAX_GPU_BOOKS,
 };
 use crate::gpu::world_grid::GpuWorldGrid;
 
@@ -35,8 +35,12 @@ pub struct GpuBookSwarm {
     pub alive_indices_buf: wgpu::Buffer,
     pub draw_indirect_buf: wgpu::Buffer,
 
-    spawn_cursor: u32,
-    hp_scratch: Vec<i32>,
+    pub spawn_cursor: u32,
+    acknowledged: u32,
+    backlog: std::collections::VecDeque<GpuBook>,
+    incoming: wgpu::Buffer,
+    before_step: Vec<(wgpu::ComputePipeline, wgpu::BindGroup)>,
+    page_passes: Vec<(wgpu::ComputePipeline, wgpu::BindGroup)>,
 
     clear_hash_pipeline: wgpu::ComputePipeline,
     clear_hash_bg: wgpu::BindGroup,
@@ -67,10 +71,16 @@ impl GpuBookSwarm {
     ) -> Self {
         let books_size = MAX_GPU_BOOKS as u64 * std::mem::size_of::<GpuBook>() as u64;
         let book_hp_size = MAX_GPU_BOOKS as u64 * std::mem::size_of::<i32>() as u64;
-        let hash_counts_size = HASH_CELLS_TOTAL as u64 * std::mem::size_of::<u32>() as u64;
-        let hash_bins_size =
-            (HASH_CELLS_TOTAL * HASH_BIN_CAP as usize) as u64 * std::mem::size_of::<u32>() as u64;
-        let alive_indices_size = MAX_GPU_BOOKS as u64 * std::mem::size_of::<u32>() as u64;
+        let hash_counts_size = HASH_CELLS_TOTAL as u64 * 8;
+        let hash_bins_size = MAX_GPU_BOOKS as u64 * 4;
+        let alive_indices_size = hash_bins_size;
+        let make_storage = |label, size| device.create_buffer(&wgpu::BufferDescriptor {
+            label: Some(label), size, mapped_at_creation: false,
+            usage: wgpu::BufferUsages::STORAGE | wgpu::BufferUsages::COPY_DST,
+        });
+        let snapshot = make_storage("immutable collision snapshot", books_size);
+        let incoming = make_storage("spawn FIFO", books_size);
+        let ledger = &world_grid.ledger_buf;
 
         let books_buf = device.create_buffer(&wgpu::BufferDescriptor {
             label: Some("swarm_books_buf"),
@@ -117,7 +127,7 @@ impl GpuBookSwarm {
 
         let sim_shader = device.create_shader_module(wgpu::ShaderModuleDescriptor {
             label: Some("books_sim_shader"),
-            source: wgpu::ShaderSource::Wgsl(include_str!("../../shaders/books_sim.wgsl").into()),
+            source: wgpu::ShaderSource::Wgsl(concat!(include_str!("../../shaders/ledger.wgsl"),include_str!("../../shaders/books_sim.wgsl")).into()),
         });
 
         let (clear_hash_pipeline, clear_hash_bg) = make_compute_pass(
@@ -129,6 +139,7 @@ impl GpuBookSwarm {
                 (3, storage_ty(false), &hash_counts_buf),
                 (6, storage_ty(false), &draw_indirect_buf),
                 (11, storage_ty(false), telemetry_buf),
+                (10, storage_ty(false), ledger),
             ],
         );
 
@@ -140,7 +151,12 @@ impl GpuBookSwarm {
                 (0, uniform_ty(), &world_grid.sim_params_buf),
                 (1, storage_ty(false), &books_buf),
                 (3, storage_ty(false), &hash_counts_buf),
-                (4, storage_ty(false), &hash_bins_buf),
+                (10, storage_ty(false), ledger),
+                (12, storage_ty(false), &snapshot),
+                (13, storage_ty(true), &incoming),
+                (8, storage_ty(true), &world_grid.water_ping_buf),
+                (11, storage_ty(false), telemetry_buf),
+                (2, storage_ty(false), &book_hp_buf),
             ],
         );
 
@@ -156,6 +172,8 @@ impl GpuBookSwarm {
                 (4, storage_ty(false), &hash_bins_buf),
                 (7, storage_ty(true), &world_grid.world_cells_buf),
                 (8, storage_ty(true), &world_grid.water_ping_buf),
+                (10, storage_ty(false), ledger),
+                (12, storage_ty(false), &snapshot),
             ],
         );
 
@@ -170,11 +188,25 @@ impl GpuBookSwarm {
                 (5, storage_ty(false), &alive_indices_buf),
                 (6, storage_ty(false), &draw_indirect_buf),
                 (9, storage_ty(false), &world_grid.pages_buf),
-                (10, storage_ty(false), &world_grid.page_cursor_buf),
+                (10, storage_ty(false), &world_grid.ledger_buf),
                 (11, storage_ty(false), telemetry_buf),
             ],
         );
 
+        let pass = |name, entries: &[(u32, wgpu::BindingType, &wgpu::Buffer)]|
+            make_compute_pass(device, &sim_shader, name, entries);
+        let params = (0, uniform_ty(), &world_grid.sim_params_buf);
+        let before_step = vec![
+            pass("index_pages",&[params.clone(),(9,storage_ty(false),&world_grid.pages_buf),
+                (10,storage_ty(false),ledger)]),
+            pass("reserve_bins", &[(3,storage_ty(false),&hash_counts_buf),
+                (10,storage_ty(false),ledger),(11,storage_ty(false),telemetry_buf)]),
+            pass("scatter_bins", &[params.clone(), (3,storage_ty(false),&hash_counts_buf),
+                (4,storage_ty(false),&hash_bins_buf),(12,storage_ty(false),&snapshot)]),
+        ];
+        let page_passes = ["merge_piles","list_free_pages","heart_pages"].map(|name|
+            pass(name, &[params.clone(),(9,storage_ty(false),&world_grid.pages_buf),
+                (10,storage_ty(false),ledger)])).into_iter().collect();
         let verts = build_book_mesh_verts();
         debug_assert_eq!(verts.len() as u32, BOOK_VERTEX_COUNT);
         let vertex_buf = device.create_buffer_init(&wgpu::util::BufferInitDescriptor {
@@ -426,7 +458,9 @@ impl GpuBookSwarm {
             alive_indices_buf,
             draw_indirect_buf,
             spawn_cursor: 0,
-            hp_scratch: Vec::with_capacity(256),
+            acknowledged: 0,
+            backlog: Default::default(),
+            incoming, before_step, page_passes,
             clear_hash_pipeline,
             clear_hash_bg,
             build_hash_pipeline,
@@ -448,6 +482,8 @@ impl GpuBookSwarm {
 
     pub fn reset(&mut self, queue: &wgpu::Queue) {
         self.spawn_cursor = 0;
+        self.acknowledged = 0;
+        self.backlog.clear();
         zero_buffer(
             queue,
             &self.books_buf,
@@ -481,58 +517,50 @@ impl GpuBookSwarm {
     }
 
     pub fn spawn_batch(&mut self, queue: &wgpu::Queue, batch: &[GpuBook]) {
-        if batch.is_empty() {
-            return;
-        }
-        let max_books = MAX_GPU_BOOKS as usize;
-        let clamped = if batch.len() > max_books {
-            &batch[batch.len() - max_books..]
-        } else {
-            batch
-        };
-        let book_stride = std::mem::size_of::<GpuBook>() as u64;
-        let hp_stride = std::mem::size_of::<i32>() as u64;
+        self.backlog.extend(batch);
+        self.acknowledge(queue, self.acknowledged);
+    }
 
-        let mut offset_idx = 0usize;
-        while offset_idx < clamped.len() {
-            let cursor = self.spawn_cursor as usize;
-            let room = max_books - cursor;
-            let chunk_len = room.min(clamped.len() - offset_idx);
-            let slice = &clamped[offset_idx..offset_idx + chunk_len];
-
-            self.hp_scratch.clear();
-            for b in slice {
-                self.hp_scratch
-                    .push((b.wet_flash_hp[2] * HP_FIXED_SCALE).round() as i32);
-            }
-
+    pub fn acknowledge(&mut self, queue: &wgpu::Queue, head: u32) {
+        self.acknowledged = head;
+        let mut space = MAX_GPU_BOOKS.saturating_sub(self.spawn_cursor.wrapping_sub(head));
+        while space > 0 && !self.backlog.is_empty() {
+            let rest = self.backlog.as_slices().0;
+            let slot = self.spawn_cursor % MAX_GPU_BOOKS;
+            let n = rest.len().min((MAX_GPU_BOOKS - slot).min(space) as usize);
             queue.write_buffer(
-                &self.books_buf,
-                cursor as u64 * book_stride,
-                bytemuck::cast_slice(slice),
+                &self.incoming,
+                slot as u64 * std::mem::size_of::<GpuBook>() as u64,
+                bytemuck::cast_slice(&rest[..n]),
             );
-            queue.write_buffer(
-                &self.book_hp_buf,
-                cursor as u64 * hp_stride,
-                bytemuck::cast_slice(&self.hp_scratch),
-            );
-
-            self.spawn_cursor = ((cursor + chunk_len) % max_books) as u32;
-            offset_idx += chunk_len;
+            self.spawn_cursor = self.spawn_cursor.wrapping_add(n as u32);
+            self.backlog.drain(..n);
+            space -= n as u32;
         }
     }
 
     pub fn dispatch_hash(&self, cp: &mut wgpu::ComputePass<'_>) {
-        let hash_groups = (HASH_CELLS_TOTAL as u32).div_ceil(WORKGROUP_SIZE);
         let book_groups = MAX_GPU_BOOKS.div_ceil(WORKGROUP_SIZE);
-
         cp.set_pipeline(&self.clear_hash_pipeline);
         cp.set_bind_group(0, &self.clear_hash_bg, &[]);
-        cp.dispatch_workgroups(hash_groups, 1, 1);
+        cp.dispatch_workgroups(256, 1, 1);
 
         cp.set_pipeline(&self.build_hash_pipeline);
         cp.set_bind_group(0, &self.build_hash_bg, &[]);
         cp.dispatch_workgroups(book_groups, 1, 1);
+        for (i, (pipeline, bg)) in self.before_step.iter().enumerate() {
+            cp.set_pipeline(pipeline);
+            cp.set_bind_group(0, bg, &[]);
+            cp.dispatch_workgroups(
+                match i {
+                    0 => 256,
+                    1 => 64,
+                    _ => book_groups,
+                },
+                1,
+                1,
+            );
+        }
     }
 
     pub fn dispatch_step(&self, cp: &mut wgpu::ComputePass<'_>) {
@@ -542,6 +570,11 @@ impl GpuBookSwarm {
         cp.set_bind_group(0, &self.step_books_bg, &[]);
         cp.dispatch_workgroups(book_groups, 1, 1);
 
+        for (i, (pipeline, bg)) in self.page_passes.iter().enumerate() {
+            cp.set_pipeline(pipeline);
+            cp.set_bind_group(0, bg, &[]);
+            cp.dispatch_workgroups(if i == 2 { 1 } else { 256 }, 1, 1);
+        }
         cp.set_pipeline(&self.compact_kill_pipeline);
         cp.set_bind_group(0, &self.compact_kill_bg, &[]);
         cp.dispatch_workgroups(book_groups, 1, 1);

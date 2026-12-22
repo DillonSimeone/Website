@@ -19,6 +19,7 @@ struct GpuPage {
 
 struct VsOut {
     @builtin(position) clip_pos: vec4<f32>,
+    @location(4) pile: vec2<f32>,
     @location(0) normal: vec3<f32>,
     @location(1) uv: vec2<f32>,
     @location(2) page_seed: f32,
@@ -154,9 +155,26 @@ fn vs_main(
     let flutter_amp = clamp(0.025 + speed_air * 0.018 + u.time_pad.w * 0.012, 0.02, 0.11);
     let flutter = sin(a1 + lx * 7.5 + lz * 4.0) * flutter_amp;
     let fade_scale = clamp(page.vel_life.w / 0.8, 0.0, 1.0);
-    let sc = page.pos_scale.w * fade_scale;
+    let thickness=log2(max(1.0,page.pos_scale.w));
+    let sc = (1.0+min(thickness*0.075,0.65))*fade_scale;
 
     var local_p = vec3<f32>(lx, morph_y + flutter * (abs(lx) * 2.0 + 0.15), lz) * sc;
+    if(thickness>0.5){
+        // Six quads form a closed pile. Remaining triangles are degenerate.
+        let sx=(f32(du)-0.5)*0.44*sc;
+        let sz=(f32(dv)-0.5)*0.56*sc;
+        let h=thickness*0.108;
+        let y=f32(dv)*h;
+        switch quad_idx {
+            case 0u: { local_p=vec3<f32>(sx,h,sz); }
+            case 1u: { local_p=vec3<f32>(sx,0.0,-sz); }
+            case 2u: { local_p=vec3<f32>(sx,y,0.28*sc); }
+            case 3u: { local_p=vec3<f32>(-sx,y,-0.28*sc); }
+            case 4u: { local_p=vec3<f32>(0.22*sc,y,-sx*1.2727); }
+            case 5u: { local_p=vec3<f32>(-0.22*sc,y,sx*1.2727); }
+            default: { local_p=vec3<f32>(0.0); }
+        }
+    }
     let rx = rot_x(local_p, page.rot_meta.x);
     let rz = rot_z(rx, page.rot_meta.z);
     let world_p = rot_y(rz, page.rot_meta.y) + page.pos_scale.xyz;
@@ -166,7 +184,8 @@ fn vs_main(
     out.normal = n_rot;
     out.uv = uv;
     out.page_seed = page_seed;
-    out.species = sp;
+    out.pile = vec2<f32>(thickness,local_p.y);
+    out.species = sp+select(0.0,1000.0,page.rot_meta.w>=999.0);
     return out;
 }
 
@@ -177,7 +196,7 @@ fn fs_main(in: VsOut, @builtin(front_facing) front: bool) -> @location(0) vec4<f
     let ndl = max(dot(n, sun), 0.0);
     let uv = in.uv;
     let seed = in.page_seed;
-    let sp = in.species;
+    let sp = in.species%10.0;
     let t = u.time_pad.x;
 
     // Warm procedural parchment base + aged vignette + double-ruled sepia border
@@ -267,6 +286,9 @@ fn fs_main(in: VsOut, @builtin(front_facing) front: bool) -> @location(0) vec4<f
         let stitch = step(0.5, fract((uv.x + uv.y) * 10.0 - t * 6.0));
         let edge_thread = 1.0 - smoothstep(0.0, 0.14, d_edge);
         lit = mix(lit, vec3<f32>(1.0, 0.15, 0.15) * 1.4, edge_thread * (0.55 + 0.45 * stitch));
+    }
+    if(in.pile.x>0.5 && in.pile.y<in.pile.x*0.105){
+        lit=mix(vec3<f32>(0.21,0.085,0.034),vec3<f32>(0.82,0.63,0.38),step(0.32,fract(in.pile.y*23.0)));
     }
     return vec4<f32>(lit, 1.0);
 }

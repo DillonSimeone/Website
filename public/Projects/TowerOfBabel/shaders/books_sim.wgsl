@@ -1,4 +1,4 @@
-// GPU-Compute Monster Book Swarm Simulation (4-pass pipeline, <= 7 storage buffers per stage)
+// GPU-Compute Monster Book Swarm Simulation
 // Matches src/gpu/types.rs #[repr(C)] structs byte-for-byte. No vec3 in storage/uniform structs.
 
 const GRID_DIM: u32 = 256u;
@@ -7,7 +7,9 @@ const GRID_ORIGIN: i32 = -128;
 const HASH_DIM: u32 = 128u;
 const HASH_CELLS_TOTAL: u32 = 16384u;
 const HASH_CELL_SIZE: f32 = 2.0;
-const HASH_BIN_CAP: u32 = 64u;
+const CONTACT_SAMPLES: u32 = 8u;
+const THREADED: u32 = 1u << 19u;
+const SHOVED: u32 = 1u << 20u;
 
 const HP_FIXED_SCALE: f32 = 100.0;
 const GRAVITY: f32 = 20.0;
@@ -96,7 +98,9 @@ struct GpuTelemetryAtomic {
     projectiles_active: atomic<u32>,
     waterfalls_active: atomic<u32>,
     pages_harvested_delta: atomic<u32>,
-    reserved: array<atomic<u32>, 7>,
+    peak: atomic<u32>, dense: atomic<u32>, pending: atomic<u32>,
+    consumed: u32, snared: atomic<u32>, spare: array<u32,2>, harvest: array<vec2<u32>,512>,
+    regions: array<array<atomic<u32>,2>,256>,
 };
 
 @group(0) @binding(0) var<uniform> params: SimParams;
@@ -109,7 +113,9 @@ struct GpuTelemetryAtomic {
 @group(0) @binding(7) var<storage, read> world_cells: array<WorldCellGpu>;
 @group(0) @binding(8) var<storage, read> water_cells: array<WaterCellGpu>;
 @group(0) @binding(9) var<storage, read_write> pages: array<GpuPage>;
-@group(0) @binding(10) var<storage, read_write> page_cursor: atomic<u32>;
+@group(0) @binding(10) var<storage, read_write> ledger: Ledger;
+@group(0) @binding(12) var<storage, read_write> snapshot: array<GpuBook>;
+@group(0) @binding(13) var<storage, read> incoming: array<GpuBook>;
 @group(0) @binding(11) var<storage, read_write> telemetry: GpuTelemetryAtomic;
 
 fn hash_u32(v_in: u32) -> u32 {
@@ -204,11 +210,13 @@ fn page_drop_count(species_id: u32, sx: f32) -> u32 {
     return select(7u, 2u, sx < 0.45);
 }
 
-// Pass 1: Clear spatial hash counts, indirect draw count, and per-frame book telemetry deltas.
-// Uses 3 storage buffers: hash_counts, draw_args, telemetry.
+// Pass 1: Clear spatial hash counts, indirect draw count, and per-frame gauges.
+
 @compute @workgroup_size(256)
 fn clear_hash(@builtin(global_invocation_id) gid: vec3<u32>) {
     let idx = gid.x;
+    atomicStore(&ledger.piles[idx],0u);
+    atomicStore(&ledger.page_heads[idx],0u);
     if (idx < HASH_CELLS_TOTAL) {
         atomicStore(&hash_counts[idx], 0u);
     }
@@ -219,37 +227,123 @@ fn clear_hash(@builtin(global_invocation_id) gid: vec3<u32>) {
         draw_args.first_instance = 0u;
 
         atomicStore(&telemetry.alive_books, 0u);
-        atomicStore(&telemetry.kills_delta, 0u);
-        atomicStore(&telemetry.gold_delta, 0u);
-        atomicStore(&telemetry.heart_damage_delta, 0u);
-        atomicStore(&telemetry.ring_outs_delta, 0u);
-        atomicStore(&telemetry.pages_harvested_delta, 0u);
+        atomicStore(&telemetry.snared,0u);
+        atomicStore(&telemetry.peak,0u);
+        atomicStore(&telemetry.dense,0u);
+        atomicStore(&telemetry.pages_active,0u);
+        atomicStore(&telemetry.projectiles_active,0u);
+        atomicStore(&telemetry.waterfalls_active,0u);
+        atomicStore(&ledger.tickets,0u);
+        atomicStore(&ledger.cursor,0u);
+        atomicStore(&ledger.free_count,0u);
+        atomicStore(&ledger.used,0u);
     }
 }
 
-// Pass 2: Insert alive non-falling books into flat spatial hash bins (cap = 16 per 2x2 cell).
-// Uses 3 storage buffers: books, hash_counts, hash_bins.
+// Histogram, reserve and scatter keep every target even in a congested portal.
 @compute @workgroup_size(256)
 fn build_hash(@builtin(global_invocation_id) gid: vec3<u32>) {
     let id = gid.x;
-    if (id >= params.max_books) {
+    if (id < 65536u && water_cells[id].waterfall >= 0.5 && water_cells[id].depth >= 0.03) { atomicAdd(&telemetry.waterfalls_active,1u); }
+    var b = books[id];
+    if ((b.color_flags.y & BOOK_FLAG_ALIVE) == 0u && ledger.tail != ledger.head) {
+        let ticket = atomicAdd(&ledger.tickets,1u);
+        if (ticket < ledger.tail - ledger.head) {
+            b = incoming[(ledger.head + ticket) % params.max_books];
+            books[id] = b;
+            atomicStore(&book_hp[id],i32(round(b.wet_flash_hp.z * HP_FIXED_SCALE)));
+            ledger.meals[id].base = page_drop_count(b.color_flags.w & 255u,b.scale_mass.x);
+            ledger.meals[id].eaten = 0u;
+            ledger.meals[id].delay = 0.0;
+            ledger.meals[id].death = 0.0;
+            ledger.meals[id].thread = 0.0;
+            atomicStore(&ledger.meals[id].impact,0u);
+            atomicStore(&ledger.meals[id].bites,0u);
+        }
+    }
+    // Scatter only needs flags for vacant slots.
+    if ((b.color_flags.y & BOOK_FLAG_ALIVE)==0u) {
+        snapshot[id].color_flags.y=0u;
         return;
     }
-    let b = books[id];
-    let flags = b.color_flags.y;
-    if ((flags & BOOK_FLAG_ALIVE) == 0u || (flags & BOOK_FLAG_FALLING) != 0u) {
-        return;
+    snapshot[id] = b;
+    if ((b.color_flags.y & (BOOK_FLAG_ALIVE | BOOK_FLAG_FALLING)) == BOOK_FLAG_ALIVE && ledger.meals[id].death == 0.0) {
+        atomicAdd(&hash_counts[hash_cell_index(b.pos_yaw.x,b.pos_yaw.z)],1u);
     }
-    let cell = hash_cell_index(b.pos_yaw.x, b.pos_yaw.z);
-    let slot = atomicAdd(&hash_counts[cell], 1u);
-    if (slot < HASH_BIN_CAP) {
-        hash_bins[cell * HASH_BIN_CAP + slot] = id;
+}
+@compute @workgroup_size(256)
+fn reserve_bins(@builtin(global_invocation_id) gid: vec3<u32>) {
+    let c = gid.x;
+    let n = atomicExchange(&hash_counts[c],0u);
+    atomicStore(&hash_counts[c + HASH_CELLS_TOTAL],atomicAdd(&ledger.cursor,n));
+    atomicMax(&telemetry.peak,n);
+    if (n > 64u) { atomicAdd(&telemetry.dense,1u); }
+    if (c == 0u) {
+        ledger.head += min(ledger.tail-ledger.head,atomicLoad(&ledger.tickets));
+        telemetry.consumed=ledger.head;
+        atomicStore(&telemetry.pending,ledger.tail-ledger.head);
     }
+}
+@compute @workgroup_size(256)
+fn scatter_bins(@builtin(global_invocation_id) gid: vec3<u32>) {
+    let b = snapshot[gid.x];
+    if ((b.color_flags.y & (BOOK_FLAG_ALIVE | BOOK_FLAG_FALLING | 262144u)) != BOOK_FLAG_ALIVE) { return; }
+    let cell = hash_cell_index(b.pos_yaw.x,b.pos_yaw.z);
+    hash_bins[atomicLoad(&hash_counts[cell+HASH_CELLS_TOTAL])+atomicAdd(&hash_counts[cell],1u)] = gid.x;
+}
+
+// Build an intrusive list of eligible loose pages per tile, before needles run.
+@compute @workgroup_size(256)
+fn index_pages(@builtin(global_invocation_id) gid: vec3<u32>) {
+    let i=gid.x;
+    let p=pages[i];
+    if (p.pos_scale.w<=0.0 || p.vel_life.w>11.6 || atomicLoad(&ledger.owners[i])!=0u) {return;}
+    let c=world_cell_index(i32(floor(p.pos_scale.x)),i32(floor(p.pos_scale.z)));
+    if(c>=0) { ledger.page_next[i]=atomicExchange(&ledger.page_heads[u32(c)],i+1u); }
+}
+
+// Settled pages elect one pile per world tile. Only the following dispatch edits the winner.
+@compute @workgroup_size(256)
+fn merge_piles(@builtin(global_invocation_id) gid: vec3<u32>) {
+    let i = gid.x;
+    let p = pages[i];
+    if (p.pos_scale.w <= 0.0 || p.vel_life.w > 10.5 || length(p.vel_life.xyz)>0.05 ||
+        atomicLoad(&ledger.owners[i]) != 0u) { return; }
+    let cell = world_cell_index(i32(floor(p.pos_scale.x)),i32(floor(p.pos_scale.z)));
+    if (cell < 0) { return; }
+    let elected = atomicCompareExchangeWeak(&ledger.piles[u32(cell)],0u,i+1u);
+    if (!elected.exchanged && elected.old_value != 0u) {
+        atomicAdd(&ledger.additions[elected.old_value-1u],u32(p.pos_scale.w));
+        pages[i].pos_scale.w = 0.0;
+    }
+}
+@compute @workgroup_size(256)
+fn list_free_pages(@builtin(global_invocation_id) gid: vec3<u32>) {
+    let i = gid.x;
+    if (pages[i].pos_scale.w <= 0.0) {
+        atomicStore(&ledger.owners[i],0u);
+        ledger.free[atomicAdd(&ledger.free_count,1u)] = i;
+    } else {
+        pages[i].pos_scale.w += f32(atomicExchange(&ledger.additions[i],0u));
+    }
+}
+@compute @workgroup_size(1)
+fn heart_pages() {
+    let n = atomicLoad(&ledger.heart);
+    if (n == 0u || atomicLoad(&ledger.free_count)==0u) { return; }
+    let count = min(n,atomicLoad(&ledger.free_count));
+    for (var i=0u; i<count; i++) {
+        let a = f32(i)*2.4;
+        pages[ledger.free[i]] = GpuPage(vec4<f32>(params.heart_x,6.0,params.heart_z,f32(select(1u,n-count+1u,i==0u))),
+            vec4<f32>(cos(a)*3.0,4.0,sin(a)*3.0,12.0),vec4<f32>(0.0,a,0.0,0.0));
+    }
+    atomicStore(&ledger.used,count);
+    atomicStore(&ledger.heart,0u);
 }
 
 // Pass 3: Step book physics, flow steering, status timers, water/lava interaction, collisions,
 // ring-out detection, and heart arrival.
-// Uses 6 storage buffers: books, book_hp, hash_counts, hash_bins, world_cells, water_cells.
+
 @compute @workgroup_size(256)
 fn step_books(@builtin(global_invocation_id) gid: vec3<u32>) {
     let id = gid.x;
@@ -263,6 +357,58 @@ fn step_books(@builtin(global_invocation_id) gid: vec3<u32>) {
     }
 
     let dt = clamp(params.dt, 0.0, 0.05);
+    if (ledger.meals[id].death > 0.0) { return; }
+    let bites = atomicExchange(&ledger.meals[id].bites,0u);
+    let status=atomicExchange(&ledger.meals[id].status,0u);
+    if((status & 4u)!=0u){b.rot_status.w=max(b.rot_status.w,2.0);}
+    if((status & 8u)!=0u){b.wet_flash_hp.x=max(b.wet_flash_hp.x,2.0);}
+    if((status & 2u)!=0u){b.rot_status.z=max(b.rot_status.z,2.0);}
+    let impact = atomicExchange(&ledger.meals[id].impact,0u);
+    if (atomicLoad(&book_hp[id])<=0) {
+        ledger.meals[id].eaten+=bites;
+        return;
+    }
+    if (bites > 0u) {
+        let before = f32(ledger.meals[id].eaten);
+        ledger.meals[id].eaten += bites;
+        let total = ledger.meals[id].eaten;
+        // Diminishing, unbounded growth. The packed render field is cosmetic only.
+        let ratio = (12.0 + f32(total))/(12.0 + before);
+        b.scale_mass *= pow(vec4<f32>(ratio),vec4<f32>(0.38,0.58,0.38,0.8));
+        b.wet_flash_hp.z *= pow(ratio,0.75);
+        b.wet_flash_hp.w *= pow(ratio,0.16);
+        b.color_flags.w = (b.color_flags.w & ~0xfff00u) | (min(total,4095u)<<8u);
+        let heal = i32(min(2.0e9,b.wet_flash_hp.z*0.12*HP_FIXED_SCALE));
+        let old = atomicLoad(&book_hp[id]);
+        atomicStore(&book_hp[id],min(i32(min(2.0e9,b.wet_flash_hp.z*HP_FIXED_SCALE)),old+min(heal,2100000000-old)));
+        ledger.meals[id].delay = 0.32;
+    }
+    // A thread is a local snare, never contagious glue.
+    let was_bound = ledger.meals[id].thread>0.0;
+    ledger.meals[id].thread=max(0.0,ledger.meals[id].thread-dt);
+    if (impact==1u) {
+        ledger.meals[id].thread=0.42;
+        if (!was_bound) { b.vel_phase.x*=0.22; b.vel_phase.z*=0.22; }
+    }
+    flags &= ~THREADED;
+    if (ledger.meals[id].thread>0.0) {flags |= THREADED;}
+    b.color_flags.y=flags;
+    if (impact >= 2u) {
+        let angle = f32(impact & 65535u)*TAU/65535.0;
+        let strength = f32(impact>>16u)*0.01;
+        b.vel_phase.x += sin(angle)*strength;
+        b.vel_phase.z += cos(angle)*strength;
+        ledger.meals[id].delay = -0.85;
+        flags |= SHOVED;
+    }
+    if (ledger.meals[id].delay < 0.0) { ledger.meals[id].delay = min(0.0,ledger.meals[id].delay+dt); }
+    if (ledger.meals[id].delay > 0.0) {
+        ledger.meals[id].delay = max(0.0,ledger.meals[id].delay-dt);
+        b.rot_status.y = sin(params.time*65.0)*ledger.meals[id].delay*0.6;
+        b.vel_phase.w += dt*25.0;
+        books[id] = b;
+        return;
+    }
     let is_flying = (flags & BOOK_FLAG_FLYING) != 0u;
     var is_airborne = (flags & BOOK_FLAG_AIRBORNE) != 0u;
     let is_falling = (flags & BOOK_FLAG_FALLING) != 0u;
@@ -330,7 +476,7 @@ fn step_books(@builtin(global_invocation_id) gid: vec3<u32>) {
         steer_z = cell.flow_dz;
     }
 
-    var speed_mult = 1.0;
+    var speed_mult = select(1.0,0.28,(flags & THREADED)!=0u);
     if (b.rot_status.w > 0.0) {
         speed_mult *= 0.36;
     }
@@ -354,7 +500,12 @@ fn step_books(@builtin(global_invocation_id) gid: vec3<u32>) {
 
     // Neighbor book-book separation & glue transfer via 3x3 spatial hash
     let hc = hash_coords(b.pos_yaw.x, b.pos_yaw.z);
-    let rad_a = b.scale_mass.x * 0.82;
+    let start_xz=b.pos_yaw.xz;
+    let entry_vel=b.vel_phase.xz;
+    // Crowds compress before they spill off a ridge. Combat queries still see every book.
+    let crowd=f32(atomicLoad(&hash_counts[u32(hc.y)*params.hash_dim+u32(hc.x)]));
+    let spacing=0.82*clamp(sqrt(6.0/max(crowd,1.0)),0.24,1.0);
+    let rad_a = b.scale_mass.x * spacing;
     let hdim = i32(params.hash_dim);
 
     for (var oz: i32 = -1; oz <= 1; oz = oz + 1) {
@@ -368,13 +519,18 @@ fn step_books(@builtin(global_invocation_id) gid: vec3<u32>) {
                 continue;
             }
             let ncell = u32(nz_c) * params.hash_dim + u32(nx_c);
-            let count = min(atomicLoad(&hash_counts[ncell]), HASH_BIN_CAP);
-            for (var k: u32 = 0u; k < count; k = k + 1u) {
-                let other_id = hash_bins[ncell * HASH_BIN_CAP + k];
+            let population=atomicLoad(&hash_counts[ncell]);
+            if(population==0u){continue;}
+            let count=min(population,CONTACT_SAMPLES);
+            let offset=atomicLoad(&hash_counts[ncell+HASH_CELLS_TOTAL]);
+            var slot=(id + 17u*params.frame_seed)%population;
+            for (var k=0u;k<count;k++) {
+                let other_id=hash_bins[offset+slot];
+                slot=select(slot+1u,0u,slot+1u>=population);
                 if (other_id == id) {
                     continue;
                 }
-                let other = books[other_id];
+                let other = snapshot[other_id];
                 let o_flags = other.color_flags.y;
                 if ((o_flags & BOOK_FLAG_ALIVE) == 0u || (o_flags & BOOK_FLAG_FALLING) != 0u) {
                     continue;
@@ -384,7 +540,7 @@ fn step_books(@builtin(global_invocation_id) gid: vec3<u32>) {
                 }
                 let dx = b.pos_yaw.x - other.pos_yaw.x;
                 let dz = b.pos_yaw.z - other.pos_yaw.z;
-                let min_dist = rad_a + other.scale_mass.x * 0.82;
+                let min_dist = rad_a + other.scale_mass.x * spacing;
                 let d2 = dx * dx + dz * dz;
                 if (d2 < min_dist * min_dist && d2 > 1e-6) {
                     let dist = sqrt(d2);
@@ -412,6 +568,15 @@ fn step_books(@builtin(global_invocation_id) gid: vec3<u32>) {
         }
     }
 
+    let correction=b.pos_yaw.xz-start_xz;
+    let limited=start_xz+correction*min(1.0,dt*2.4/max(length(correction),0.0001));
+    b.pos_yaw.x=limited.x;
+    b.pos_yaw.z=limited.y;
+    let impulse=b.vel_phase.xz-entry_vel;
+    let resolved=entry_vel+impulse*min(1.0,dt*12.0/max(length(impulse),0.0001));
+    b.vel_phase.x=resolved.x;
+    b.vel_phase.z=resolved.y;
+
     // Steering acceleration
     let base_speed = b.wet_flash_hp.w;
     let target_speed = base_speed * speed_mult;
@@ -435,7 +600,18 @@ fn step_books(@builtin(global_invocation_id) gid: vec3<u32>) {
 
     // Island cliff ring-out check
     let new_cell = load_world_cell(i32(floor(b.pos_yaw.x)), i32(floor(b.pos_yaw.z)));
-    if (!is_flying && new_cell.cell_type == 0u) {
+    let shoved=(flags & SHOVED)!=0u;
+    if (length(b.vel_phase.xz)<base_speed+0.7 && !is_airborne) {flags &= ~SHOVED;}
+    if (!is_flying && new_cell.cell_type==0u && !shoved) {
+        // Slide back toward the island when pressure alone crosses a cliff.
+        let back=params.heart_x-start_xz.x;
+        let across=params.heart_z-start_xz.y;
+        let inward=vec2<f32>(back,across)/max(1.0,length(vec2<f32>(back,across)));
+        b.pos_yaw.x=start_xz.x+inward.x*dt;
+        b.pos_yaw.z=start_xz.y+inward.y*dt;
+        b.vel_phase.x=inward.x*base_speed;
+        b.vel_phase.z=inward.y*base_speed;
+    } else if (!is_flying && new_cell.cell_type == 0u) {
         flags |= BOOK_FLAG_FALLING;
         b.color_flags.y = flags;
         books[id] = b;
@@ -510,7 +686,7 @@ fn step_books(@builtin(global_invocation_id) gid: vec3<u32>) {
 
 // Pass 4: Handle kills (HP <= 0), ring-outs, heart arrivals, loose page drops via atomic page_cursor,
 // telemetry updates, and indirect draw compaction into alive_indices + draw_args.instance_count.
-// Uses 7 storage buffers: books, book_hp, alive_indices, draw_args, pages, page_cursor, telemetry.
+
 @compute @workgroup_size(256)
 fn compact_and_kill(@builtin(global_invocation_id) gid: vec3<u32>) {
     let id = gid.x;
@@ -526,16 +702,42 @@ fn compact_and_kill(@builtin(global_invocation_id) gid: vec3<u32>) {
     let hp = atomicLoad(&book_hp[id]);
     let reached_heart = (flags & BOOK_FLAG_REACHED_HEART) != 0u;
     let ringed_out = (flags & BOOK_FLAG_RINGED_OUT) != 0u;
-    let hp_dead = hp <= 0;
+    let hp_dead = hp <= 0 || ledger.meals[id].death > 0.0;
 
     if (reached_heart) {
         let heart_dmg = (b.color_flags.z >> 16u) & 0xffffu;
-        atomicAdd(&telemetry.heart_damage_delta, heart_dmg);
+        atomicAdd(&telemetry.heart_damage_delta, heart_dmg + ledger.meals[id].eaten / 5u);
         books[id].color_flags.y = flags & ~(BOOK_FLAG_ALIVE | BOOK_FLAG_REACHED_HEART | BOOK_FLAG_RINGED_OUT);
         return;
     }
 
     if (ringed_out || hp_dead) {
+        var first = 0u;
+        var pieces = 0u;
+        let eaten_pages = ledger.meals[id].eaten;
+        let drop_n = ledger.meals[id].base + eaten_pages*2u;
+        if (!ringed_out) {
+            let cell = hash_cell_index(b.pos_yaw.x,b.pos_yaw.z);
+            if (ledger.meals[id].death == 0.0) {
+                let ms = u32(params.time*1000.0)+1u;
+                let last = atomicExchange(&ledger.deaths[cell],ms);
+                let chain = last != 0u && ms-last < 1000u;
+                ledger.meals[id].death = params.time + select(0.16,0.045+0.09*hash_f32(id),chain);
+                books[id].color_flags.y |= 262144u;
+                books[id].wet_flash_hp.y = 0.25;
+            }
+            if (params.time >= ledger.meals[id].death) {
+                let available = atomicLoad(&ledger.free_count);
+                let wanted = select(min(drop_n,8u),1u,available < 8192u);
+                first = atomicAdd(&ledger.used,wanted);
+                if (first < available) { pieces = min(wanted,available-first); }
+            }
+            if (pieces == 0u) {
+                alive_indices[atomicAdd(&draw_args.instance_count,1u)] = id;
+                atomicAdd(&telemetry.alive_books,1u);
+                return;
+            }
+        }
         let reward = b.color_flags.z & 0xffffu;
         atomicAdd(&telemetry.kills_delta, 1u);
         atomicAdd(&telemetry.gold_delta, reward);
@@ -543,14 +745,15 @@ fn compact_and_kill(@builtin(global_invocation_id) gid: vec3<u32>) {
         if (ringed_out) {
             atomicAdd(&telemetry.ring_outs_delta, 1u);
         } else {
+            let cell = hash_cell_index(b.pos_yaw.x,b.pos_yaw.z);
+            let region=((cell/128u)%16u)*16u+cell%16u;
+            let point=vec2<u32>(clamp((b.pos_yaw.xz+128.0)*256.0,vec2<f32>(0.0),vec2<f32>(65535.0)));
+            atomicStore(&telemetry.regions[region][0],point.x | (point.y<<16u));
+            atomicAdd(&telemetry.regions[region][1],1u);
             let species_id = b.color_flags.w & 0xffu;
-            let eaten_pages = (b.color_flags.w >> 8u) & 0xfffu;
-            let base_drop = page_drop_count(species_id, b.scale_mass.x);
-            let drop_n = min(base_drop + eaten_pages * 2u, 64u);
             let bloat_boost = 1.0 + min(f32(eaten_pages) * 0.08, 1.2);
-            let max_pages = max(params.max_pages, 1u);
-            for (var p: u32 = 0u; p < drop_n; p = p + 1u) {
-                let pslot = atomicAdd(&page_cursor, 1u) % max_pages;
+            for (var p: u32 = 0u; p < pieces; p = p + 1u) {
+                let pslot = ledger.free[first+p];
                 let base_seed = (id * 977u) ^ (p * 131u) ^ params.frame_seed;
                 let ang = hash_f32(base_seed + 1u) * TAU;
                 let spd = (1.4 + hash_f32(base_seed + 2u) * 3.2) * bloat_boost;
@@ -564,7 +767,7 @@ fn compact_and_kill(@builtin(global_invocation_id) gid: vec3<u32>) {
                 let variant = (species_id << 2u) | (p & 3u);
 
                 pages[pslot] = GpuPage(
-                    vec4<f32>(b.pos_yaw.x + jx, b.pos_yaw.y + jy, b.pos_yaw.z + jz, 1.0),
+                    vec4<f32>(b.pos_yaw.x + jx, b.pos_yaw.y + jy, b.pos_yaw.z + jz, f32(select(1u,drop_n-pieces+1u,p==0u))),
                     vec4<f32>(cos(ang) * spd, vy, sin(ang) * spd, 12.0),
                     vec4<f32>(rx, ry, rz, f32(variant))
                 );
@@ -575,6 +778,9 @@ fn compact_and_kill(@builtin(global_invocation_id) gid: vec3<u32>) {
         return;
     }
 
+    let lost=clamp(1.0-f32(hp)/max(1.0,b.wet_flash_hp.z*HP_FIXED_SCALE),0.0,1.0);
+    books[id].color_flags.y=(flags & 0xffffffu) | (u32(lost*255.0)<<24u);
+    if ((flags & THREADED)!=0u) { atomicAdd(&telemetry.snared,1u); }
     let out_slot = atomicAdd(&draw_args.instance_count, 1u);
     if (out_slot < params.max_books) {
         alive_indices[out_slot] = id;

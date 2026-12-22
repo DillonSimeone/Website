@@ -295,8 +295,53 @@ pub fn generate_story_fragment(
     }
 }
 
-pub fn compile_tower_stories(slots: &[Option<StoryFragment>; 3]) -> StoryMods {
+pub const VERSE_PARTS: [&str; 5] = ["Base", "Mechanism", "Crown", "Margin", "Seal"];
+pub const INK_LIMIT: u32 = 7;
+pub type Verses = [Option<StoryFragment>; 5];
+
+pub fn ink(id: StoryArchId) -> u32 {
+    use StoryArchId::*;
+    match id {
+        SwellingEmber | TwinFootnote | MonolithVerse => 3,
+        FeverishScribe | LeadBookmark => 2,
+        _ => 1,
+    }
+}
+pub fn ink_used(slots: &Verses) -> u32 {
+    slots.iter().flatten().map(|s| ink(s.arch_id)).sum()
+}
+pub fn fits(slots: &Verses, i: usize, st: StoryFragment) -> bool {
+    let mut next = *slots;
+    if i >= slots.len() {
+        return false;
+    }
+    next[i] = Some(st);
+    ink_used(&next) <= INK_LIMIT && next.iter().flatten().filter(|s| s.arch_id == st.arch_id).count() == 1
+}
+pub fn refrain(a: StoryArchId, b: StoryArchId) -> Option<&'static str> {
+    use StoryArchId::*;
+    match (a, b) {
+        (DelugePsalm, StickyAppendix) => Some("Paper pulp · +45% knockback"),
+        (AbyssalMargin, SwellingEmber) => Some("Falling star · +30% damage"),
+        (LeadBookmark, TwinFootnote) => Some("Iron twins · +20% range"),
+        (FeverishScribe, MonolithVerse) => Some("Quickstone · +25% rate"),
+        _ => None,
+    }
+}
+pub fn compile_tower_stories(slots: &Verses) -> StoryMods {
     let mut out = StoryMods::default();
+    for pair in slots.windows(2) {
+        if let [Some(a), Some(b)] = pair {
+            if refrain(a.arch_id, b.arch_id).is_some() {
+                match a.arch_id {
+                    StoryArchId::DelugePsalm => out.kb_mult *= 1.45,
+                    StoryArchId::AbyssalMargin => out.dmg_mult *= 1.30,
+                    StoryArchId::LeadBookmark => out.range_mult *= 1.20,
+                    _ => out.rate_mult *= 1.25,
+                }
+            }
+        }
+    }
     for slot in slots {
         let Some(story) = slot else { continue };
         let m = story.mods;
@@ -322,4 +367,28 @@ pub fn compile_tower_stories(slots: &[Option<StoryFragment>; 3]) -> StoryMods {
         out.grant_anti_air |= m.grant_anti_air;
     }
     out
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use StoryArchId::*;
+    fn verse(arch_id: StoryArchId) -> StoryFragment {
+        StoryFragment {
+            arch_id,
+            mods: StoryMods::default(),
+            ..generate_story_fragment(&mut 0, &mut Mulberry32::new(1), None)
+        }
+    }
+    #[test]
+    fn ink_and_order_matter() {
+        let mut slots = [Some(verse(DelugePsalm)), Some(verse(StickyAppendix)), None, None, None];
+        assert_eq!(compile_tower_stories(&slots).kb_mult, 1.45);
+        slots.swap(0, 1);
+        assert_eq!(compile_tower_stories(&slots).kb_mult, 1.0);
+        assert!(!fits(&slots, 2, verse(DelugePsalm)));
+        slots[2] = Some(verse(TwinFootnote));
+        assert!(!fits(&slots, 3, verse(SwellingEmber)));
+        assert!(fits(&slots, 3, verse(LeadBookmark)));
+    }
 }

@@ -296,7 +296,7 @@ impl Towers2DRenderer {
             self.scratch.push(Tower2DInstance {
                 pos_scale: [t.wx, t.wy + 0.35, t.wz, 3.8],
                 anim: [t.rise_anim, t.tier as f32, i as f32 * 0.7, 1.0],
-                meta: [kind, gpu_idx, 0xc89a38, selected],
+                meta: [kind, t.gpu_slot as u32, 0xc89a38, selected],
             });
             gpu_idx += 1;
         }

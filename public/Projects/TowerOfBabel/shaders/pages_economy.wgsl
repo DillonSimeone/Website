@@ -1,13 +1,6 @@
 // GPU Page Economy: Tower/Press Harvesting & Monster Page Consumption.
 // Runs 1 thread per loose page (O(1) spatial hash lookup for monster consumption).
 
-const HASH_DIM: u32 = 128u;
-const HASH_BIN_CAP: u32 = 64u;
-const HP_FIXED_SCALE: f32 = 100.0;
-
-const BOOK_FLAG_ALIVE: u32 = 1u << 0u;
-const BOOK_FLAG_FALLING: u32 = 1u << 3u;
-
 struct SimParams {
     dt: f32,
     time: f32,
@@ -59,16 +52,13 @@ struct GpuTelemetry {
     projectiles_active: atomic<u32>,
     waterfalls_active: atomic<u32>,
     pages_harvested_delta: atomic<u32>,
-    reserved0: atomic<u32>,
-    reserved1: atomic<u32>,
-    reserved2: atomic<u32>,
-    reserved3: u32,
-    reserved4: u32,
-    reserved5: u32,
-    reserved6: u32,
+    reserved: array<u32,7>,
+    harvest: array<array<atomic<u32>,2>,512>,
 };
 
 struct PressNeedleState {
+    bends: array<vec4<f32>,12>,
+    route: vec4<u32>,
     pos_state: vec4<f32>,
     dir_timer: vec4<f32>,
     target_info: vec4<u32>,
@@ -77,21 +67,12 @@ struct PressNeedleState {
 @group(0) @binding(0) var<uniform> params: SimParams;
 @group(0) @binding(1) var<storage, read_write> pages: array<GpuPage>;
 @group(0) @binding(2) var<storage, read_write> books: array<GpuBook>;
-@group(0) @binding(3) var<storage, read_write> book_hp: array<atomic<i32>>;
+@group(0) @binding(3) var<storage, read_write> ledger: Ledger;
 @group(0) @binding(4) var<storage, read> hash_counts: array<u32>;
 @group(0) @binding(5) var<storage, read> hash_bins: array<u32>;
 @group(0) @binding(6) var<storage, read> towers: array<GpuTower>;
 @group(0) @binding(7) var<storage, read_write> telemetry: GpuTelemetry;
 @group(0) @binding(8) var<storage, read> needles: array<PressNeedleState>;
-
-fn world_to_hash_cell(wx: f32, wz: f32) -> i32 {
-    let hx = i32(floor((wx - f32(params.grid_origin)) * 0.5));
-    let hz = i32(floor((wz - f32(params.grid_origin)) * 0.5));
-    if (hx < 0 || hx >= i32(HASH_DIM) || hz < 0 || hz >= i32(HASH_DIM)) {
-        return -1;
-    }
-    return hz * i32(HASH_DIM) + hx;
-}
 
 @compute @workgroup_size(64, 1, 1)
 fn step_pages_economy(@builtin(global_invocation_id) gid: vec3<u32>) {
@@ -104,96 +85,69 @@ fn step_pages_economy(@builtin(global_invocation_id) gid: vec3<u32>) {
         return;
     }
 
-    // Let freshly burst pages scatter for ~0.4s before harvesting or eating
-    if (p.vel_life.w > 11.6) {
-        return;
-    }
-
-    let dt = clamp(params.dt, 0.001, 0.05);
-    let px = p.pos_scale.x;
-    let py = p.pos_scale.y;
-    let pz = p.pos_scale.z;
-
-    // 1. Pages claimed by a Bookbinder Press needle: trail behind the needle in a growing stack
-    if (p.rot_meta.w >= 900.0) {
-        let rel = max(p.rot_meta.w - 1000.0, 0.0);
-        let ti = min(u32(floor(rel / 200.0)), 511u);
-        let stack_slot = floor((rel - f32(ti) * 200.0) / 10.0);
-        let n = needles[ti];
-        if (n.pos_state.w < 0.5) {
-            // Needle returned to Press and bound the stack
-            p.pos_scale.w = 0.0;
-            p.vel_life.w = 0.0;
-            pages[idx] = p;
-            atomicAdd(&telemetry.pages_harvested_delta, 1u);
+    atomicAdd(&telemetry.pages_active,u32(p.pos_scale.w));
+    if (params.dt <= 0.0 || p.vel_life.w > 11.6) { return; }
+    let claim = atomicLoad(&ledger.owners[idx]);
+    if (claim != 0u) {
+        let ti = (claim & 1023u)-1u;
+        let owner = claim >> 10u;
+        if (ti >= params.tower_count || towers[ti].flags.x != 2u || (towers[ti].flags.w >> 8u) != owner) {
+            atomicStore(&ledger.owners[idx],0u);
+            pages[idx].rot_meta.w = p.rot_meta.w % 100.0;
             return;
         }
-        let trail_pos = n.pos_state.xyz
-            - n.dir_timer.xyz * (0.28 + stack_slot * 0.035)
-            + vec3<f32>(0.0, 0.08 + stack_slot * 0.045, 0.0);
-        let follow = clamp(dt * 22.0, 0.0, 1.0);
-        p.pos_scale.x = mix(p.pos_scale.x, trail_pos.x, follow);
-        p.pos_scale.y = mix(p.pos_scale.y, trail_pos.y, follow);
-        p.pos_scale.z = mix(p.pos_scale.z, trail_pos.z, follow);
-        p.vel_life.x = 0.0;
-        p.vel_life.y = 0.0;
-        p.vel_life.z = 0.0;
+        let n = needles[ti];
+        if (n.pos_state.w == 0.0) {
+            let amount = u32(p.pos_scale.w);
+            atomicAdd(&telemetry.pages_harvested_delta,amount);
+            atomicStore(&telemetry.harvest[ti][0],owner);
+            atomicAdd(&telemetry.harvest[ti][1],amount);
+            pages[idx].pos_scale.w = 0.0;
+            atomicStore(&ledger.owners[idx],0u);
+            return;
+        }
+        p.rot_meta.w = 1000.0 + p.rot_meta.w % 100.0;
+        let offset = f32(idx%13u)*0.023;
+        var dest = n.pos_state.xyz - n.dir_timer.xyz*(0.22+offset);
+        if (n.pos_state.w == 3.0 && n.route.x>0u) {
+            let anchor = needles[ti].bends[n.route.x-1u].xyz;
+            dest = mix(n.pos_state.xyz,anchor,min(1.0,0.3/max(0.01,distance(anchor,n.pos_state.xyz))));
+        }
+        p.pos_scale = vec4<f32>(dest+vec3<f32>(0.0,offset,0.0),p.pos_scale.w);
+        p.vel_life = vec4<f32>(0.0,0.0,0.0,1.0);
         p.rot_meta.x = 0.0;
         p.rot_meta.z = 0.0;
         pages[idx] = p;
         return;
     }
-
-    // 2. Monster Page Consumption (O(1) spatial hash cell lookup)
-    let cell = world_to_hash_cell(px, pz);
-    if (cell < 0) {
-        return;
-    }
-    let ucell = u32(cell);
-    let cnt = min(hash_counts[ucell], HASH_BIN_CAP);
-    for (var k = 0u; k < cnt; k = k + 1u) {
-        let bid = hash_bins[ucell * HASH_BIN_CAP + k];
-        if (bid >= params.max_books) {
-            continue;
-        }
-        var b = books[bid];
-        let flags = b.color_flags.y;
-        if ((flags & BOOK_FLAG_ALIVE) == 0u || (flags & BOOK_FLAG_FALLING) != 0u) {
-            continue;
-        }
-        let dx = b.pos_yaw.x - px;
-        let dz = b.pos_yaw.z - pz;
-        let dy = b.pos_yaw.y - py;
-        let d2 = dx * dx + dz * dz;
-        if (d2 < 4.84 && abs(dy) < 2.4) {
-            if (d2 > 1.10) {
-                // Pull loose page visibly toward the hungry monster book
-                let d = sqrt(max(d2, 0.001));
-                p.vel_life.x = (dx / d) * 14.0;
-                p.vel_life.y = (dy / d) * 6.0 + 0.8;
-                p.vel_life.z = (dz / d) * 14.0;
-                pages[idx] = p;
-                return;
+    // Search all intersecting bins. A monster takes one bite per chewing interval.
+    let origin = vec2<f32>(f32(params.grid_origin));
+    let lo = max(vec2<i32>(0),vec2<i32>(floor((p.pos_scale.xz-origin-2.2)*0.5)));
+    let hi = min(vec2<i32>(127),vec2<i32>(floor((p.pos_scale.xz-origin+2.2)*0.5)));
+    var nearest = 4.84;
+    var chosen = params.max_books;
+    for (var z=lo.y; z<=hi.y; z++) {
+        for (var x=lo.x; x<=hi.x; x++) {
+            let c = u32(z*128+x);
+            let population=hash_counts[c];
+            if(population==0u){continue;}
+            let start=(idx+params.frame_seed*13u)%population;
+            for (var k=0u; k<min(16u,population); k++) {
+                let id = hash_bins[hash_counts[16384u+c]+(start+k)%population];
+                if (ledger.meals[id].delay != 0.0 || atomicLoad(&ledger.meals[id].impact)>1u) { continue; }
+                let diff = books[id].pos_yaw.xyz-p.pos_scale.xyz;
+                let d = dot(diff.xz,diff.xz);
+                if (abs(diff.y)<2.4 && d < nearest) { chosen=id; nearest=d; }
             }
-            // Consume page!
-            p.pos_scale.w = 0.0;
-            p.vel_life.w = 0.0;
-            pages[idx] = p;
-
-            let eaten = min(((b.color_flags.w >> 8u) & 0xfffu) + 1u, 1000u);
-            b.color_flags.w = (b.color_flags.w & ~(0xfffu << 8u)) | (eaten << 8u);
-            b.scale_mass.x = min(b.scale_mass.x * 1.08, 2.8);
-            b.scale_mass.y = min(b.scale_mass.y * 1.08, 3.2);
-            b.scale_mass.z = min(b.scale_mass.z * 1.08, 1.8);
-            b.scale_mass.w = min(b.scale_mass.w * 1.08, 22.0);
-            b.wet_flash_hp.z *= 1.06;
-            b.wet_flash_hp.w = min(b.wet_flash_hp.w * 1.02, 9.5);
-            b.wet_flash_hp.y = 0.65; // bright flash on consume
-            books[bid] = b;
-
-            let heal = max(b.wet_flash_hp.z * 0.08, 4.0);
-            atomicAdd(&book_hp[bid], i32(heal * HP_FIXED_SCALE));
-            return;
         }
+    }
+    if (chosen == params.max_books) { return; }
+    if (nearest <= 1.1) {
+        if (atomicCompareExchangeWeak(&ledger.meals[chosen].bites,0u,1u).exchanged) {
+            pages[idx].pos_scale.w -= 1.0;
+        }
+    } else if (p.pos_scale.w == 1.0) {
+        let delta = books[chosen].pos_yaw.xyz-p.pos_scale.xyz;
+        pages[idx].vel_life = vec4<f32>(normalize(delta)*12.0+vec3<f32>(0.0,1.0,0.0),p.vel_life.w);
     }
 }
