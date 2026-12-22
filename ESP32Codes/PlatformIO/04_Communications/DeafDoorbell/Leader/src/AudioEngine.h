@@ -28,7 +28,7 @@ inline uint16_t      diagEventPeakMad     = 0;
 inline uint8_t       diagEventChunksAbove = 0;
 inline uint8_t       diagQuietChunks      = 0;
 inline bool          diagHitCooldown      = false;
-inline uint16_t      diagCooldownRemMs    = 0;
+inline uint32_t      diagCooldownRemMs    = 0;
 inline uint16_t      diagTraceBuf[DIAG_TRACE_CHUNKS] = {0};
 inline uint8_t       diagTraceLen         = 0;
 
@@ -137,7 +137,7 @@ inline void sampleAndProcessAudio(unsigned long now) {
                 diagEventChunksAbove++;
                 if (alertActive && !diagHitCooldown) {
                     diagHitCooldown   = true;
-                    diagCooldownRemMs = (uint16_t)min(65535UL, (unsigned long)leaderAlertRemainingMs(now));
+                    diagCooldownRemMs = leaderAlertRemainingMs(now);
                 }
             }
             diagQuietChunks = 0;
@@ -210,5 +210,5 @@ inline void sampleAndProcessAudio(unsigned long now) {
         diagCaptureActive = false;
     }
 
-    updateLED(levelLP, isLeaderAlertActive(now));
+    updateLED(levelLP, isLeaderAlertActive(millis()));
 }

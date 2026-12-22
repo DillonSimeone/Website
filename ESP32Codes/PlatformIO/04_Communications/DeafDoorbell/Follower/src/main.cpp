@@ -239,7 +239,9 @@ void servicePairOffer() {
     ack.firmwareVer = PROTOCOL_VERSION;
     sendEspNowBroadcast((uint8_t*)&ack, sizeof(ack));
 
-    playPairConfirmation();
+    if (!isFlashing && !newAlertPending) {
+        playPairConfirmation();
+    }
 }
 
 void serviceBootButton(unsigned long now) {
@@ -281,9 +283,10 @@ void serviceBootButton(unsigned long now) {
 bool tryInitEspNow();
 
 void setup() {
+    startLoopWatchdog();
     Serial.begin(115200);
     Serial.setTxTimeoutMs(0); // Never block if running headless on USB power brick
-    delay(300);
+    DEBUG_PRINTF("Boot reset reason %d\n", esp_reset_reason());
 
     pinMode(ONBOARD_LED, OUTPUT);
     digitalWrite(ONBOARD_LED, HIGH);
@@ -304,7 +307,10 @@ void setup() {
     // Wi-Fi Station mode locked to Channel 1. No stored network, so the radio does not scan.
     WiFi.persistent(false);
     WiFi.setAutoReconnect(false);
-    WiFi.mode(WIFI_STA);
+    if (!WiFi.mode(WIFI_STA)) {
+        delay(3000);
+        ESP.restart();
+    }
     WiFi.disconnect(false, true);
     esp_wifi_scan_stop();
     esp_wifi_set_channel(1, WIFI_SECOND_CHAN_NONE);
@@ -324,51 +330,17 @@ void setup() {
 }
 
 bool tryInitEspNow() {
-    if (esp_now_init() != ESP_OK) {
-        espNowReady = false;
-        DEBUG_PRINTLN("ESP-NOW initialization failed!");
+    if (!startRadio(WIFI_IF_STA, onDataRecv)) {
         return false;
     }
-    esp_now_register_recv_cb(esp_now_recv_cb_t(onDataRecv));
-
-    esp_now_peer_info_t peerInfo = {};
-    memcpy(peerInfo.peer_addr, ESPNOW_BROADCAST_MAC, 6);
-    peerInfo.channel = 1;
-    peerInfo.ifidx = WIFI_IF_STA;
-    peerInfo.encrypt = false;
-    if (!esp_now_is_peer_exist(ESPNOW_BROADCAST_MAC)) {
-        esp_now_add_peer(&peerInfo);
-    }
-    espNowReady = true;
     if (nextHeartbeatMs == 0) {
         nextHeartbeatMs = millis() + 1000UL + (unsigned long)random(0, 4000);
     }
     return true;
 }
 
-void serviceRadioLock(unsigned long now) {
-    static unsigned long lastRadioLockMs = 0;
-    if (lastRadioLockMs != 0 && (now - lastRadioLockMs) < 30000UL) return;
-    lastRadioLockMs = now;
-
-    esp_wifi_scan_stop();
-
-    uint8_t primary = 1;
-    wifi_second_chan_t second = WIFI_SECOND_CHAN_NONE;
-    if (esp_wifi_get_channel(&primary, &second) == ESP_OK) {
-        if (primary != 1 || second != WIFI_SECOND_CHAN_NONE) {
-            esp_wifi_set_channel(1, WIFI_SECOND_CHAN_NONE);
-        }
-    }
-    wifi_ps_type_t ps = WIFI_PS_NONE;
-    if (esp_wifi_get_ps(&ps) == ESP_OK && ps != WIFI_PS_NONE) {
-        esp_wifi_set_ps(WIFI_PS_NONE);
-    }
-}
-
 void serviceEspNowLink(unsigned long now) {
     if (espNowReady) return;
-    static unsigned long lastEspNowAttemptMs = 0;
     if (lastEspNowAttemptMs != 0 && (now - lastEspNowAttemptMs) < 3000UL) return;
     lastEspNowAttemptMs = now;
     tryInitEspNow();
@@ -389,6 +361,8 @@ void serviceHeartbeat(unsigned long now) {
 }
 
 void loop() {
+    esp_task_wdt_reset();
+    delay(1); // Give the single-core idle task time to run.
     unsigned long now = millis();
 
     serviceRadioLock(now);
@@ -409,6 +383,7 @@ void loop() {
     serviceBootButton(now);
 
     // 5. Paired presence beat. One broadcast, no retry, skipped during an alert.
+    now = millis();
     serviceHeartbeat(now);
 
 #ifdef REPEATER_ONLY

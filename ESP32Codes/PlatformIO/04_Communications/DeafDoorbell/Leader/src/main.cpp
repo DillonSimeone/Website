@@ -44,6 +44,7 @@ void serviceBootButton(unsigned long now) {
 }
 
 void setup() {
+    startLoopWatchdog();
     Serial.begin(115200);
     Serial.setTxTimeoutMs(0); // Never block loop() if running on a USB wall adapter
     delay(300);
@@ -59,6 +60,9 @@ void setup() {
     pinMode(BOOT_PIN, INPUT_PULLUP);
 
     loadSettings();
+    if (loadedDurationMs != duration) {
+        recordDiagEvent(DIAG_DURATION_RESET, 0, 0, 0, 0, 0, nullptr, 0, loadedDurationMs);
+    }
     loadPairedFollowers();
     alertSeqCounter = (esp_random() & 0x7FFFFFFFu) + 100u;
 
@@ -67,16 +71,17 @@ void setup() {
     setupNetworking();
     setupESPNow();
 
-    // Initialize hardware Task Watchdog Timer (5s panic timeout)
-    esp_task_wdt_init(5, true);
-    esp_task_wdt_add(NULL); // Add current loopTask to WDT monitoring
-
     DEBUG_PRINTLN("\n=== DeafDoorbell Leader v3.2 Ready (Low-Latency Mode + WDT Active) ===");
 }
 
 void loop() {
     // 0. Feed hardware Task Watchdog Timer
     esp_task_wdt_reset();
+    static unsigned long lastIdleMs = 0;
+    if (millis() - lastIdleMs >= 100 && !isAudioMidTrigger()) {
+        delay(1);
+        lastIdleMs = millis();
+    }
 
     unsigned long now = millis();
 
@@ -87,6 +92,7 @@ void loop() {
     sampleAndProcessAudio(now);
 
     // 3. Service ESP-NOW follow-up burst packets & deferred NVS writes
+    now = millis();
     serviceEspNow(now);
 
     // 4. Roll 24-hour audio history buckets & deferred NVS settings persistence
@@ -94,14 +100,14 @@ void loop() {
     serviceSettingsPersistence(now);
 
     // 5. Service Captive Portal DNS, HTTP WebServer & OTA (skipped if mid-trigger)
-    serviceNetworking(now);
+    serviceNetworking(millis());
 
     // 6. Non-blocking diagnostic serial output (~4Hz, only when USB host is listening)
     static unsigned long lastLogTime = 0;
     if (now - lastLogTime >= 250) {
         DEBUG_PRINTF("[MAD:%5.0f | LP:%5.0f | Thresh:%d]%s\n",
                      currentMAD, levelLP, threshold,
-                     isLeaderAlertActive(now) ? " >>> ALERT ACTIVE <<<" : "");
+                     isLeaderAlertActive(millis()) ? " >>> ALERT ACTIVE <<<" : "");
         lastLogTime = now;
     }
 }

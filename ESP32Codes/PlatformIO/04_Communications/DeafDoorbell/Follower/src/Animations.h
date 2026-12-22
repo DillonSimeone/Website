@@ -193,6 +193,7 @@ inline void renderAlertFrame(unsigned long now, bool forceImmediate = false) {
 //  Visual Pairing Confirmation (Gentle Emerald Green Ripple)
 //  Executed in loop() rather than blocking the Wi-Fi callback
 // ============================================================
+extern volatile bool newAlertPending;
 inline void playPairConfirmation() {
 #ifdef REPEATER_ONLY
     digitalWrite(ONBOARD_LED, LOW);
@@ -208,6 +209,9 @@ inline void playPairConfirmation() {
     const unsigned long durMs = 1500;
 
     while (millis() - startMs < durMs) {
+        if (newAlertPending) {
+            return;
+        }
         float progress = (float)(millis() - startMs) / (float)durMs;
         float radius = progress * 5.2f;
 

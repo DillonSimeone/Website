@@ -4,17 +4,91 @@ const read = path=>readFileSync(new URL(path,import.meta.url),'utf8');
 const app=read('../app.js');
 const kernel=await Module();
 kernel.setup();
-const source=read('../../00-CommonParts/bayonet.js').replace('export function','function')
+const source=read('guard-patterns.js').replaceAll('export function','function')
+    + read('../../00-CommonParts/bayonet.js').replace('export function','function')
  + read('workshop.js').replaceAll('export function','function')
  + app.slice(app.indexOf('const params ='),app.indexOf('const visibilities'))
  + app.slice(app.indexOf('function getLayoutZones'),app.indexOf('function setupUIListeners'));
-const test=new Function('Manifold','ledLength',source+`
+const test=new Function('Manifold','ledLength','styles',source+`
 function coverParts(){
     const tools=workshop(Manifold,params);
     return {batteryCover:tools.lid(true),electronicsCover:tools.lid(false)};
 }
 if(ledLength){params.ledSectionLen=ledLength;params.maxCylLen=155;}
 const z=getLayoutZones();
+function overhang(part){
+    const mesh=part.getMesh(), v=mesh.vertProperties, t=mesh.triVerts;
+    let area=0;
+    for(let i=0;i<t.length;i+=3){
+        const [a,b,c]=Array.from(t.slice(i,i+3),k=>v.slice(k*3,k*3+3));
+        if(Math.max(a[2],b[2],c[2])<.001)continue;
+        const u=b.map((x,k)=>x-a[k]),w=c.map((x,k)=>x-a[k]);
+        const n=[0,1,2].map(k=>u[(k+1)%3]*w[(k+2)%3]-u[(k+2)%3]*w[(k+1)%3]);
+        if(n[2]<-.70711*Math.hypot(...n))area+=Math.hypot(...n)/2;
+    }
+    return area;
+}
+if(process.argv.includes('--patterns')){
+    const tube=generateTransparentCylinder(0);
+    const layout=guardLayout(params,z.cylLen);
+    function validate(piece,label,n,max=params.guardMax){
+        const parts=piece.decompose(), bounds=piece.boundingBox();
+        const bad=overhang(piece);
+        if(piece.status()!=='NoError'||parts.length!==n||bad>.001||
+           parts.some(p=>Math.abs(p.boundingBox().min[2])>.001)||
+           bounds.max[2]>max+.001||piece.volume()<=0)
+            throw Error(label+' pieces '+parts.length+' overhang '+bad+' bounds '+JSON.stringify(bounds));
+        for(const p of parts)p.delete();
+    }
+    for (const mode of ['lower','upper','middle','fit','stack','all']){
+        const plate=guardPlate(mode);
+        validate(plate,mode,({fit:2,stack:layout.length,all:layout.length*z.N})[mode]||1);
+        console.log(mode,plate.boundingBox());
+        plate.delete();
+    }
+    const tip=generateTransparentCylinder(z.N-1);
+    const end=z.ledStart+(z.N-1)*(z.cylLen+z.centerH)+z.centerH/2+z.cylLen;
+    const probe=Manifold.cylinder(8,(params.m3Diam-.54)/2,(params.m3Diam-.54)/2,32)
+        .rotate([0,90,0]).translate([params.cylOD/2-2.49,0,end-5]).rotate([0,0,-45]);
+    const stop=probe.translate([-.3,.3,0]);
+    if(tip.intersect(probe).volume()>.0001 || tip.intersect(stop).volume()<.001)
+        throw Error('Capped pilot depth');
+    for(const part of [tip,probe,stop])part.delete();
+    for(const style of styles){
+        params.guardPattern=style;
+        const guard=generateDecorativeRidges(0);
+        const pieces=guard.decompose();
+        const overlap=guard.intersect(tube);
+        const bounds=guard.boundingBox();
+        const height=bounds.max[2]-bounds.min[2];
+        if(guard.status()!=='NoError'||pieces.length!==layout.length||
+           Math.abs(height-z.cylLen)>1e-5||overlap.volume()>1e-5)throw Error(style);
+        const sample=guardPiece(layout[1]);
+        const spin=sample.rotate([0,0,11.25]);
+        const shifted=spin.translate([0,0,bounds.min[2]+layout[1].z]);
+        const collision=shifted.intersect(tube);
+        if(collision.volume()>.0001)throw Error('Rotation blocked');
+        const others=pieces.filter(p=>Math.abs(p.boundingBox().min[2]-bounds.min[2]-layout[1].z)>.001);
+        if(others.length!==pieces.length-1)throw Error('Ring position');
+        for(const neighbor of others){
+            const hit=shifted.intersect(neighbor);
+            if(hit.volume()>.0001)throw Error('Lip interference');
+            hit.delete();
+        }
+        for(const part of [guard,overlap,...pieces,sample,spin,shifted,collision])part.delete();
+        for(const overrides of [{},{guardMax:24,guardColumns:16,guardRows:3,jointGap:.2},
+                {guardMax:40,guardColumns:5,guardRows:1,jointGap:.5},
+                {guardMax:40,guardColumns:16,guardRows:3,ridgeHeight:4,ridgeRamp:2}]){
+            const p={...params,...overrides};
+            const ring=patternedGuard(Manifold,p,params.cylOD/2,guardLayout(p,z.cylLen)[1]);
+            validate(ring,style,1,p.guardMax);
+            ring.delete();
+        }
+        console.log('PASS',style,pieces.length,'parts');
+    }
+    tube.delete();
+    return;
+}
 if(process.argv.includes('--workshop')){
     const tools=workshop(Manifold,params);
     function inspect(name,solid,n){
@@ -244,7 +318,7 @@ for(let i=0;i<z.N;i++){
         if(!process.argv.includes('--meshes'))console.log('joint',i,'overlap mm3',overlap);
         if(overlap>.001){console.error('joint overlap',i,overlap);process.exitCode=1;}
     }
-    for(const [name,part] of Object.entries({tube:i===z.N-1?tube.rotate([180,0,0]):tube,ring:rings[i],trim:generateDecorativeRidges(i),...(i?{}:{guard:generateGuard(),handle:generateHandle(),...coverParts()})})){
+    for(const [name,part] of Object.entries({tube:i===z.N-1?tube.rotate([180,0,0]):tube,ring:rings[i],trim:guardPlate("stack"),...(i?{}:{guard:generateGuard(),handle:generateHandle(),...coverParts()})})){
         if(part.isEmpty() || part.status()!=='NoError')throw Error(name);
         const mesh=part.getMesh(), v=mesh.vertProperties, t=mesh.triVerts;
         if(process.argv.includes('--meshes')){
@@ -265,4 +339,7 @@ for(let i=0;i<z.N;i++){
     }
 }
 `);
-test(kernel.Manifold,Number(process.argv.find(v=>v.startsWith('--length='))?.split('=')[1]));
+const options=read('../index.html').split('id="guardPattern">')[1].split('</select>')[0];
+const styles=Array.from(options.matchAll(/value="(\w+)"/g), m=>m[1]);
+if(new Set(styles).size!==10)throw Error('Expected ten guard patterns');
+test(kernel.Manifold,Number(process.argv.find(v=>v.startsWith('--length='))?.split('=')[1]),styles);

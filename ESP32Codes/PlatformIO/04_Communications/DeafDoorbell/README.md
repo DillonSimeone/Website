@@ -6,6 +6,29 @@ When your door chime rings, a microphone-equipped **Leader** ESP32-C3 detects th
 
 ---
 
+## Compatibility and recovery
+
+Use the Leader environment `leader-legacy` for a mixed installation. It sends the open 6-byte alert first and the 19-byte v3 alert second. The standard Leader and OTA environments send v3 only. The current Follower and Repeater receive v3 alerts. Legacy broadcasts have no household ID or delivery acknowledgement.
+
+All roles arm a five-second task watchdog during setup. A stalled loop can trigger a reset. Radio setup retries about every three seconds after failure. A 30-second check verifies channel 1, power saving and the broadcast peer. Ten accumulated radio failures before a successful health check cause a restart. Recovery leaves saved pairing and settings in place. An alert during a restart can be missed.
+
+These checks cannot prove that a silent microphone works or that a receiver heard a broadcast. Test a real chime after deployment. A portal test bypasses the microphone.
+
+### Alert timing and diagnostics
+
+The Leader accepts integer durations from 1,000 to 10,000 ms, including older 1-second settings. On boot it replaces an out-of-range saved duration with 3,000 ms. An invalid portal request returns HTTP 400 before changing settings.
+
+A sustained sound can extend an alert for up to 30 seconds from the first trigger. If less than one second remains in that budget, the Leader lets the existing alert finish. After reaching the extension limit, it pauses microphone triggers for one second and then listens for a fresh trigger even if the sound continues. Manual tests start a new alert.
+
+The diagnostic log records `DURATION_RESET` for a repaired setting, `COOLDOWN_RESET` for an invalid live timer and `ALERT_LIMIT` when extensions stop. CSV exports append the configured duration and rejected value in milliseconds. The original `Duration_Ms` measures the acoustic event. The remaining cooldown includes any rearm pause.
+
+### Bench verification
+
+1. Use a legacy and a paired v3 Follower together with the legacy Leader. Check one response per ring, repeated rings after cooldown, party mode and relay coverage. Trigger a ring during pairing confirmation.
+2. On a test build, stall each loop for longer than five seconds. Check the reset reason over serial, saved settings, motor shutdown and the next physical ring.
+3. Interrupt a browser upload partway through, retry it and check that the previous firmware remains usable after an aborted upload. Test a successful slow upload with continuous progress.
+4. Run repeated rings with the portal open and with USB serial disconnected. Track missed rings, unexpected resets and idle motor state over a long soak.
+
 ## Hardware & Wiring
 
 ### Leader (mounted next to the door chime)

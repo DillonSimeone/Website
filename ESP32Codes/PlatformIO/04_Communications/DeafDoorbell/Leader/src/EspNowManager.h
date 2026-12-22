@@ -1,27 +1,23 @@
 #pragma once
-#include <esp_now.h>
+#include "Recovery.h"
 #include <esp_wifi.h>
 #include "Config.h"
 #include "TelemetryLog.h"
 
 // ===== ALERT EXECUTION & BURST STATE =====
 inline bool leaderAlertActive = false;
-inline unsigned long leaderAlertStartMs = 0;
-inline unsigned long leaderAlertCooldownMs = 0;
+inline AlertTiming alertTiming;
 inline int burstPacketsRemaining = 0;
 inline unsigned long nextBurstPacketMs = 0;
 inline DoorbellPacket activeAlertPacket;
 inline bool uiTriggered = false;
 inline float lastTriggerMAD = 0.0f;
-inline volatile bool nvsSaveFollowersPending = false;
-inline bool espNowReady = false;
-inline unsigned long lastEspNowAttemptMs = 0;
-inline volatile bool pairOfferPending = false;
-inline PairOfferPacket latchedPairOffer;
+inline bool nvsSaveFollowersPending = false;
+inline esp_err_t sendEspNow(const uint8_t *mac, const uint8_t *data, size_t len);
 
 #ifdef LEGACY_FOLLOWER_SUPPORT
 inline LegacyDoorbellMsg activeLegacyMsg;
-inline unsigned long legacyAlertEndMs = 0;
+inline unsigned long legacyAlertStartMs = 0;
 inline unsigned long nextLegacyPartyShiftMs = 0;
 inline uint16_t legacyPartyHue = 0;
 #endif
@@ -66,7 +62,29 @@ inline void recordFollowerInMemory(const uint8_t *mac, uint8_t ver = PROTOCOL_VE
 // ============================================================
 //  ESP-NOW Receive Callback (Fast & Non-Blocking)
 // ============================================================
+// Only the loop mutates follower records, logs and pairing state.
+struct ReceivedFrame {
+    uint8_t mac[6];
+    uint8_t payload[16];
+    uint8_t len;
+};
+static_assert(sizeof(HeartbeatPacket) <= 16 && sizeof(PairBeaconPacket) <= 16);
+inline StaticQueue_t receiveQueueState;
+inline uint8_t receiveStorage[16 * sizeof(ReceivedFrame)];
+inline QueueHandle_t receiveQueue = nullptr;
+
 inline void onMasterEspNowRecv(const uint8_t *mac, const uint8_t *data, int len) {
+    if (!mac || !data || len <= 0) {
+        return;
+    }
+    ReceivedFrame frame = {};
+    memcpy(frame.mac, mac, 6);
+    memcpy(frame.payload, data, min(len, 16));
+    frame.len = min(len, 255);
+    xQueueSend(receiveQueue, &frame, 0);
+}
+
+inline void processReceivedFrame(const uint8_t *mac, const uint8_t *data, int len) {
     if (len >= (int)sizeof(HeartbeatPacket) && data != NULL && mac != NULL
         && data[0] == DEAF_DOORBELL_MAGIC && data[1] == MSG_HEARTBEAT) {
         const HeartbeatPacket *hb = (const HeartbeatPacket *)data;
@@ -117,8 +135,8 @@ inline void onMasterEspNowRecv(const uint8_t *mac, const uint8_t *data, int len)
                 offer.networkId = networkId;
                 offer.leaderId = leaderId;
                 offer.triggerArea = assignedArea;
-                latchedPairOffer = offer;
-                pairOfferPending = true;
+                addOrUpdateFollowerPeer(offer.targetMac);
+                sendEspNow(ESPNOW_BROADCAST_MAC, (uint8_t *)&offer, sizeof(offer));
             }
         }
         else if (msgType == MSG_PAIR_CONFIRM) {
@@ -140,49 +158,40 @@ inline void onMasterEspNowRecv(const uint8_t *mac, const uint8_t *data, int len)
 }
 
 inline bool tryInitEspNow() {
-    if (esp_now_init() != ESP_OK) {
-        espNowReady = false;
-        DEBUG_PRINTLN("ESP-NOW init failed!");
+    if (!startRadio(WIFI_IF_AP, onMasterEspNowRecv)) {
         return false;
     }
-
-    esp_now_register_recv_cb(esp_now_recv_cb_t(onMasterEspNowRecv));
-
-    esp_now_peer_info_t peerInfo = {};
-    memcpy(peerInfo.peer_addr, ESPNOW_BROADCAST_MAC, 6);
-    peerInfo.channel = 1;
-    peerInfo.ifidx = WIFI_IF_AP;
-    peerInfo.encrypt = false;
-
-    if (!esp_now_is_peer_exist(ESPNOW_BROADCAST_MAC)) {
-        if (esp_now_add_peer(&peerInfo) != ESP_OK) {
-            DEBUG_PRINTLN("Failed to add broadcast peer");
-        }
-    }
-
     for (int i = 0; i < pairedFollowerCount; i++) {
         addOrUpdateFollowerPeer(pairedFollowers[i].mac);
     }
-    espNowReady = true;
     return true;
 }
 
 inline void setupESPNow() {
+    receiveQueue = xQueueCreateStatic(16, sizeof(ReceivedFrame), receiveStorage, &receiveQueueState);
     tryInitEspNow();
 }
 
-inline bool isLeaderAlertActive(unsigned long now) {
-    if (!leaderAlertActive) return false;
-    if ((unsigned long)(now - leaderAlertStartMs) >= leaderAlertCooldownMs) {
-        leaderAlertActive = false;
-        return false;
+inline uint32_t leaderAlertRemainingMs(unsigned long now) {
+    if (!leaderAlertActive) {
+        return 0;
     }
-    return true;
+    if (!alertTiming.valid()) {
+        recordDiagEvent(DIAG_COOLDOWN_RESET, 0, 0, 0, 0, 0, nullptr, 0, alertTiming.intervalMs);
+        leaderAlertActive = false;
+        burstPacketsRemaining = 0;
+#ifdef LEGACY_FOLLOWER_SUPPORT
+        nextLegacyPartyShiftMs = 0;
+#endif
+        return 0;
+    }
+    uint32_t remainingMs = alertTiming.remaining(now);
+    leaderAlertActive = remainingMs != 0;
+    return remainingMs;
 }
 
-inline uint32_t leaderAlertRemainingMs(unsigned long now) {
-    if (!isLeaderAlertActive(now)) return 0;
-    return (uint32_t)(leaderAlertCooldownMs - (now - leaderAlertStartMs));
+inline bool isLeaderAlertActive(unsigned long now) {
+    return leaderAlertRemainingMs(now) != 0;
 }
 
 inline esp_err_t sendEspNow(const uint8_t *mac, const uint8_t *data, size_t len) {
@@ -190,7 +199,7 @@ inline esp_err_t sendEspNow(const uint8_t *mac, const uint8_t *data, size_t len)
         return ESP_ERR_ESPNOW_NOT_INIT;
     }
     // A full TX queue drops this copy. It does not mean the radio is dead.
-    return esp_now_send(mac, data, len);
+    return sendRadioPacket(mac, data, len);
 }
 
 inline void serviceEspNowLink(unsigned long now) {
@@ -222,7 +231,7 @@ inline void triggerAlert(bool isTest = false) {
     activeAlertPacket.leaderId   = leaderId;
     activeAlertPacket.ttl        = 2; // Allow up to 2 repeater hops
     activeAlertPacket.patternId  = patternId;
-    activeAlertPacket.durationMs = (uint16_t)duration;
+    activeAlertPacket.durationMs = safeDurationMs(duration);
     activeAlertPacket.brightness = (uint8_t)constrain(brightness, 10, 100);
     activeAlertPacket.speedX10   = speedX10;
     activeAlertPacket.partyMode  = partyMode ? 1 : 0;
@@ -247,13 +256,13 @@ inline void triggerAlert(bool isTest = false) {
     // Old Followers use fixed LED_BRIGHTNESS=255 and expect brightness pre-scaled into RGB
     float bScale = constrain(brightness, 10, 100) / 100.0f;
     activeLegacyMsg.msgType    = 0x01;
-    activeLegacyMsg.durationMs = (uint16_t)duration;
+    activeLegacyMsg.durationMs = activeAlertPacket.durationMs;
     activeLegacyMsg.r          = (uint8_t)(r * bScale);
     activeLegacyMsg.g          = (uint8_t)(g * bScale);
     activeLegacyMsg.b          = (uint8_t)(b * bScale);
 
     // If Party Mode is enabled, step legacy Follower hues every 1025ms (just past their 1000ms cooldown)
-    legacyAlertEndMs = now + (unsigned long)duration;
+    legacyAlertStartMs = now;
     legacyPartyHue   = (uint16_t)random(0, 360);
     nextLegacyPartyShiftMs = partyMode ? (now + 1025) : 0;
 #endif
@@ -265,8 +274,7 @@ inline void triggerAlert(bool isTest = false) {
     burstPacketsRemaining = 3;
     nextBurstPacketMs = now + 12;
     // Cooldown stays equal to the visual duration so a second ring does not restart the animation.
-    leaderAlertStartMs = now;
-    leaderAlertCooldownMs = max((unsigned long)duration, (unsigned long)MIN_COOLDOWN_MS);
+    alertTiming.begin(now, activeAlertPacket.durationMs);
     leaderAlertActive = true;
     uiTriggered = true;
 
@@ -283,9 +291,24 @@ inline void triggerAlert(bool isTest = false) {
 // Same shout is still going. Keep the color and let followers continue the
 // animation they already started instead of rolling a new party color.
 inline void extendActiveAlert() {
+    if (alertTiming.limited) {
+        return;
+    }
+    unsigned long now = millis();
+    uint32_t nextMs = alertTiming.extend(now, duration);
+    if (alertTiming.limited) {
+        recordDiagEvent(DIAG_ALERT_LIMIT, 0, 0, 0, 0, alertTiming.remaining(now), nullptr, 0);
+    }
+    if (!nextMs) {
+        return;
+    }
+#ifdef LEGACY_FOLLOWER_SUPPORT
+    legacyAlertStartMs = now;
+    activeLegacyMsg.durationMs = nextMs;
+#endif
     activeAlertPacket.brightness = (uint8_t)constrain(brightness, 10, 100);
     activeAlertPacket.speedX10   = speedX10;
-    activeAlertPacket.durationMs = (uint16_t)max((unsigned long)duration, (unsigned long)MIN_COOLDOWN_MS);
+    activeAlertPacket.durationMs = nextMs;
     activeAlertPacket.ttl        = 2;
     alertSeqCounter++;
     activeAlertPacket.seqId = alertSeqCounter;
@@ -293,11 +316,6 @@ inline void extendActiveAlert() {
     sendAlertPacketNow();
     burstPacketsRemaining = 1;
     nextBurstPacketMs = millis() + 12;
-
-    unsigned long now = millis();
-    leaderAlertStartMs = now;
-    leaderAlertCooldownMs = activeAlertPacket.durationMs;
-    leaderAlertActive = true;
 }
 
 inline void serviceEspNow(unsigned long now) {
@@ -311,14 +329,18 @@ inline void serviceEspNow(unsigned long now) {
 
 #ifdef LEGACY_FOLLOWER_SUPPORT
     // Dynamic rainbow color stepping for legacy Followers during an active Party Mode alert
-    if (partyMode && nextLegacyPartyShiftMs != 0 && (long)(now - nextLegacyPartyShiftMs) >= 0) {
-        if (now + 250 < legacyAlertEndMs) {
+    if (!partyMode) {
+        nextLegacyPartyShiftMs = 0;
+    }
+    if (nextLegacyPartyShiftMs != 0 && (long)(now - nextLegacyPartyShiftMs) >= 0) {
+        uint32_t remainingMs = remainingAlertMs(legacyAlertStartMs, activeAlertPacket.durationMs, now);
+        if (remainingMs > 250) {
             legacyPartyHue = (legacyPartyHue + 85) % 360;
             uint8_t pr = 0, pg = 0, pb = 0;
             hsvToRgb(legacyPartyHue, 255, 255, pr, pg, pb);
             float bScale = constrain(brightness, 10, 100) / 100.0f;
             activeLegacyMsg.msgType    = 0x01;
-            activeLegacyMsg.durationMs = (uint16_t)(legacyAlertEndMs - now);
+            activeLegacyMsg.durationMs = (uint16_t)remainingMs;
             activeLegacyMsg.r          = (uint8_t)(pr * bScale);
             activeLegacyMsg.g          = (uint8_t)(pg * bScale);
             activeLegacyMsg.b          = (uint8_t)(pb * bScale);
@@ -330,12 +352,9 @@ inline void serviceEspNow(unsigned long now) {
     }
 #endif
 
-    if (pairOfferPending) {
-        PairOfferPacket offer;
-        memcpy(&offer, (const void *)&latchedPairOffer, sizeof(offer));
-        pairOfferPending = false;
-        addOrUpdateFollowerPeer(offer.targetMac);
-        sendEspNow(ESPNOW_BROADCAST_MAC, (uint8_t *)&offer, sizeof(offer));
+    ReceivedFrame frame;
+    for (int i = 0; i < 4 && xQueueReceive(receiveQueue, &frame, 0) == pdTRUE; i++) {
+        processReceivedFrame(frame.mac, frame.payload, frame.len);
     }
 
     if (nvsSaveFollowersPending) {

@@ -1,3 +1,4 @@
+import {patternedGuard, guardLayout} from './src/guard-patterns.js';
 import {createLedPreview} from './src/led-preview.js';
 import {workshop, gripBand} from './src/workshop.js';
 import {setupWorkshop} from './src/workshop-ui.js';
@@ -49,9 +50,15 @@ const params = {
     ringEndOD: 34.0,
 
     // Decorative Ridges
-    ridgeWidth: 6.0,
-    ridgeHeight: 1.5,
-    ridgeRamp: 2.0,
+    guardPattern: 'hex',
+    guardGap: 0.15,
+    guardMax: 32,
+    jointGap: 0.30,
+    guardColumns: 8,
+    guardRows: 1,
+    ridgeWidth: 1.8,
+    ridgeHeight: 0.6,
+    ridgeRamp: 0.0,
 
     // LED strips
     ledWidth: 12.0,
@@ -930,17 +937,21 @@ function pilotDepth(){
     return Math.min(params.screwDepth,params.cylLedGap-.35);
 }
 
-function lockPort(solid, z, pilot=false, reverse=false) {
+function lockPort(solid, z, pilot=false, reverse=false, roofSlope=1.03, tip=false) {
     const radius=params.cylOD/2-params.cylWall;
     const depth=pilotDepth();
-    const start=pilot ? radius-.25-depth : radius-.1;
+    const start=tip ? params.cylOD/2-2.5 : pilot ? radius-.25-depth : radius-.1;
     const width=pilot ? params.m3Diam-.5 : params.m3Diam+.3;
     const round=Manifold.cylinder(22,width/2,width/2,32,true);
     const horizontal=round.rotate([0,90,0]);
-    const box=Manifold.cube([22,width/2,width/2],true);
+    const side=width*(roofSlope === 1.03 ? 0.5 : 0.60);
+    const box=Manifold.cube([22,side,side],true);
     const roof=box.rotate([45,0,0]);
-    const steep=roof.scale([1,1,1.03]);
-    const raised=steep.translate([0,0,(reverse?-1:1)*width/Math.sqrt(8)]);
+    const steep=roof.scale([1,1,roofSlope]);
+    // Keep the roof tangent to the round clearance hole as the pitch changes.
+    const rise=roofSlope === 1.03 ? width/Math.sqrt(8)
+        : Math.hypot(1,roofSlope)*width/2 - roofSlope*side/Math.SQRT2;
+    const raised=steep.translate([0,0,(reverse?-1:1)*rise]);
     steep.delete();
     const pitched=horizontal.add(raised);
     for(const item of [round,horizontal,roof,raised])item.delete();
@@ -953,7 +964,7 @@ function lockPort(solid, z, pilot=false, reverse=false) {
 
 function testPlate(){
     const z=getLayoutZones();
-    const pitch=Math.max(params.cylOD+2*(params.ridgeHeight+params.ridgeRamp),params.ringCenterOD)+10;
+    const pitch=Math.max(params.cylOD+2*(params.guardGap+2.4+params.jointGap),params.ringCenterOD)+10;
     const ring=generateConnectorRing(1);
     let result=ring.translate([pitch,0,-ring.boundingBox().min[2]]);
     ring.delete();
@@ -962,7 +973,11 @@ function testPlate(){
         const cutZ=start+(i?0:z.cylLen-22);
         const blank=Manifold.cube([pitch,pitch,22],false);
         const box=blank.translate([-pitch/2,-pitch/2,cutZ]);
-        for(const [row,part] of [generateTransparentCylinder(i),generateDecorativeRidges(i)].entries()){
+        const layout=guardLayout(params,z.cylLen);
+        const collar=guardPiece(i ? layout[0] : layout.at(-1));
+        const seat=collar.translate([0,0,cutZ]);
+        collar.delete();
+        for(const [row,part] of [generateTransparentCylinder(i),seat].entries()){
             const piece=part.intersect(box);
             const onBed=piece.translate([2*i*pitch,row*pitch,-cutZ]);
             const next=result.add(onBed);
@@ -1034,6 +1049,7 @@ function generateTransparentCylinder(index) {
 
     cyl=lockPort(cyl,5,false,index===z.N-1);
     if(index<z.N-1)cyl=lockPort(cyl,h-5);
+    else cyl=lockPort(cyl,h-5,true,true,1.03,true); // blind pilot, cap prints upside down
     cyl = reinforceSleeve(cyl, z, index === z.N - 1);
     // Position the cylinder in the LED section
     const cylZ = z.ledStart + index * (z.cylLen + z.centerH) + z.centerH / 2;
@@ -1189,153 +1205,51 @@ function generateConnectorRing(index) {
     return positioned;
 }
 
-// Decorative ridges that run along each transparent cylinder between the LED strips.
-// LEDs are at 0°, 90°, 180°, 270°, so ridges sit between them at 45°, 135°, 225°, 315°.
-// Each ridge assembly includes:
-//   - A bottom mounting ring (with M3 radial screw holes)
-//   - 4 straight ridge spines running along the cylinder
-//   - A top mounting ring (with M3 radial screw holes)
-// The rings allow the ridges to be screwed in place to the connector rings.
-function generateDecorativeRidges(cylinderIndex) {
-    if (!Manifold) return null;
+function guardPiece(part) {
+    const piece = patternedGuard(Manifold, params, params.cylOD/2, part);
+    if (part.kind === 'middle') return piece;
+    const center = part.kind === 'lower' ? 5 : part.height-5;
+    return lockPort(piece, center, false, false, Math.tan(55*Math.PI/180));
+}
 
+function guardStack(index) {
     const z = getLayoutZones();
-    const boreR = stripBoreRadius();
-    const cylInnerR = Math.max(params.cylOD / 2 - params.cylWall, boreR + 1.5);
-    const cylOuterR = cylInnerR + params.cylWall;
+    const start = z.ledStart + index*(z.cylLen+z.centerH) + z.centerH/2;
+    return guardLayout(params,z.cylLen).map(part => {
+        const local = guardPiece(part);
+        const positioned = local.translate([0,0,start+part.z]);
+        local.delete();
+        return positioned;
+    });
+}
 
-    const rw = params.ridgeWidth;
-    const rh = params.ridgeHeight;
-    const ramp = params.ridgeRamp;
-    const cylLen = z.cylLen;
+function generateDecorativeRidges(index) {
+    const pieces = guardStack(index);
+    const stack = Manifold.union(pieces);
+    for (const piece of pieces) piece.delete();
+    return stack;
+}
 
-    // Ridge spine extends the full length of the cylinder
-    const ridgeLen = cylLen;
-
-    // Mounting ring dimensions
-    const ringThick = 12.0; // axial thickness of the mounting ring - thicker for durability
-    const botRingOuterR = cylOuterR + rh + ramp;
-    const topRingOuterR = cylOuterR + rh;
-    const ringInnerR = cylOuterR + 0.15; // 0.15mm clearance gap to slide over cylinder surface
-
-    const parts = [];
-
-    // Calculate cylZ dynamically (preventing overlap with ring center body)
-    const cylZ = z.ledStart + cylinderIndex * (z.cylLen + z.centerH) + z.centerH / 2;
-
-    // ─── 4 Ridge Spines ──────────────────────────────────────────────
-    for (let s = 0; s < 4; s++) {
-        const angle = (Math.PI / 4) + s * (Math.PI / 2); // 45°, 135°, 225°, 315°
-
-        // Create a ridge as a box positioned on the surface and cut to form a ramp
-        // Base box reaches up to rh + ramp protrusion
-        let baseBox = Manifold.cube([rw, rh + ramp, ridgeLen], false);
-        let baseMoved = baseBox.translate([-rw / 2, 0, 0]);
-        baseBox.delete();
-
-        // Create cutting wedge (shaves off the top of the box)
-        let cutter = Manifold.cube([rw + 2, (rh + ramp) * 2, ridgeLen * 2], false);
-        let cutterXCentered = cutter.translate([-(rw + 2) / 2, 0, 0]);
-        cutter.delete();
-
-        const theta = Math.atan2(ramp, ridgeLen) * (180 / Math.PI);
-        let cutterRot = cutterXCentered.rotate([-theta, 0, 0]);
-        cutterXCentered.delete();
-
-        let cutterPos = cutterRot.translate([0, rh + ramp, 0]);
-        cutterRot.delete();
-
-        let ridge = baseMoved.subtract(cutterPos);
-        baseMoved.delete();
-        cutterPos.delete();
-
-        // Translate outward to sit on cylinder surface (inner surface at cylOuterR + 0.15)
-        let translated = ridge.translate([0, cylOuterR + 0.15, 0]);
-        ridge.delete();
-
-        // Rotate to correct angle around Z axis
-        const degZ = angle * (180 / Math.PI);
-        let rotated = translated.rotate([0, 0, degZ]);
-        translated.delete();
-
-        // Position along Z (starts at cylZ)
-        let positioned = rotated.translate([0, 0, cylZ]);
-        rotated.delete();
-
-        parts.push(positioned);
-    }
-
-    // ─── Bottom Mounting Ring (Solid with arches) ─────────────────────
-    let botRingOuter = Manifold.cylinder(ringThick, botRingOuterR, botRingOuterR, 32, true);
-    let botRingInner = Manifold.cylinder(ringThick + 2, ringInnerR, ringInnerR, 32, true);
-    let botRing = botRingOuter.subtract(botRingInner);
-    botRingOuter.delete();
-    botRingInner.delete();
-
-    // Calculate mathematically perfect support-free arches starting exactly at the spine edges
-    const R_mid_bot = (ringInnerR + botRingOuterR) / 2;
-    const theta_edge_bot = (Math.PI / 4) - (rw / 2) / R_mid_bot;
-    const d_edge_bot = R_mid_bot * Math.sin(theta_edge_bot);
-    const deltaZ = ringThick - 2.0; // arch depth
-    const archR_bot = (d_edge_bot * d_edge_bot + deltaZ * deltaZ) / (2 * deltaZ);
-    const z_axis_bot = ringThick / 2 - deltaZ + archR_bot;
-
-    const cutLen_bot = botRingOuterR * 2 + 10;
-    
-    let cutX_bot = Manifold.cylinder(cutLen_bot, archR_bot, archR_bot, 32, true).rotate([0, 90, 0]).translate([0, 0, z_axis_bot]);
-    let cutY_bot = Manifold.cylinder(cutLen_bot, archR_bot, archR_bot, 32, true).rotate([90, 0, 0]).translate([0, 0, z_axis_bot]);
-    let cuts_bot = cutX_bot.add(cutY_bot);
-    cutX_bot.delete();
-    cutY_bot.delete();
-    
-    let botRingArched = botRing.subtract(cuts_bot);
-    botRing.delete();
-    cuts_bot.delete();
-
-    let botPos = botRingArched.translate([0, 0, cylZ + ringThick / 2]);
-    botRingArched.delete();
-    parts.push(botPos);
-
-    // ─── Top Mounting Ring (Solid with arches) ────────────────────────
-    const archHeight = 3 + topRingOuterR/Math.SQRT2;
-    let topRingOuter = Manifold.cylinder(archHeight, topRingOuterR, topRingOuterR, 32, true);
-    let topRingInner = Manifold.cylinder(archHeight + 2, ringInnerR, ringInnerR, 32, true);
-    let topRing = topRingOuter.subtract(topRingInner);
-    topRingOuter.delete();
-    topRingInner.delete();
-
-    // A pointed arch supports the upper hoop from each spine.
-    const span = topRingOuterR * 2 + 10;
-    const roof = archHeight/2 - 1.6;
-    const diamond = Manifold.cube([span,span,span],true);
-    const tilted = diamond.rotate([45,0,0]);
-    const steep = tilted.scale([1,1,1.02]);
-    const cutX_top = steep.translate([0,0,roof-span*1.02/Math.SQRT2]);
-    const cutY_top = cutX_top.rotate([0,0,90]);
-    const cuts_top = cutX_top.add(cutY_top);
-    for(const tool of [diamond,tilted,steep,cutX_top,cutY_top])tool.delete();
-    let topRingArched = topRing.subtract(cuts_top);
-    topRing.delete();
-    cuts_top.delete();
-
-    let topPos = topRingArched.translate([0, 0, cylZ + cylLen - archHeight / 2]);
-    topRingArched.delete();
-    parts.push(topPos);
-
-    // ─── Merge all parts ─────────────────────────────────────────────
-    let merged = parts[0];
-    for (let i = 1; i < parts.length; i++) {
-        let temp = merged.add(parts[i]);
-        merged.delete();
-        parts[i].delete();
-        merged = temp;
-    }
-
-
-
-    merged=lockPort(merged,cylZ+5);
-    if(cylinderIndex<z.N-1)merged=lockPort(merged,cylZ+cylLen-5);
-    return merged;
+// Separate every socket from its lip on the bed. All middle parts are identical.
+function guardPlate(mode) {
+    const z = getLayoutZones();
+    const layout = guardLayout(params,z.cylLen);
+    if (mode === 'middle') return guardPiece(layout[1]);
+    if (mode === 'lower') return guardPiece(layout[0]);
+    if (mode === 'upper') return guardPiece(layout.at(-1));
+    const parts = mode === 'fit' ? [layout[0],layout.at(-1)] :
+        mode === 'stack' ? layout : Array(z.N).fill(layout).flat();
+    const spacing = params.cylOD + 2*(params.guardGap+Math.max(3,params.ridgeHeight+params.ridgeRamp))+5;
+    const cols = Math.min(Math.ceil(Math.sqrt(parts.length)), Math.max(1,Math.floor(256/spacing)));
+    const pieces = parts.map((part,i)=>{
+        const local = guardPiece(part);
+        const placed = local.translate([(i%cols)*spacing,Math.floor(i/cols)*spacing,0]);
+        local.delete();
+        return placed;
+    });
+    const plate = Manifold.union(pieces);
+    for (const piece of pieces) piece.delete();
+    return plate;
 }
 
 function generateHandle() {
@@ -1437,6 +1351,33 @@ function generateHandle() {
 }
 
 // ─── UI Binding ──────────────────────────────────────────────────────────
+function setupSliderResets() {
+    for (const slider of document.querySelectorAll('input[type="range"]')) {
+        // Workshop sliders get their starting values from setupWorkshop.
+        const initial = slider.value;
+        const label = slider.closest('.param-row')?.querySelector('.param-label') ?? slider.labels?.[0];
+        const name = label?.firstChild?.textContent.trim() || slider.id;
+        const row = document.createElement('div');
+        row.className = 'slider-controls';
+        const reset = document.createElement('button');
+        reset.type = 'button';
+        reset.className = 'slider-reset';
+        reset.title = `Reset ${name} to ${initial}`;
+        reset.setAttribute('aria-label', reset.title);
+        reset.innerHTML = '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 10a8 8 0 1 1 1 7M4 4v6h6"/></svg>';
+        reset.addEventListener('click', () => {
+            if (slider.disabled) return;
+            slider.value = initial;
+            // Reuse the readout, preview and commit handlers.
+            for (const type of ['input', 'change']) {
+                slider.dispatchEvent(new Event(type, {bubbles: true}));
+            }
+        });
+        slider.before(row);
+        row.append(slider, reset);
+    }
+}
+
 function setupUIListeners() {
     const bindSlider = (id, paramKey, isFloat = true, update = rebuild) => {
         const slider = document.getElementById(id);
@@ -1446,7 +1387,7 @@ function setupUIListeners() {
         // A range fires input throughout a drag and change on release (mouse,
         // touch or keyboard commit). Keep CAD parameters stable until then.
         const live = update !== rebuild;
-        const format = val => isFloat ? val.toFixed(1) : val;
+        const format = val => isFloat ? val.toFixed(["guardGap","jointGap"].includes(paramKey) ? 2 : 1) : val;
         function commit(value) {
             if (value === params[paramKey]) return;
             params[paramKey] = value;
@@ -1459,7 +1400,7 @@ function setupUIListeners() {
         });
         if (!live) slider.addEventListener('change', () => commit(Number(slider.value)));
 
-        if (numInput) {
+        if (numInput && numInput.tagName !== 'OUTPUT') {
             numInput.addEventListener(live ? 'input' : 'change', e => {
                 const raw = parseFloat(e.target.value);
                 if (!Number.isFinite(raw)) return;
@@ -1489,7 +1430,7 @@ function setupUIListeners() {
             if (val < minVal) val = minVal;
             if (val > maxVal) val = maxVal;
             params[paramKey] = val;
-            numInput.value = isFloat ? val.toFixed(1) : val;
+            numInput.value = isFloat ? val.toFixed(["guardGap","jointGap"].includes(paramKey) ? 2 : 1) : val;
             if (autoRebuild) rebuild();
         });
     };
@@ -1535,7 +1476,17 @@ function setupUIListeners() {
     bindSlider('input-ringCenterOD', 'ringCenterOD');
     bindSlider('input-ringEndOD', 'ringEndOD');
 
-    // Ridges
+    const pattern = document.getElementById('guardPattern');
+    pattern.value = params.guardPattern;
+    pattern.addEventListener('change', () => {
+        params.guardPattern = pattern.value;
+        rebuild();
+    });
+    bindSlider('input-guardMax', 'guardMax', false);
+    bindSlider('input-jointGap', 'jointGap');
+    bindSlider('input-guardColumns', 'guardColumns', false);
+    bindSlider('input-guardRows', 'guardRows', false);
+    bindSlider('input-guardGap', 'guardGap');
     bindSlider('input-ridgeWidth', 'ridgeWidth');
     bindSlider('input-ridgeHeight', 'ridgeHeight');
     bindSlider('input-ridgeRamp', 'ridgeRamp');
@@ -1589,6 +1540,7 @@ function setupUIListeners() {
     bindVis('show-screwholes', 'screwholes');
 
     setupWorkshop(params,rebuild,exportComponentSTL);
+    setupSliderResets();
     // Export STL
     document.getElementById('btn-test').onclick=()=>exportComponentSTL('test');
     document.getElementById('btn-export-all').addEventListener('click', () => {
@@ -1596,8 +1548,12 @@ function setupUIListeners() {
     });
     document.getElementById('btn-export-guard').addEventListener('click', () => exportComponentSTL('guard'));
     document.getElementById('btn-export-covers').addEventListener('click', () => exportComponentSTL('covers'));
+    document.getElementById('btn-export-tip').onclick=()=>exportComponentSTL('tip');
     document.getElementById('btn-export-cylinder').addEventListener('click', () => exportComponentSTL('cylinder'));
     document.getElementById('btn-export-ring').addEventListener('click', () => exportComponentSTL('ring'));
+    for (const mode of ['lower','middle','upper','stack','fit']) {
+        document.getElementById('btn-ridge-'+mode).onclick=()=>exportComponentSTL('ridge-'+mode);
+    }
     document.getElementById('btn-export-ridges').addEventListener('click', () => exportComponentSTL('ridges'));
     document.getElementById('btn-export-handle').addEventListener('click', () => exportComponentSTL('handle'));
 
@@ -1705,14 +1661,14 @@ const paramInfo = {
         dir: [1, 1]
     },
     ridgeWidth: {
-        text: "Ridge Width",
-        desc: "Width of the decorative ridges running between LED strips.",
+        text: "Web width",
+        desc: "Minimum spacing between windows. Steep roofs may leave wider webs.",
         getPos: () => { const z = getLayoutZones(); return new THREE.Vector3(params.cylOD / 2 + params.ridgeHeight, params.cylOD / 2 + params.ridgeHeight, z.ledStart + z.centerH / 2 + z.cylLen / 2); },
         dir: [1, -1]
     },
     ridgeHeight: {
-        text: "Ridge Protrusion",
-        desc: "Height the ridges protrude above the cylinder surface. Hides screw heads underneath.",
+        text: "Wall thickness",
+        desc: "Patterned center wall. Both end bands are at least 1.2 mm thick.",
         getPos: () => { const z = getLayoutZones(); return new THREE.Vector3(params.cylOD / 2 + params.ridgeHeight, 0, z.ledStart + z.centerH / 2 + z.cylLen * 0.5); },
         dir: [1, 1]
     },
@@ -2095,8 +2051,8 @@ function buildModel() {
     if (visibilities.ridges) {
         let ridgeTris = 0;
         for (let i = 0; i < z.N; i++) {
-            const ridgeSolid = generateDecorativeRidges(i);
-            if (ridgeSolid) {
+            const stack = guardStack(i);
+            for (const [j,ridgeSolid] of stack.entries()) {
                 const rMesh = ridgeSolid.getMesh();
                 ridgeTris += rMesh.triVerts.length / 3;
                 const ridgeGeom = manifoldToThree(rMesh);
@@ -2104,7 +2060,7 @@ function buildModel() {
 
                 const mesh = new THREE.Mesh(ridgeGeom, makeMat(colors.ridge, 0.9));
                 addBlueprintEdges(mesh, ridgeGeom, 0x9933ff);
-                trackPart(mesh, (i + 1) * 0.5);
+                trackPart(mesh, (i + 1) * 0.5 + .35*(j/(stack.length-1)-.5));
                 mainGroup.add(mesh);
                 ridgeMeshes.push(mesh);
             }
@@ -2193,7 +2149,7 @@ function buildModel() {
 
         for(let i=0;i<z.N;i++){
             const start=z.ledStart+i*(z.cylLen+z.centerH)+z.centerH/2;
-            for(const height of i===z.N-1?[5]:[5,z.cylLen-5]){
+            for(const height of [5,z.cylLen-5]){
                 const axis=new THREE.Vector3(Math.SQRT1_2,-Math.SQRT1_2,0);
                 const pin=new THREE.Mesh(new THREE.CylinderGeometry(screwR,screwR,9,16),screwMat);
                 pin.quaternion.setFromUnitVectors(new THREE.Vector3(0,1,0),axis);
@@ -2284,12 +2240,18 @@ function buildModel() {
     const elCylSection = document.getElementById('spec-cyl-section');
     if (elCylSection) elCylSection.innerText = `${z.cylLen.toFixed(1)} mm each`;
 
+    const layout = guardLayout(params,z.cylLen);
+    const middle = layout[1];
+    const count = layout.length-2;
+    document.getElementById('ridge-summary').textContent =
+        `${count} × ${(middle.height+middle.lip).toFixed(1)} mm patterned rings per cylinder, plus lower and upper collars. `+
+        `Print ${z.N*count} rings and ${z.N} collar pairs for this baton.`;
     const elScrews = document.getElementById('spec-total-screws');
     if (elScrews) {
-        const locks = 2*z.N-1;
+        const locks = 2*z.N;
         const totalScrews = 12 + locks; // guard ends, two covers and rod anchors
         document.getElementById('lock-summary').textContent =
-            locks+' ring locks / '+(params.m3Diam+.3).toFixed(1)+' mm clearance / '+
+            (locks-1)+' ring locks + 1 tip lock / '+(params.m3Diam+.3).toFixed(1)+' mm clearance / '+
             (params.m3Diam-.5).toFixed(1)+' mm pilot / '+pilotDepth().toFixed(2)+' mm effective depth';
         elScrews.innerText = totalScrews+" x M"+params.m3Diam;
     }
@@ -2531,7 +2493,7 @@ function exportComponentSTL(componentType) {
     if (!Manifold) return;
 
     let solid = null;
-    if (['all','test','cylinder'].includes(componentType) && !finFit(getLayoutZones()).valid) {
+    if (['all','test','cylinder','tip'].includes(componentType) && !finFit(getLayoutZones()).valid) {
         alert('Insufficient room for printable fins. Increase rod diameter or cylinder length, or narrow the strips.');
         return;
     }
@@ -2546,7 +2508,7 @@ function exportComponentSTL(componentType) {
             {
                 const z = getLayoutZones();
 
-                const spacing = params.cylOD + (params.ridgeHeight + params.ridgeRamp) * 2 + 10.0;
+
                 let partsToUnion = [];
 
                 // 1. Guard (stands upright, isolated at X = -60.0, Y = 0.0)
@@ -2591,17 +2553,10 @@ function exportComponentSTL(componentType) {
                     }
                 }
 
-                // 6. Decorative Ridges (N) (spaced along X=70.0)
-                for (let i = 0; i < z.N; i++) {
-                    let ridges = generateDecorativeRidges(i);
-                    if (ridges) {
-                        const cylZ = z.ledStart + i * (z.cylLen + z.centerH) + z.centerH / 2;
-                        const yOffset = (i - (z.N - 1) / 2) * (spacing + 15.0);
-                        let bedRidges = ridges.translate([70.0, yOffset, -cylZ]);
-                        ridges.delete();
-                        partsToUnion.push(bedRidges);
-                    }
-                }
+                // Keep the loose rings clear of the electronics lids.
+                const plate = guardPlate('all');
+                partsToUnion.push(plate.translate([230,0,0]));
+                plate.delete();
 
                 // 7. Handle & Pommel (translated to X=-200.0, Y=0.0)
                 let handleSolid = generateHandle();
@@ -2648,11 +2603,13 @@ function exportComponentSTL(componentType) {
             solid = workshop(Manifold,params)[componentType]();
             filename = 'LightBaton-' + componentType + '.stl';
             break;
+        case 'tip':
         case 'cylinder':
             {
                 const z = getLayoutZones();
                 let mergedCyl = null;
-                for (let i = 0; i < z.N; i++) {
+                const first = componentType === 'tip' ? z.N-1 : 0;
+                for (let i = first; i < z.N; i++) {
                     let cyl = generateTransparentCylinder(i);
                     if (cyl) {
                         const cylZ = z.ledStart + i * (z.cylLen + z.centerH) + z.centerH / 2;
@@ -2663,7 +2620,7 @@ function exportComponentSTL(componentType) {
                             cyl=flipped.translate([0,0,2*cylZ+z.cylLen]);
                             flipped.delete();
                         }
-                        let bedCyl = cyl.translate([i * (params.cylOD + 15.0), 0, -cylZ]);
+                        let bedCyl = cyl.translate([(i-first) * (params.cylOD + 15.0), 0, -cylZ]);
                         cyl.delete();
                         if (!mergedCyl) {
                             mergedCyl = bedCyl;
@@ -2676,7 +2633,7 @@ function exportComponentSTL(componentType) {
                     }
                 }
                 solid = mergedCyl;
-                filename = `lightbaton_cylinders_OD${params.cylOD.toFixed(2)}mm.stl`;
+                filename = `lightbaton_${componentType}_OD${params.cylOD.toFixed(2)}mm.stl`;
             }
             break;
         case 'ring':
@@ -2710,32 +2667,19 @@ function exportComponentSTL(componentType) {
                 filename = `lightbaton_handle_pommel.stl`;
             }
             break;
-        case 'ridges':
-            {
-                const z = getLayoutZones();
-                let mergedRidges = null;
-                const spacing = params.cylOD + (params.ridgeHeight + params.ridgeRamp) * 2 + 15.0;
-                for (let i = 0; i < z.N; i++) {
-                    let ridges = generateDecorativeRidges(i);
-                    if (ridges) {
-                        const cylZ = z.ledStart + i * (z.cylLen + z.centerH) + z.centerH / 2;
-                        // Stand upright on print bed, arranged side-by-side along X
-                        let bedRidges = ridges.translate([i * spacing, 0, -cylZ]);
-                        ridges.delete();
-                        if (!mergedRidges) {
-                            mergedRidges = bedRidges;
-                        } else {
-                            let temp = mergedRidges.add(bedRidges);
-                            mergedRidges.delete();
-                            bedRidges.delete();
-                            mergedRidges = temp;
-                        }
-                    }
-                }
-                solid = mergedRidges;
-                filename = `lightbaton_decorative_ridges_width${params.ridgeWidth}mm.stl`;
-            }
+        case 'ridge-lower':
+        case 'ridge-middle':
+        case 'ridge-upper':
+        case 'ridge-fit':
+        case 'ridge-stack':
+        case 'ridges': {
+            const mode = componentType === 'ridges' ? 'all' : componentType.slice(6);
+            solid = guardPlate(mode);
+            const layout = guardLayout(params,getLayoutZones().cylLen);
+            const height = (layout[1].height+layout[1].lip).toFixed(2);
+            filename = `lightbaton_ridges_${mode}_${params.guardPattern}_${height}mm_OD${params.cylOD.toFixed(2)}.stl`;
             break;
+        }
         default:
             return;
     }

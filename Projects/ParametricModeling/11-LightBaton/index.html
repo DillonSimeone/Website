@@ -177,24 +177,64 @@
                         </div>
                     </div>
                     <div class="control-group" style="margin-top: 15px;">
-                        <div class="control-group-title">Decorative Ridges</div>
+                        <div class="control-group-title">Slide-on Ridges</div>
+                        <p id="ridge-summary" aria-live="polite"></p>
+                        <div class="param-row">
+                            <div class="param-info"><label class="param-label" for="input-guardMax">Max ring height</label>
+                                <span class="param-value"><output id="val-guardMax">32</output> mm</span></div>
+                            <input type="range" id="input-guardMax" min="24" max="40" step="1" value="32">
+                        </div>
+                        <div class="param-row">
+                            <div class="param-info"><label class="param-label" for="input-jointGap">Lip clearance per side</label>
+                                <span class="param-value"><input type="number" id="val-jointGap" class="param-num-input" step="any" value="0.30"> mm</span></div>
+                            <input type="range" id="input-jointGap" min="0.2" max="0.5" step="0.05" value="0.30">
+                        </div>
+                        <label class="tool-option">Cover pattern
+                            <select id="guardPattern">
+                                <option value="hex">Hexagons</option>
+                                <option value="spiral">Spiral</option>
+                                <option value="grid">Grid</option>
+                                <option value="net">Diamond net</option>
+                                <option value="stars">Stars</option>
+                                <option value="chevron">Chevrons</option>
+                                <option value="shield">Shields</option>
+                                <option value="cross">Crosses</option>
+                                <option value="triangle">Triangles</option>
+                                <option value="droplet">Teardrops</option>
+                            </select>
+                        </label>
+                        <div class="param-row">
+                            <div class="param-info"><label class="param-label" for="input-guardColumns">Repeats around</label>
+                                <output class="param-value" id="val-guardColumns" for="input-guardColumns">8</output></div>
+                            <input type="range" id="input-guardColumns" min="5" max="16" step="1" value="8">
+                        </div>
+                        <div class="param-row">
+                            <div class="param-info"><label class="param-label" for="input-guardRows">Rows per ring (max)</label>
+                                <output class="param-value" id="val-guardRows" for="input-guardRows">1</output></div>
+                            <input type="range" id="input-guardRows" min="1" max="3" step="1" value="1">
+                        </div>
+                        <div class="param-row">
+                            <div class="param-info"><span class="param-label">Radial clearance</span>
+                                <span class="param-value"><input type="number" id="val-guardGap" class="param-num-input" step="any" value="0.15"> mm</span></div>
+                            <input type="range" id="input-guardGap" min="0.1" max="0.6" step="0.05" value="0.15">
+                        </div>
                         <div class="param-row" data-param="ridgeWidth">
-                            <div class="param-info"><span class="param-label">Ridge Width</span><span
+                            <div class="param-info"><span class="param-label">Web width</span><span
                                     class="param-value"><input type="number" id="val-ridgeWidth" class="param-num-input"
-                                        step="any" value="6.0"> mm</span></div>
-                            <input type="range" id="input-ridgeWidth" min="1.0" max="6.0" step="0.5" value="6.0">
+                                        step="any" value="1.8"> mm</span></div>
+                            <input type="range" id="input-ridgeWidth" min="1.8" max="3.6" step="0.3" value="1.8">
                         </div>
                         <div class="param-row" data-param="ridgeHeight">
-                            <div class="param-info"><span class="param-label">Ridge Height (Protrusion)</span><span
+                            <div class="param-info"><span class="param-label">Wall thickness</span><span
                                     class="param-value"><input type="number" id="val-ridgeHeight"
-                                        class="param-num-input" step="any" value="1.5"> mm</span></div>
-                            <input type="range" id="input-ridgeHeight" min="0.5" max="4.0" step="0.5" value="1.5">
+                                        class="param-num-input" step="any" value="0.6"> mm</span></div>
+                            <input type="range" id="input-ridgeHeight" min="0.6" max="4.0" step="0.1" value="0.6">
                         </div>
                         <div class="param-row" data-param="ridgeRamp">
                             <div class="param-info"><span class="param-label">Ridge Ramp (Slope)</span><span
                                     class="param-value"><input type="number" id="val-ridgeRamp" class="param-num-input"
-                                        step="any" value="2.0"> mm</span></div>
-                            <input type="range" id="input-ridgeRamp" min="0.0" max="2.0" step="0.1" value="2.0">
+                                        step="any" value="0.0"> mm</span></div>
+                            <input type="range" id="input-ridgeRamp" min="0.0" max="2.0" step="0.1" value="0.0">
                         </div>
                     </div>
                 </div>
@@ -404,9 +444,24 @@
                         <button class="btn" id="btn-export-covers">Covers</button>
                         <button class="btn" id="btn-export-cylinder">Cylinders</button>
                         <button class="btn" id="btn-export-ring">Rings</button>
-                        <button class="btn" id="btn-export-ridges">Ridges</button>
+                        <button class="btn" id="btn-export-ridges">All ridges</button>
                         <button class="btn" id="btn-export-handle">Handle</button>
                     </div>
+                    <h2>Ridge reprints</h2>
+                    <div class="export-list">
+                        <button class="btn primary" id="btn-ridge-stack">One cylinder set</button>
+                        <button class="btn" id="btn-ridge-middle">Pattern ring × 1</button>
+                        <button class="btn" id="btn-ridge-fit">Collar pair</button>
+                        <button class="btn" id="btn-ridge-lower">Lower collar</button>
+                        <button class="btn" id="btn-ridge-upper">Upper collar</button>
+                        <button class="btn primary" id="btn-export-tip">Capped cylinder only</button>
+                    </div>
+                    <p>Try a collar pair and one ring first. Keep the height and fit settings fixed when mixing patterns or colors.</p>
+                    <details>
+                        <summary>Stack and lock the rings</summary>
+                        <p>Slide on the lower collar with its lip pointing toward the tip. Seat each ring socket over the previous lip. Finish with the upper collar. Align the holes and secure both ends with the ring locks.</p>
+                        <p>The capped cylinder needs the new blind pilot at the tip. Use a shorter screw there. The pilot is 2.5 mm deep. Check engagement before tightening.</p>
+                    </details>
                     <h2>Fit samples</h2>
                     <div class="export-list">
                         <button class="btn" id="btn-test">Fin &amp; lock</button>

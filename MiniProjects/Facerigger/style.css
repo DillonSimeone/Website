@@ -1,0 +1,24 @@
+*{box-sizing:border-box}
+body{margin:auto;padding:0 4vw 3vw;max-width:1580px;background:#101116;color:#fafaff;font:15px system-ui}
+header, .row,.top,.bottom,label{display:flex;justify-content:space-between;align-items:center;gap:10px}
+header{height:82px}strong{font-size:24px;letter-spacing:-1px}strong span{background:#a3f4d3;color:#122329;border-radius:12px;font: bold 16px monospace;padding:8px;margin-right:7px}
+small{font:12px monospace;letter-spacing:1.4px;color:#a3f4d3}
+main{display:grid;grid-template-columns:1fr 336px;gap:18px}
+section,aside{border:1px solid #33353e;border-radius:22px;overflow:hidden;background:#1a1b22}
+#stage{position:relative;background:radial-gradient(circle,#45455755,#17181f 80%),radial-gradient(#ffffff23 1px,transparent 1px) center/22px 22px,#242532}
+#stage canvas,.top,.bottom,video,#overlay{position:absolute;width:100%;height:100%;inset:0}
+.top,.bottom{height:auto;padding:22px;z-index:1;pointer-events:none}
+.top{bottom:auto;font-size:20px}.bottom{top:auto;color:#b9b9ca;font-size:13px}
+b{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+aside{padding:22px}
+h2{font-size:16px;margin:0 0 14px}
+button,select{pointer-events:auto;border:1px solid #41434f;background:#292b35;color:inherit;padding:11px;border-radius:11px;font:bold 13px system-ui;cursor:pointer;white-space:nowrap}
+button:hover,select:hover{border-color:#a3f4d3}
+.row button,select,#camera{width:100%}
+#camera{background:#a3f4d3;color:#162722;font-size:15px;margin-top:10px}
+#feed{height:164px;position:relative;display:grid;place-items:center;background:#101116;border-radius:12px;overflow:hidden;color:#aaaabc;margin-bottom:12px}
+video,#overlay{object-fit:contain;transform:scaleX(-1)}
+p{color:#b8bbce;font-size:13px;line-height:1.45;margin:10px 0 18px;border-bottom:1px solid #343541;padding-bottom:18px;overflow-wrap:anywhere}
+label{font-size:13px;margin-top:11px;color:#cccdda}input{accent-color:#a3f4d3;width:60%}
+@media(max-width:800px){main{grid-template-columns:1fr}#stage{height:50svh}header{height:66px}small{font-size:10px}}
+button:disabled{opacity:.5;cursor:default}

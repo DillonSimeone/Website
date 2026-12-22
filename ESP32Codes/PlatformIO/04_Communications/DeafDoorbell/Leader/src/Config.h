@@ -3,6 +3,7 @@
 #include <Preferences.h>
 #include <esp_now.h>
 #include "DoorbellProtocol.h"
+#include "AlertTiming.h"
 
 #define DEBUG_ENABLED
 
@@ -30,7 +31,6 @@
 #define SAMPLE_DELAY_US   25      // 25us delay + ~25us ADC conversion = ~50us/sample (~20kHz)
 #define ANALOG_MAD_SCALE  8.0f    // Scales 12-bit ADC MAD to match UI threshold range
 #define MAX_PLAUSIBLE_MAD 65000.0f
-#define MIN_COOLDOWN_MS   500     // Cooldown matches alert duration (no hidden 10s lockout!)
 #define ALERT_HOLD_AHEAD_MS 400   // Refresh a still-loud show this long before it ends
 #define ALERT_HOLD_LOUD_MS  300   // Recent loud chunks count as the same shout
 #define WARMUP_MS         2500    // Startup settling guard (ms)
@@ -50,7 +50,7 @@ inline String apPass = DEFAULT_AP_PASS;
 // ===== CONFIGURABLE STATE (NVS-backed) =====
 inline Preferences prefs;
 inline int      threshold        = 2500;   // Audio trigger level (MAD)
-inline int      duration         = 3000;   // Flash duration (ms)
+inline int      duration         = defaultDurationMs;   // Flash duration (ms)
 inline int      brightness       = 100;    // Global Brightness (10-100%)
 inline bool     partyMode        = true;   // Party Mode: Randomized vibrant color per alert
 inline uint8_t  colorR           = 0;      // Default static color: Cyan (#00D2FF)
@@ -159,6 +159,8 @@ inline int clampThreshold(int value) {
     return constrain(value, THRESHOLD_MIN, THRESHOLD_MAX);
 }
 
+inline int loadedDurationMs = defaultDurationMs;
+
 inline void loadSettings() {
     nvsFault = false;
     if (!prefs.begin("doorbell", false)) {
@@ -167,7 +169,11 @@ inline void loadSettings() {
         return;
     }
     threshold   = clampThreshold(prefs.getInt("threshold", 2500));
-    duration    = prefs.getInt("duration", 3000);
+    loadedDurationMs = prefs.getInt("duration", defaultDurationMs);
+    duration = safeDurationMs(loadedDurationMs);
+    if (duration != loadedDurationMs && prefs.putInt("duration", duration) != sizeof(int)) {
+        nvsFault = true;
+    }
     brightness  = prefs.getInt("bright", 100);
     partyMode   = prefs.getBool("party", true);
     colorR      = prefs.getUChar("colorR", 0);
@@ -210,7 +216,7 @@ inline void saveSettings() {
         return;
     }
     prefs.putInt("threshold", clampThreshold(threshold));
-    prefs.putInt("duration", duration);
+    prefs.putInt("duration", safeDurationMs(duration));
     prefs.putInt("bright", brightness);
     prefs.putBool("party", partyMode);
     prefs.putUChar("colorR", colorR);

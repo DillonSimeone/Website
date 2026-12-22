@@ -1,0 +1,61 @@
+{
+  "roi_info": {
+    "roi_size": {
+      "width": 252,
+      "height": 252
+    },
+    "landmark_definition_for_crop": "face",
+    "expansion_factor": 0.2,
+    "use_full_image": false,
+    "crop_to_image": false,
+    "padding_mode": "replicate"
+  },
+  "signatures": [
+    {
+      "signature_name": "inference",
+      "required_arguments": [
+        "color_image"
+      ],
+      "tasks": [
+        {
+          "name": "gmr",
+          "gmr": {
+            "head_name": "face",
+            "image_key": "color_image",
+            "rotation_representation": "ROTMATS",
+            "identity_key": "identity.coefficients",
+            "rotations_key": "rotations.rotmats",
+            "translation_key": "translation.camera",
+            "expression_key": "expression.coefficients",
+            "gnm_shape_version": "V4_0",
+            "gnm_shape_variant": "HEAD"
+          }
+        }
+      ]
+    },
+    {
+      "signature_name": "inference_with_camera_to_image",
+      "required_arguments": [
+        "color_image",
+        "camera_to_image"
+      ],
+      "tasks": [
+        {
+          "name": "gmr",
+          "gmr": {
+            "head_name": "face",
+            "image_key": "color_image",
+            "rotation_representation": "ROTMATS",
+            "identity_key": "identity.coefficients",
+            "rotations_key": "rotations.rotmats",
+            "translation_key": "translation.camera",
+            "expression_key": "expression.coefficients",
+            "gnm_shape_version": "V4_0",
+            "gnm_shape_variant": "HEAD"
+          }
+        }
+      ]
+    }
+  ],
+  "default_signature": "inference"
+}

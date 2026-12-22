@@ -51,6 +51,7 @@ inline int appendPairedFollowersJson(char *buf, size_t bufSize, int offset, unsi
 inline void serviceAudioDuringHttp() {
     esp_task_wdt_reset();
     sampleAndProcessAudio(millis());
+    serviceEspNow(millis());
 }
 
 inline void sendProgmemChunked(const char* contentType, const char* progmem) {
@@ -71,23 +72,6 @@ inline void sendProgmemChunked(const char* contentType, const char* progmem) {
     server.sendContent("", 0);
 }
 
-inline void serviceRadioLock(unsigned long now) {
-    static unsigned long lastRadioLockMs = 0;
-    if (lastRadioLockMs != 0 && (now - lastRadioLockMs) < 30000UL) return;
-    lastRadioLockMs = now;
-
-    uint8_t primary = 1;
-    wifi_second_chan_t second = WIFI_SECOND_CHAN_NONE;
-    if (esp_wifi_get_channel(&primary, &second) == ESP_OK) {
-        if (primary != 1 || second != WIFI_SECOND_CHAN_NONE) {
-            esp_wifi_set_channel(1, WIFI_SECOND_CHAN_NONE);
-        }
-    }
-    wifi_ps_type_t ps = WIFI_PS_NONE;
-    if (esp_wifi_get_ps(&ps) == ESP_OK && ps != WIFI_PS_NONE) {
-        esp_wifi_set_ps(WIFI_PS_NONE);
-    }
-}
 
 // ============================================================
 //  Web Server Handlers (Batched Zero-Heap Buffer Optimization)
@@ -181,7 +165,6 @@ inline void handleHistory() {
 
 // Trigger history log streaming (batched)
 inline void handleTriggers() {
-    unsigned long now = millis();
     server.setContentLength(CONTENT_LENGTH_UNKNOWN);
     server.send(200, "application/json", "");
 
@@ -192,7 +175,7 @@ inline void handleTriggers() {
         int idx = (triggerLogHead - 1 - i + MAX_TRIGGER_LOGS) % MAX_TRIGGER_LOGS;
         TriggerLogEntry &t = triggerLog[idx];
 
-        uint32_t ageSec = (now >= t.timestampMs) ? ((now - t.timestampMs) / 1000) : 0;
+        uint32_t ageSec = (millis() - t.timestampMs) / 1000UL;
         char hexCol[8];
         colorToHexBuf(hexCol, sizeof(hexCol), t.r, t.g, t.b);
 
@@ -225,7 +208,6 @@ inline void handleClearTriggers() {
 
 // ESP-NOW traffic inspector log streaming (batched)
 inline void handleEspNowLog() {
-    unsigned long now = millis();
     server.setContentLength(CONTENT_LENGTH_UNKNOWN);
     server.send(200, "application/json", "");
 
@@ -248,7 +230,7 @@ inline void handleEspNowLog() {
             snprintf(hexPayload + (p * 2), 3, "%02X", e.payload[p]);
         }
 
-        uint32_t ageSec = (now >= e.timestampMs) ? ((now - e.timestampMs) / 1000) : 0;
+        uint32_t ageSec = (millis() - e.timestampMs) / 1000UL;
 
         offset += snprintf(batchBuf + offset, sizeof(batchBuf) - offset,
                            "%s{\"mac\":\"%s\",\"len\":%d,\"payload\":\"%s\",\"timeAgoSec\":%u,\"isDoorbell\":%s}",
@@ -281,7 +263,6 @@ inline void handleClearEspNowLog() {
 
 // Acoustic Diagnostic Flight Recorder JSON endpoint (batched)
 inline void handleDiagnostics() {
-    unsigned long now = millis();
     server.setContentLength(CONTENT_LENGTH_UNKNOWN);
     server.send(200, "application/json", "");
 
@@ -293,7 +274,7 @@ inline void handleDiagnostics() {
     for (int i = 0; i < diagLogCount; i++) {
         int idx = (diagLogHead - 1 - i + MAX_DIAG_LOGS) % MAX_DIAG_LOGS;
         DiagEventEntry &e = diagLog[idx];
-        uint32_t ageSec = (now >= e.timestampMs) ? ((now - e.timestampMs) / 1000) : 0;
+        uint32_t ageSec = (millis() - e.timestampMs) / 1000UL;
 
         char traceStr[128] = {0};
         int tOff = 0;
@@ -302,7 +283,7 @@ inline void handleDiagnostics() {
         }
 
         offset += snprintf(batchBuf + offset, sizeof(batchBuf) - offset,
-                           "%s{\"ageSec\":%u,\"ms\":%u,\"type\":\"%s\",\"peak\":%u,\"thresh\":%u,\"above\":%u,\"req\":%u,\"durMs\":%u,\"coolMs\":%u,\"trace\":[%s]}",
+                           "%s{\"ageSec\":%u,\"ms\":%u,\"type\":\"%s\",\"peak\":%u,\"thresh\":%u,\"above\":%u,\"req\":%u,\"durMs\":%u,\"coolMs\":%u,\"configuredMs\":%d,\"rejectedMs\":%lld,\"trace\":[%s]}",
                            (i > 0) ? "," : "",
                            ageSec,
                            e.timestampMs,
@@ -313,8 +294,10 @@ inline void handleDiagnostics() {
                            e.requiredChunks,
                            e.durationMs,
                            e.cooldownRemMs,
+                           e.configuredMs,
+                           (long long)e.rejectedMs,
                            traceStr);
-        if (offset > 780) {
+        if (offset > 640) {
             server.sendContent(batchBuf);
             serviceAudioDuringHttp();
             offset = 0;
@@ -328,19 +311,18 @@ inline void handleDiagnostics() {
 
 // Downloadable CSV export of Acoustic Flight Recorder + Trigger History
 inline void handleDiagnosticsCsv() {
-    unsigned long now = millis();
     server.sendHeader("Content-Disposition", "attachment; filename=\"deafdoorbell_diagnostics.csv\"");
     server.setContentLength(CONTENT_LENGTH_UNKNOWN);
     server.send(200, "text/csv", "");
 
     char batchBuf[1024];
     int offset = snprintf(batchBuf, sizeof(batchBuf),
-        "Event_Index,Age_Sec,Uptime_Ms,Decision,Peak_MAD,Threshold_MAD,Chunks_Above,Required_Chunks,Duration_Ms,Cooldown_Rem_Ms,Chunk_Trace_3.2ms\r\n");
+        "Event_Index,Age_Sec,Uptime_Ms,Decision,Peak_MAD,Threshold_MAD,Chunks_Above,Required_Chunks,Duration_Ms,Cooldown_Rem_Ms,Chunk_Trace_3.2ms,Configured_Duration_Ms,Rejected_Value_Ms\r\n");
 
     for (int i = 0; i < diagLogCount; i++) {
         int idx = (diagLogHead - 1 - i + MAX_DIAG_LOGS) % MAX_DIAG_LOGS;
         DiagEventEntry &e = diagLog[idx];
-        uint32_t ageSec = (now >= e.timestampMs) ? ((now - e.timestampMs) / 1000) : 0;
+        uint32_t ageSec = (millis() - e.timestampMs) / 1000UL;
 
         char traceStr[128] = {0};
         int tOff = 0;
@@ -349,7 +331,7 @@ inline void handleDiagnosticsCsv() {
         }
 
         offset += snprintf(batchBuf + offset, sizeof(batchBuf) - offset,
-                           "%d,%u,%u,%s,%u,%u,%u,%u,%u,%u,\"%s\"\r\n",
+                           "%d,%u,%u,%s,%u,%u,%u,%u,%u,%u,\"%s\",%d,%lld\r\n",
                            i + 1,
                            ageSec,
                            e.timestampMs,
@@ -360,8 +342,10 @@ inline void handleDiagnosticsCsv() {
                            e.requiredChunks,
                            e.durationMs,
                            e.cooldownRemMs,
-                           traceStr);
-        if (offset > 780) {
+                           traceStr,
+                           e.configuredMs,
+                           (long long)e.rejectedMs);
+        if (offset > 640) {
             server.sendContent(batchBuf);
             serviceAudioDuringHttp();
             offset = 0;
@@ -381,8 +365,15 @@ inline void handleClearDiagnostics() {
 }
 
 inline void handleSet() {
+    if (server.hasArg("duration")) {
+        int requestedMs = parseDurationMs(server.arg("duration").c_str());
+        if (!requestedMs) {
+            server.send(400, "text/plain", "Duration must be an integer from 1000 to 10000 ms.");
+            return;
+        }
+        duration = requestedMs;
+    }
     if (server.hasArg("threshold")) threshold = clampThreshold(server.arg("threshold").toInt());
-    if (server.hasArg("duration"))  duration   = server.arg("duration").toInt();
     if (server.hasArg("bright"))    brightness = server.arg("bright").toInt();
     if (server.hasArg("party"))     partyMode  = server.arg("party") == "1";
     if (server.hasArg("color"))     parseHexColor(server.arg("color"));
@@ -556,22 +547,31 @@ inline void setupNetworking() {
     server.on("/set", handleSet);
     server.on("/test", handleTest);
     server.on("/update", HTTP_GET, handleUpdatePage);
+    static bool updateComplete = false;
     server.on("/update", HTTP_POST, []() {
         server.sendHeader("Connection", "close");
-        server.send(200, "text/plain", (Update.hasError()) ? "FAIL" : "OK");
-        ESP.restart();
+        server.send(updateComplete ? 200 : 400, "text/plain", updateComplete ? "OK" : "FAIL");
+        if (updateComplete) {
+            ESP.restart();
+        }
     }, []() {
         HTTPUpload& upload = server.upload();
         if (upload.status == UPLOAD_FILE_START) {
-            if (!Update.begin(UPDATE_SIZE_UNKNOWN)) {
-                Update.printError(Serial);
+            updateComplete = false;
+            if (Update.isRunning()) {
+                Update.abort();
             }
-        } else if (upload.status == UPLOAD_FILE_WRITE) {
-            if (Update.write(upload.buf, upload.currentSize) != upload.currentSize) {
-                Update.printError(Serial);
+            Update.begin(UPDATE_SIZE_UNKNOWN);
+        } else if (upload.status == UPLOAD_FILE_WRITE && Update.isRunning()) {
+            if (upload.currentSize && Update.write(upload.buf, upload.currentSize) == upload.currentSize) {
+                esp_task_wdt_reset();
+            } else {
+                Update.abort();
             }
-        } else if (upload.status == UPLOAD_FILE_END) {
-            Update.end(true);
+        } else if (upload.status == UPLOAD_FILE_END && Update.isRunning()) {
+            updateComplete = upload.totalSize > 0 && Update.end(true);
+        } else if (upload.status == UPLOAD_FILE_ABORTED) {
+            Update.abort();
         }
     });
 
@@ -583,6 +583,11 @@ inline void setupNetworking() {
 
     ArduinoOTA.setHostname("deafdoorbell-master");
     ArduinoOTA.setPort(3232);
+    ArduinoOTA.onProgress([](unsigned int progress, unsigned int total) {
+        if (progress > 0 && progress <= total) {
+            esp_task_wdt_reset();
+        }
+    });
     ArduinoOTA.begin();
 }
 
