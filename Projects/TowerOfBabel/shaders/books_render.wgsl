@@ -126,7 +126,7 @@ fn vs_main(
     out.local_uv = quad_uv;
     out.tint = tint;
     out.params0 = vec4<f32>(emissive, bloat, is_boss, f32(stuck_count));
-    out.seed_info = vec4<u32>(species_id, book_id, hit_side, 0u);
+    out.seed_info = vec4<u32>(species_id, book_id, hit_side, (flags>>24u) | ((flags & (1u<<19u))>>11u));
     return out;
 }
 
@@ -137,6 +137,14 @@ fn fs_main(in: VsOut) -> @location(0) vec4<f32> {
     let is_boss = in.params0.z;
     let stuck = u32(in.params0.w);
 
+    if ((in.seed_info.w & 256u)!=0u) {
+        let p=in.local_uv;
+        let braid=abs(abs(p.y)-0.38*abs(p.x));
+        if (length(p)<0.31 && (braid<0.029 || length(p)<0.065)) {
+            return vec4<f32>(1.3,0.018,0.026,1.0);
+        }
+        if(texel.a>=0.35) {return vec4<f32>(texel.rgb*vec3<f32>(1.0,0.35,0.33),1.0);}
+    }
     // 1. Exterior region (texel.a < 0.35): Ground shadow + side-embedded bookmarks sticking OUT of the book!
     if (texel.a < 0.35) {
         if (stuck > 0u) {
@@ -184,6 +192,16 @@ fn fs_main(in: VsOut) -> @location(0) vec4<f32> {
         col = mix(col, sym.rgb * in.tint, sym.a * 0.85);
     }
 
+    let damage=f32(in.seed_info.w & 255u)/255.0;
+    if(p_uv.b>0.5){
+        col*=vec3<f32>(0.84,0.72,0.52);
+        let torn=fract(p_uv.g*13.0+sin(p_uv.r*4.0+u.time_pad.x*6.0)*damage*0.6);
+        let vein=abs(fract(p_uv.r*5.0+0.05*sin(p_uv.g*11.0)+f32(in.seed_info.y)*0.17)-0.5);
+        let drip=fract(u.time_pad.x*0.82+f32(in.seed_info.y)*0.42);
+        if(torn<damage*0.16 || (vein<damage*0.09 && p_uv.g<drip*damage)) {
+            col=mix(col,vec3<f32>(0.035,0.008,0.047),0.86);
+        }
+    }
     if (bloat > 0.05) {
         let pulse = 0.65 + 0.35 * sin(u.time_pad.x * 8.0);
         let rim = smoothstep(0.85, 0.35, texel.a);

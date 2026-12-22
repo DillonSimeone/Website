@@ -94,7 +94,7 @@ fn srgb_to_linear(c: vec3<f32>) -> vec3<f32> {
 @vertex
 fn vs_water(
     @builtin(vertex_index) vi: u32,
-    @builtin(instance_index) cell_idx: u32,
+    @location(0) cell_idx: u32,
 ) -> VsOut {
     var out: VsOut;
     let wc = world_cells[cell_idx];
@@ -162,7 +162,7 @@ fn fs_water(in: VsOut) -> @location(0) vec4<f32> {
 @vertex
 fn vs_waterfall(
     @builtin(vertex_index) vi: u32,
-    @builtin(instance_index) cell_idx: u32,
+    @location(0) cell_idx: u32,
 ) -> VsOut {
     var out: VsOut;
     let wc = world_cells[cell_idx];

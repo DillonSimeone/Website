@@ -1,5 +1,5 @@
 //! GPU World Grid, 2D Shallow-Water Simulation, Waterfalls, & Loose Parchment Pages.
-//! Owns canonical world-grid, water ping/pong, and page ring-buffer GPU resources.
+//! Owns canonical world-grid, water ping/pong, and page pool and shared ledger GPU resources.
 
 use bytemuck::{Pod, Zeroable};
 use wgpu::util::DeviceExt;
@@ -16,6 +16,8 @@ pub struct RenderUniforms {
     pub view_proj: [[f32; 4]; 4],
     pub time_pad: [f32; 4], // [time, wind_dir_x, wind_dir_z, wind_speed]
 }
+
+const LEDGER_BYTES: usize = 6 * 1024 * 1024;
 
 fn cell_type_to_u32(ct: CellType) -> u32 {
     match ct {
@@ -34,7 +36,7 @@ pub struct GpuWorldGrid {
     pub water_ping_buf: wgpu::Buffer,
     pub water_pong_buf: wgpu::Buffer,
     pub pages_buf: wgpu::Buffer,
-    pub page_cursor_buf: wgpu::Buffer,
+    pub ledger_buf: wgpu::Buffer,
     pub render_uniform_buf: wgpu::Buffer,
 
     water_step_pipeline: wgpu::ComputePipeline,
@@ -49,6 +51,10 @@ pub struct GpuWorldGrid {
     waterfall_render_pipeline: wgpu::RenderPipeline,
     water_render_bg: wgpu::BindGroup,
 
+    compact: wgpu::ComputePipeline,
+    compact_bg: wgpu::BindGroup,
+    draws: wgpu::Buffer,
+    ids: wgpu::Buffer,
     pages_render_pipeline: wgpu::RenderPipeline,
     pages_render_bg: wgpu::BindGroup,
 }
@@ -115,9 +121,9 @@ impl GpuWorldGrid {
             mapped_at_creation: false,
         });
 
-        let page_cursor_buf = device.create_buffer_init(&wgpu::util::BufferInitDescriptor {
-            label: Some("gpu_page_cursor_buf"),
-            contents: bytemuck::bytes_of(&0u32),
+        let ledger_buf = device.create_buffer_init(&wgpu::util::BufferInitDescriptor {
+            label: Some("gpu_ledger_buf"),
+            contents: &vec![0u8; LEDGER_BYTES],
             usage: wgpu::BufferUsages::STORAGE | wgpu::BufferUsages::COPY_DST,
         });
 
@@ -404,7 +410,10 @@ impl GpuWorldGrid {
                 vertex: wgpu::VertexState {
                     module: &water_render_shader,
                     entry_point: Some("vs_water"),
-                    buffers: &[],
+                    buffers: &[wgpu::VertexBufferLayout {
+                        array_stride:4,step_mode:wgpu::VertexStepMode::Instance,
+                        attributes:&wgpu::vertex_attr_array![0=>Uint32],
+                    }],
                     compilation_options: Default::default(),
                 },
                 fragment: Some(wgpu::FragmentState {
@@ -440,7 +449,10 @@ impl GpuWorldGrid {
                 vertex: wgpu::VertexState {
                     module: &water_render_shader,
                     entry_point: Some("vs_waterfall"),
-                    buffers: &[],
+                    buffers: &[wgpu::VertexBufferLayout {
+                        array_stride:4,step_mode:wgpu::VertexStepMode::Instance,
+                        attributes:&wgpu::vertex_attr_array![0=>Uint32],
+                    }],
                     compilation_options: Default::default(),
                 },
                 fragment: Some(wgpu::FragmentState {
@@ -519,7 +531,7 @@ impl GpuWorldGrid {
 
         let pages_render_shader = device.create_shader_module(wgpu::ShaderModuleDescriptor {
             label: Some("pages_render_shader"),
-            source: wgpu::ShaderSource::Wgsl(include_str!("../../shaders/pages_render.wgsl").into()),
+            source: wgpu::ShaderSource::Wgsl(include_str!("../../shaders/pages_render.wgsl").replace("@builtin(instance_index)", "@location(0)").into()),
         });
 
         let pages_render_pipeline =
@@ -529,7 +541,10 @@ impl GpuWorldGrid {
                 vertex: wgpu::VertexState {
                     module: &pages_render_shader,
                     entry_point: Some("vs_main"),
-                    buffers: &[],
+                    buffers: &[wgpu::VertexBufferLayout {
+                        array_stride:4,step_mode:wgpu::VertexStepMode::Instance,
+                        attributes:&wgpu::vertex_attr_array![0=>Uint32],
+                    }],
                     compilation_options: Default::default(),
                 },
                 fragment: Some(wgpu::FragmentState {
@@ -558,13 +573,40 @@ impl GpuWorldGrid {
                 cache: None,
             });
 
+        let draws=device.create_buffer_init(&wgpu::util::BufferInitDescriptor {
+            label:Some("page and water draws"),
+            contents:bytemuck::cast_slice(&[48u32,0,0,0, 36,0,0,0, 144,0,0,0]),
+            usage:wgpu::BufferUsages::STORAGE|wgpu::BufferUsages::INDIRECT|wgpu::BufferUsages::COPY_DST,
+        });
+        let ids=device.create_buffer(&wgpu::BufferDescriptor {
+            label:Some("active grid indices"),size:3*GRID_CELLS_TOTAL as u64*4,
+            usage:wgpu::BufferUsages::STORAGE|wgpu::BufferUsages::VERTEX,
+            mapped_at_creation:false,
+        });
+        let module=device.create_shader_module(wgpu::ShaderModuleDescriptor {
+            label:Some("visible grid"),source:wgpu::ShaderSource::Wgsl(include_str!("../../shaders/visible_grid.wgsl").into())
+        });
+        let compact=device.create_compute_pipeline(&wgpu::ComputePipelineDescriptor {
+            label:Some("compact grid"),layout:None,module:&module,entry_point:Some("compact_grid"),
+            compilation_options:Default::default(),cache:None,
+        });
+        let compact_bg=device.create_bind_group(&wgpu::BindGroupDescriptor {
+            label:Some("compact grid"),layout:&compact.get_bind_group_layout(0),
+            entries:&[
+                wgpu::BindGroupEntry{binding:0,resource:pages_buf.as_entire_binding()},
+                wgpu::BindGroupEntry{binding:1,resource:water_ping_buf.as_entire_binding()},
+                wgpu::BindGroupEntry{binding:2,resource:draws.as_entire_binding()},
+                wgpu::BindGroupEntry{binding:3,resource:ids.as_entire_binding()},
+            ],
+        });
         let grid = Self {
+            draws,ids,compact,compact_bg,
             sim_params_buf,
             world_cells_buf,
             water_ping_buf,
             water_pong_buf,
             pages_buf,
-            page_cursor_buf,
+            ledger_buf,
             render_uniform_buf,
             water_step_pipeline,
             water_copy_pipeline,
@@ -673,41 +715,11 @@ impl GpuWorldGrid {
         zero_pages.resize(MAX_GPU_PAGES as usize, GpuPage::zeroed());
         queue.write_buffer(&self.pages_buf, 0, bytemuck::cast_slice(&zero_pages));
 
-        queue.write_buffer(&self.page_cursor_buf, 0, bytemuck::bytes_of(&0u32));
+        queue.write_buffer(&self.ledger_buf, 0, &vec![0u8; LEDGER_BYTES]);
     }
 
-    /// Scatters a burst of loose parchment pages into the GPU page ring-buffer.
-    pub fn spawn_page_burst(
-        &self,
-        queue: &wgpu::Queue,
-        cursor: &mut u32,
-        x: f32,
-        y: f32,
-        z: f32,
-        count: u32,
-        seed: u32,
-    ) {
-        let mut s = seed.wrapping_add(0x9e3779b9);
-        let mut next_f32 = || -> f32 {
-            s ^= s << 13;
-            s ^= s >> 17;
-            s ^= s << 5;
-            (s & 0x00ff_ffff) as f32 / 16_777_216.0
-        };
-        let stride = std::mem::size_of::<GpuPage>() as u64;
-        for i in 0..count {
-            let ang = (i as f32 / count.max(1) as f32) * std::f32::consts::TAU + next_f32() * 0.7;
-            let spd = 2.6 + next_f32() * 3.2;
-            let page = GpuPage {
-                pos_scale: [x + ang.cos() * 1.4, y + next_f32() * 0.9, z + ang.sin() * 1.4, 1.0],
-                vel_life: [ang.cos() * spd, 3.2 + next_f32() * 3.0, ang.sin() * spd, 22.0],
-                rot_meta: [next_f32() * 6.28, next_f32() * 6.28, next_f32() * 6.28, (i % 6) as f32],
-            };
-            let idx = *cursor % MAX_GPU_PAGES;
-            *cursor = cursor.wrapping_add(1);
-            queue.write_buffer(&self.pages_buf, idx as u64 * stride, bytemuck::bytes_of(&page));
-        }
-        queue.write_buffer(&self.page_cursor_buf, 0, bytemuck::bytes_of(cursor));
+    pub fn request_heart_burst(&self, queue: &wgpu::Queue, count: u32) {
+        queue.write_buffer(&self.ledger_buf, 0, bytemuck::bytes_of(&count));
     }
 
     pub fn update_sim_params(&self, queue: &wgpu::Queue, params: &SimParams) {
@@ -744,17 +756,28 @@ impl GpuWorldGrid {
         cp.dispatch_workgroups(MAX_GPU_PAGES / 64, 1, 1);
     }
 
+    pub fn compact_for_draw(&self,encoder:&mut wgpu::CommandEncoder) {
+        for i in 0..3 { encoder.clear_buffer(&self.draws,16*i+4,Some(4)); }
+        let mut cp=encoder.begin_compute_pass(&Default::default());
+        cp.set_pipeline(&self.compact);
+        cp.set_bind_group(0,&self.compact_bg,&[]);
+        cp.dispatch_workgroups(GRID_CELLS_TOTAL as u32/256,1,1);
+    }
+
     pub fn draw<'a>(&'a self, rp: &mut wgpu::RenderPass<'a>) {
         rp.set_pipeline(&self.pages_render_pipeline);
         rp.set_bind_group(0, &self.pages_render_bg, &[]);
-        rp.draw(0..48, 0..MAX_GPU_PAGES);
+        rp.set_vertex_buffer(0,self.ids.slice(..));
+        rp.draw_indirect(&self.draws,0);
 
         rp.set_pipeline(&self.water_render_pipeline);
         rp.set_bind_group(0, &self.water_render_bg, &[]);
-        rp.draw(0..36, 0..GRID_CELLS_TOTAL as u32);
+        rp.set_vertex_buffer(0,self.ids.slice(GRID_CELLS_TOTAL as u64*4..));
+        rp.draw_indirect(&self.draws,16);
 
         rp.set_pipeline(&self.waterfall_render_pipeline);
         rp.set_bind_group(0, &self.water_render_bg, &[]);
-        rp.draw(0..144, 0..GRID_CELLS_TOTAL as u32);
+        rp.set_vertex_buffer(0,self.ids.slice(2*GRID_CELLS_TOTAL as u64*4..));
+        rp.draw_indirect(&self.draws,32);
     }
 }

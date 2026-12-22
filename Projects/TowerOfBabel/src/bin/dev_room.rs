@@ -50,6 +50,7 @@ struct TerrainUniforms {
     time_pad: [f32; 4],
     cam_pos: [f32; 4],
     rise_chunks: [[f32; 4]; 4],
+    stains: [[f32;4];256],
 }
 
 #[repr(C)]
@@ -947,6 +948,7 @@ impl ApplicationHandler for DevApp {
                 view_proj: [[0.0; 4]; 4],
                 time_pad: [0.0; 4],
                 cam_pos: [0.0; 4],
+                stains:[[0.0;4];256],
                 rise_chunks: [[0.0; 4]; 4],
             }),
             usage: wgpu::BufferUsages::UNIFORM | wgpu::BufferUsages::COPY_DST,
@@ -1535,7 +1537,8 @@ build_world_terrain_mesh(&self.world, &[], &mut terrain_verts);
                     view_proj: vp,
                     time_pad: [self.sim_time, 1.0, 0.3, 1.0],
                     cam_pos,
-                    rise_chunks: [[0.0; 4]; 4],
+                    stains:[[0.0;4];256],
+                rise_chunks: [[0.0; 4]; 4],
                 }));
                 gpu.shadow_map.update(&gpu.queue, [hx, gy, hz], 28.0);
 
@@ -1559,7 +1562,7 @@ build_world_terrain_mesh(&self.world, &[], &mut terrain_verts);
                     push_styled_inst(&mut self.buckets.cyls, 4096, [hx, gy + 0.90, hz], [5.95, 0.36, 5.95], 0.39, 0.0, 0.0, 0.0, 3.0, stone);
                     push_styled_inst(&mut self.buckets.cyls, 4096, [hx, gy + 1.18, hz], [5.65, 0.20, 5.65], 0.39, 0.0, 0.0, 0.15, 5.0, brass);
                     let rumble = if self.gb_rumble > 0.0 { (self.sim_time * 55.0).sin() * 0.10 * self.gb_rumble } else { 0.0 };
-                    push_great_book_spire(&mut self.buckets, 4096, hx + rumble, gy + 1.28, hz - rumble * 0.7, self.great_tier, self.sim_time);
+                    push_great_book_spire(&mut self.buckets, 4096, hx + rumble, gy + 1.28, hz - rumble * 0.7, self.great_tier, self.sim_time, 1.0);
                 }
 
                 // Upload primary subject tower (2D sprite-baked towers for non-GreatBook subjects)
@@ -1660,6 +1663,7 @@ build_world_terrain_mesh(&self.world, &[], &mut terrain_verts);
                         pos_state: [hx + n[0], gy + n[1], hz + n[2], st],
                         dir_timer: [0.0, 0.0, 1.0, self.press_sew_timer],
                         target_info: [0, self.press_stack, 0, 1],
+                        ..Default::default()
                     }
                 } else {
                     PressNeedleState::default()

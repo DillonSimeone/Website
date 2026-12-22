@@ -1,11 +1,11 @@
 //! Phase 4: GPU-Compute Combat Simulation & Instanced Projectile Rendering.
 //!
 //! Owns tower/projectile/telemetry buffers, `step_towers` and `step_projectiles`
-//! compute pipelines (each <= 7 storage buffers, within wgpu default limit of 8),
+//! compute pipelines (each <= 8 storage buffers, within wgpu default limit of 8),
 //! double-buffered non-blocking `Maintain::Poll` telemetry readback, and the
 //! single-draw instanced projectile render pipeline.
 
-use std::sync::atomic::{AtomicBool, Ordering};
+use std::sync::atomic::{AtomicU8, Ordering};
 use std::sync::Arc;
 
 use bytemuck::{Pod, Zeroable};
@@ -87,10 +87,13 @@ pub struct GpuCombat {
     pub needles_buf: wgpu::Buffer,
 
     staging_bufs: [wgpu::Buffer; 2],
-    map_ready: [Arc<AtomicBool>; 2],
+    map_ready: [Arc<AtomicU8>; 2],
     mapping_active: [bool; 2],
     pending_map: [bool; 2],
     frame_idx: usize,
+    serial: [usize; 2],
+    received: usize,
+    uploaded: Vec<GpuTower>,
     last_telemetry: GpuTelemetry,
 
     towers_pipeline: wgpu::ComputePipeline,
@@ -242,6 +245,7 @@ impl GpuCombat {
                 storage_entry(5, wgpu::ShaderStages::COMPUTE, false), // water_cells
                 storage_entry(6, wgpu::ShaderStages::COMPUTE, true),  // hash_counts
                 storage_entry(7, wgpu::ShaderStages::COMPUTE, true),  // hash_bins
+                storage_entry(8, wgpu::ShaderStages::COMPUTE, false),
             ],
         });
 
@@ -273,13 +277,14 @@ impl GpuCombat {
                 buf_entry(5, &world_grid.water_ping_buf),
                 buf_entry(6, &swarm.hash_counts_buf),
                 buf_entry(7, &swarm.hash_bins_buf),
+                buf_entry(8, &telemetry_buf),
             ],
         });
 
         // --- Compute Pipeline 3: step_pages_economy (1 uniform + 7 storage buffers) ---
         let pages_econ_shader = device.create_shader_module(wgpu::ShaderModuleDescriptor {
             label: Some("pages_economy_wgsl"),
-            source: wgpu::ShaderSource::Wgsl(include_str!("../../shaders/pages_economy.wgsl").into()),
+            source: wgpu::ShaderSource::Wgsl(concat!(include_str!("../../shaders/ledger.wgsl"),include_str!("../../shaders/pages_economy.wgsl")).into()),
         });
         let pages_economy_bgl = device.create_bind_group_layout(&wgpu::BindGroupLayoutDescriptor {
             label: Some("pages_economy_bgl"),
@@ -287,7 +292,7 @@ impl GpuCombat {
                 uniform_entry(0, wgpu::ShaderStages::COMPUTE),
                 storage_entry(1, wgpu::ShaderStages::COMPUTE, false), // pages
                 storage_entry(2, wgpu::ShaderStages::COMPUTE, false), // books
-                storage_entry(3, wgpu::ShaderStages::COMPUTE, false), // book_hp
+                storage_entry(3, wgpu::ShaderStages::COMPUTE, false), // ledger
                 storage_entry(4, wgpu::ShaderStages::COMPUTE, true),  // hash_counts
                 storage_entry(5, wgpu::ShaderStages::COMPUTE, true),  // hash_bins
                 storage_entry(6, wgpu::ShaderStages::COMPUTE, true),  // towers
@@ -316,7 +321,7 @@ impl GpuCombat {
                 buf_entry(0, &world_grid.sim_params_buf),
                 buf_entry(1, &world_grid.pages_buf),
                 buf_entry(2, &swarm.books_buf),
-                buf_entry(3, &swarm.book_hp_buf),
+                buf_entry(3, &world_grid.ledger_buf),
                 buf_entry(4, &swarm.hash_counts_buf),
                 buf_entry(5, &swarm.hash_bins_buf),
                 buf_entry(6, &towers_buf),
@@ -327,15 +332,20 @@ impl GpuCombat {
 
         let step_needles_shader = device.create_shader_module(wgpu::ShaderModuleDescriptor {
             label: Some("press_needles_sim_wgsl"),
-            source: wgpu::ShaderSource::Wgsl(include_str!("../../shaders/press_needles_sim.wgsl").into()),
+            source: wgpu::ShaderSource::Wgsl(concat!(include_str!("../../shaders/ledger.wgsl"),include_str!("../../shaders/press_needles_sim.wgsl")).into()),
         });
         let step_needles_bgl = device.create_bind_group_layout(&wgpu::BindGroupLayoutDescriptor {
             label: Some("step_needles_bgl"),
             entries: &[
                 uniform_entry(0, wgpu::ShaderStages::COMPUTE),
                 storage_entry(1, wgpu::ShaderStages::COMPUTE, false), // pages
-                storage_entry(2, wgpu::ShaderStages::COMPUTE, true),  // towers
+                storage_entry(2, wgpu::ShaderStages::COMPUTE, false), // towers
                 storage_entry(3, wgpu::ShaderStages::COMPUTE, false), // needles
+                storage_entry(4, wgpu::ShaderStages::COMPUTE, false),
+                storage_entry(5, wgpu::ShaderStages::COMPUTE, true),
+                storage_entry(6, wgpu::ShaderStages::COMPUTE, false),
+                storage_entry(7, wgpu::ShaderStages::COMPUTE, true),
+                storage_entry(8, wgpu::ShaderStages::COMPUTE, true),
             ],
         });
         let step_needles_pl = device.create_pipeline_layout(&wgpu::PipelineLayoutDescriptor {
@@ -360,6 +370,11 @@ impl GpuCombat {
                 buf_entry(1, &world_grid.pages_buf),
                 buf_entry(2, &towers_buf),
                 buf_entry(3, &needles_buf),
+                buf_entry(4, &world_grid.ledger_buf),
+                buf_entry(5, &swarm.books_buf),
+                buf_entry(6, &swarm.book_hp_buf),
+                buf_entry(7, &swarm.hash_counts_buf),
+                buf_entry(8, &swarm.hash_bins_buf),
             ],
         });
 
@@ -504,12 +519,13 @@ impl GpuCombat {
             needles_buf,
             staging_bufs,
             map_ready: [
-                Arc::new(AtomicBool::new(false)),
-                Arc::new(AtomicBool::new(false)),
+                Arc::new(AtomicU8::new(0)),
+                Arc::new(AtomicU8::new(0)),
             ],
             mapping_active: [false, false],
             pending_map: [false, false],
             frame_idx: 0,
+            serial: [0;2], received: 0, uploaded: Vec::new(),
             last_telemetry: GpuTelemetry::default(),
             towers_pipeline,
             towers_bg,
@@ -542,14 +558,39 @@ impl GpuCombat {
             bytemuck::bytes_of(&GpuTelemetry::default()),
         );
         self.pending_map = [false, false];
+        self.received = self.frame_idx;
+        self.uploaded.clear();
         self.last_telemetry = GpuTelemetry::default();
     }
 
-    pub fn upload_towers(&self, queue: &wgpu::Queue, towers: &[GpuTower]) {
-        let count = towers.len().min(MAX_GPU_TOWERS as usize);
-        if count > 0 {
-            queue.write_buffer(&self.towers_buf, 0, bytemuck::cast_slice(&towers[..count]));
+    pub fn upload_towers(&mut self, queue: &wgpu::Queue, towers: &[GpuTower]) {
+        for (slot, tower) in towers.iter().enumerate() {
+            let offset = (slot * std::mem::size_of::<GpuTower>()) as u64;
+            let bytes = bytemuck::bytes_of(tower);
+            if self
+                .uploaded
+                .get(slot)
+                .is_some_and(|old| old.flags[3] >> 8 == tower.flags[3] >> 8)
+            {
+                // Preserve live cooldown, ammunition and aim. Clamp ammo on the GPU.
+                queue.write_buffer(&self.towers_buf, offset, &bytes[..28]);
+                queue.write_buffer(&self.towers_buf, offset + 36, &bytes[36..40]);
+                queue.write_buffer(&self.towers_buf, offset + 44, &bytes[44..]);
+            } else {
+                queue.write_buffer(&self.towers_buf, offset, bytes);
+                queue.write_buffer(
+                    &self.telemetry_buf,
+                    std::mem::offset_of!(GpuTelemetry, harvest) as u64 + slot as u64 * 8,
+                    bytemuck::cast_slice(&[tower.flags[3] >> 8, 0u32]),
+                );
+                queue.write_buffer(
+                    &self.needles_buf,
+                    (slot * std::mem::size_of::<PressNeedleState>()) as u64,
+                    bytemuck::bytes_of(&PressNeedleState::default()),
+                );
+            }
         }
+        self.uploaded = towers.to_vec();
     }
 
     pub fn dispatch_compute(&self, cp: &mut wgpu::ComputePass<'_>, tower_count: u32) {
@@ -586,7 +627,8 @@ impl GpuCombat {
                 std::mem::size_of::<GpuTelemetry>() as u64,
             );
             self.pending_map[slot] = true;
-            self.frame_idx = self.frame_idx.wrapping_add(1);
+            self.frame_idx += 1;
+            self.serial[slot] = self.frame_idx;
         }
     }
 
@@ -595,48 +637,37 @@ impl GpuCombat {
     pub fn poll_telemetry(&mut self, device: &wgpu::Device) -> GpuTelemetry {
         device.poll(wgpu::Maintain::Poll);
 
+        let previous = self.last_telemetry;
         let mut kicked_new_map = false;
         for slot in 0..2 {
-            if self.mapping_active[slot] && self.map_ready[slot].load(Ordering::Acquire) {
+            let state=self.map_ready[slot].load(Ordering::Acquire);
+            if state==2 {
+                // A later cumulative snapshot recovers any missed gameplay events.
+                self.mapping_active[slot]=false;
+                self.map_ready[slot].store(0,Ordering::Release);
+            }
+            if self.mapping_active[slot] && state==1 {
                 {
                     let slice = self.staging_bufs[slot].slice(..);
                     let data = slice.get_mapped_range();
                     let sample: &GpuTelemetry = bytemuck::from_bytes(&data);
-                    self.last_telemetry.alive_books = sample.alive_books;
-                    self.last_telemetry.pages_active = sample.pages_active;
-                    self.last_telemetry.projectiles_active = sample.projectiles_active;
-                    self.last_telemetry.waterfalls_active = sample.waterfalls_active;
-                    self.last_telemetry.kills_delta =
-                        self.last_telemetry.kills_delta.saturating_add(sample.kills_delta);
-                    self.last_telemetry.gold_delta =
-                        self.last_telemetry.gold_delta.saturating_add(sample.gold_delta);
-                    self.last_telemetry.heart_damage_delta = self
-                        .last_telemetry
-                        .heart_damage_delta
-                        .saturating_add(sample.heart_damage_delta);
-                    self.last_telemetry.ring_outs_delta = self
-                        .last_telemetry
-                        .ring_outs_delta
-                        .saturating_add(sample.ring_outs_delta);
-                    self.last_telemetry.pages_harvested_delta = self
-                        .last_telemetry
-                        .pages_harvested_delta
-                        .saturating_add(sample.pages_harvested_delta);
+                    if self.serial[slot] > self.received {
+                        self.last_telemetry = *sample;
+                        self.received = self.serial[slot];
+                    }
                 }
                 self.staging_bufs[slot].unmap();
                 self.mapping_active[slot] = false;
-                self.map_ready[slot].store(false, Ordering::Release);
+                self.map_ready[slot].store(0, Ordering::Release);
             }
 
             if self.pending_map[slot] && !self.mapping_active[slot] {
-                self.map_ready[slot].store(false, Ordering::Release);
+                self.map_ready[slot].store(0, Ordering::Release);
                 let flag = Arc::clone(&self.map_ready[slot]);
                 self.staging_bufs[slot]
                     .slice(..)
                     .map_async(wgpu::MapMode::Read, move |res| {
-                        if res.is_ok() {
-                            flag.store(true, Ordering::Release);
-                        }
+                        flag.store(if res.is_ok() {1} else {2}, Ordering::Release);
                     });
                 self.pending_map[slot] = false;
                 self.mapping_active[slot] = true;
@@ -648,13 +679,7 @@ impl GpuCombat {
             device.poll(wgpu::Maintain::Poll);
         }
 
-        let out = self.last_telemetry;
-        self.last_telemetry.kills_delta = 0;
-        self.last_telemetry.gold_delta = 0;
-        self.last_telemetry.heart_damage_delta = 0;
-        self.last_telemetry.ring_outs_delta = 0;
-        self.last_telemetry.pages_harvested_delta = 0;
-        out
+        self.last_telemetry.since(previous)
     }
 
     pub fn update_render_uniforms(
@@ -680,4 +705,182 @@ impl GpuCombat {
         rp.set_bind_group(0, &self.needles_bg, &[]);
         rp.draw(0..126, 0..MAX_GPU_TOWERS);
     }
+}
+
+#[cfg(test)]
+mod shader_tests {
+    #[test]
+    fn production_shaders_validate() {
+        let ledger = include_str!("../../shaders/ledger.wgsl");
+        let mut errors = Vec::new();
+        for source in [
+            crate::render::postfx::POST_SHADER,
+            crate::render::diorama::DIORAMA_SHADER,
+        ] {
+            let module =
+                naga::front::wgsl::parse_str(source).unwrap_or_else(|e| panic!("{}", e.emit_to_string(source)));
+            naga::valid::Validator::new(naga::valid::ValidationFlags::all(), naga::valid::Capabilities::all())
+                .validate(&module)
+                .unwrap_or_else(|e| panic!("{}", e.emit_to_string(source)));
+        }
+        for entry in std::fs::read_dir("shaders").unwrap().flatten() {
+            let path = entry.path();
+            if path.extension().and_then(|v| v.to_str()) != Some("wgsl") {
+                continue;
+            }
+            let source = std::fs::read_to_string(&path).unwrap();
+            let sources = match path.file_stem().unwrap().to_str().unwrap() {
+                "combat_sim" => {
+                    let (a, b) = super::split_combat_wgsl(&source);
+                    vec![a, b]
+                }
+                "books_sim" | "press_needles_sim" | "pages_economy" => vec![format!("{ledger}{source}")],
+                _ => vec![source],
+            };
+            for src in sources {
+                let parsed = naga::front::wgsl::parse_str(&src).map_err(|e| e.emit_to_string(&src));
+                let result = parsed.and_then(|module| {
+                    naga::valid::Validator::new(
+                        naga::valid::ValidationFlags::all(),
+                        naga::valid::Capabilities::all(),
+                    )
+                    .validate(&module)
+                    .map_err(|e| e.emit_to_string(&src))
+                });
+                if let Err(e) = result {
+                    errors.push(format!("{path:?} {e}"));
+                }
+            }
+        }
+        assert!(errors.is_empty(), "{}", errors.join("\n"));
+    }
+}
+
+#[test]
+#[ignore = "requires a wgpu adapter and game atlases"]
+fn gpu_roundtrip() {
+    use crate::{
+        gpu::types::*,
+        sim::{rng::Mulberry32, world::World},
+    };
+    let instance = wgpu::Instance::default();
+    let adapter = pollster::block_on(instance.request_adapter(&Default::default())).unwrap();
+    let (device, queue) = pollster::block_on(adapter.request_device(&Default::default(), None)).unwrap();
+    let world = World::new(1337, &mut Mulberry32::new(1));
+    let format = wgpu::TextureFormat::Rgba8UnormSrgb;
+    let grid = GpuWorldGrid::new(&device, &queue, format, &world);
+    let telemetry = GpuCombat::create_telemetry_buf(&device);
+    let mut swarm = GpuBookSwarm::new(&device, &queue, format, &grid, &telemetry);
+    let mut combat = GpuCombat::new(&device, format, &grid, &swarm, telemetry);
+    let mut book: GpuBook = bytemuck::Zeroable::zeroed();
+    book.pos_yaw = [world.heart_x + 6.0, 1.0, world.heart_z, 0.0];
+    book.color_flags = [0, 1, 3, 0];
+    book.scale_mass = [0.5; 4];
+    swarm.spawn_batch(&queue, &[book; 80]);
+    queue.write_buffer(&grid.ledger_buf, 4, bytemuck::bytes_of(&swarm.spawn_cursor));
+    let mut params: SimParams = bytemuck::Zeroable::zeroed();
+    params.max_books = MAX_GPU_BOOKS;
+    params.max_pages = MAX_GPU_PAGES;
+    params.max_projectiles = MAX_GPU_PROJECTILES;
+    params.grid_dim = GRID_DIM;
+    params.grid_origin = GRID_ORIGIN;
+    params.hash_dim = HASH_DIM;
+    params.dt = 0.016;
+    params.heart_x = world.heart_x;
+    params.heart_z = world.heart_z;
+    let mut credited = 0;
+    let mut slammed = false;
+    let x = world.heart_x + 6.0;
+    let z = world.heart_z;
+    let y = world.get_height_at(x, z) + 0.15;
+    let mut page = GpuPage {
+        pos_scale: [x, y, z, 1.0],
+        vel_life: [0.0, 0.0, 0.0, 1.0],
+        rot_meta: [0.0; 4],
+    };
+    for step in 0..40 {
+        if step == 3 || step == 7 {
+            grid.reset_simulation(&queue, &world);
+            combat.reset(&queue);
+            swarm.reset(&queue);
+            params.dt = 0.05;
+            params.active_combat = 1;
+            if step == 3 {
+                // One eaten sheet returns two in addition to the five original sheets.
+                book.pos_yaw[1] = y;
+                book.wet_flash_hp[2] = 100.0;
+                swarm.spawn_batch(&queue, &[book]);
+                queue.write_buffer(&grid.ledger_buf, 4, bytemuck::bytes_of(&swarm.spawn_cursor));
+            } else {
+                // A weak book in blast range must survive until the stack returns.
+                book.wet_flash_hp[2] = 1.0;
+                book.pos_yaw[2] = z + 3.0;
+                book.color_flags[1] = BOOK_FLAG_ALIVE | BOOK_FLAG_FLYING;
+                swarm.spawn_batch(&queue, &[book]);
+                queue.write_buffer(&grid.ledger_buf, 4, bytemuck::bytes_of(&swarm.spawn_cursor));
+                // Two competing Presses must bind a pile exactly once.
+                params.tower_count = 2;
+                page.pos_scale[3] = 18.0;
+                let mut presses = [GpuTower {
+                    pos_range: [x - 1.5, y, z, 5.2],
+                    stats: [34.0, 0.46, 8.0, 0.0],
+                    ammo_aim: [5.0, 5.0, 0.0, 0.0],
+                    flags: [2, 0, 0, 256],
+                }; 2];
+                for press in &mut presses {
+                    press.flags[2] = STORY_FLAG_ANTI_AIR;
+                }
+                presses[1].flags[3] = 512;
+                presses[1].pos_range[0] = x + 1.5;
+                combat.upload_towers(&queue, &presses);
+            }
+            queue.write_buffer(&grid.pages_buf, 0, bytemuck::bytes_of(&page));
+        }
+        if step == 4 {
+            queue.write_buffer(
+                &swarm.book_hp_buf,
+                0,
+                bytemuck::cast_slice(&vec![0i32; MAX_GPU_BOOKS as usize]),
+            );
+        }
+        params.time = step as f32;
+        grid.update_sim_params(&queue, &params);
+        let mut encoder = device.create_command_encoder(&Default::default());
+        {
+            let mut cp = encoder.begin_compute_pass(&Default::default());
+            grid.dispatch_compute(&mut cp);
+            swarm.dispatch_hash(&mut cp);
+            combat.dispatch_compute(&mut cp, params.tower_count);
+            swarm.dispatch_step(&mut cp);
+        }
+        combat.copy_telemetry_to_staging(&mut encoder);
+        queue.submit(Some(encoder.finish()));
+        combat.poll_telemetry(&device);
+        device.poll(wgpu::Maintain::Wait);
+        let tel = combat.poll_telemetry(&device);
+        if step == 0 {
+            assert_eq!(tel.peak_bin, 80);
+        }
+        if step == 1 {
+            assert_eq!(tel.gold_delta, 240);
+        }
+        if step == 2 {
+            assert_eq!(tel.pages_active, 400);
+        }
+        if step == 6 {
+            assert_eq!(tel.pages_active, 7);
+        }
+        if step >= 7 {
+            let n = tel.harvest[0][1] + tel.harvest[1][1];
+            assert_eq!(n, tel.pages_harvested_delta);
+            if tel.kills_delta != 0 {
+                assert_eq!(credited, 18, "Press must wait for a completed stack");
+                slammed = true;
+                params.active_combat = 0;
+            }
+            credited += n;
+        }
+    }
+    assert_eq!(credited, 18);
+    assert!(slammed);
 }

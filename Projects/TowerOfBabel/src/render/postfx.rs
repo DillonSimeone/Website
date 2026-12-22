@@ -5,6 +5,7 @@ use wgpu::util::DeviceExt;
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum VisualPreset {
+    Manuscript,
     TiltPixel,
     CrispPixel,
     Painterly,
@@ -13,6 +14,7 @@ pub enum VisualPreset {
 impl VisualPreset {
     pub fn name(self) -> &'static str {
         match self {
+            Self::Manuscript => "PSX Manuscript",
             Self::TiltPixel => "Tilt-Shift Pixel",
             Self::CrispPixel => "Crisp Pixelized",
             Self::Painterly => "Archival Metal (HD)",
@@ -21,6 +23,7 @@ impl VisualPreset {
 
     pub fn scale(self) -> f32 {
         match self {
+            Self::Manuscript => 0.4,
             Self::TiltPixel => 0.45,
             Self::CrispPixel => 0.36,
             Self::Painterly => 1.0,
@@ -29,6 +32,7 @@ impl VisualPreset {
 
     pub fn mode_id(self) -> u32 {
         match self {
+            Self::Manuscript => 3,
             Self::TiltPixel => 0,
             Self::CrispPixel => 1,
             Self::Painterly => 2,
@@ -37,9 +41,10 @@ impl VisualPreset {
 
     pub fn next(self) -> Self {
         match self {
+            Self::Manuscript => Self::TiltPixel,
             Self::TiltPixel => Self::CrispPixel,
             Self::CrispPixel => Self::Painterly,
-            Self::Painterly => Self::TiltPixel,
+            Self::Painterly => Self::Manuscript,
         }
     }
 }
@@ -50,19 +55,24 @@ struct PostUniforms {
     texel: [f32; 2],
     mode: u32,
     ripple_count: u32,
+    portal_depth: [[f32;4];2],
+    portals: [[f32; 4]; 8],
     ripples: [[f32; 4]; 4], // xy = screen UV, z = ring radius UV, w = strength (0..1)
 }
 
-const POST_SHADER: &str = r#"
+pub(crate) const POST_SHADER: &str = r#"
 struct PostUniforms {
     texel: vec2<f32>,
     mode: u32,
     ripple_count: u32,
+    portal_depth: array<vec4<f32>,2>,
+    portals: array<vec4<f32>,8>,
     ripples: array<vec4<f32>, 4>,
 };
 @group(0) @binding(0) var t_scene: texture_2d<f32>;
 @group(0) @binding(1) var s_scene: sampler;
 @group(0) @binding(2) var<uniform> u: PostUniforms;
+@group(0) @binding(3) var scene_depth: texture_depth_2d;
 
 struct VsOut {
     @builtin(position) pos: vec4<f32>,
@@ -131,6 +141,25 @@ fn fs_main(in: VsOut) -> @location(0) vec4<f32> {
     var void_pinch = 0.0;
     let aspect = u.texel.y / max(u.texel.x, 1e-6);
 
+    // Paired screen-space lenses sample the existing scene once, never recurse.
+    var rim=0.0;
+    for(var j=0u;j<8u;j++){
+        let a=u.portals[j];
+        let b=u.portals[j^1u];
+        if(a.z==0.0 || b.z==0.0){continue;}
+        let d=(uv-a.xy)*vec2<f32>(aspect,1.0)/a.z;
+        let r=length(d);
+        if(r<1.0){
+            // The portal plane occupies the same projected depth as its world anchor.
+            let pixel=vec2<i32>(in.uv*vec2<f32>(textureDimensions(scene_depth)));
+            if(textureLoad(scene_depth,pixel,0)+0.000002<u.portal_depth[j/4u][j%4u]) {continue;}
+            let angle=(1.0-r)*1.8+0.13*sin(a.w*5.0+r*18.0);
+            let bent=vec2<f32>(d.x*cos(angle)-d.y*sin(angle),d.y*cos(angle)+d.x*sin(angle));
+            uv=clamp(b.xy+bent*b.z*2.3/vec2<f32>(aspect,1.0),vec2<f32>(0.0),vec2<f32>(1.0));
+            rim=smoothstep(0.68,1.0,r);
+            break;
+        }
+    }
     for (var i = 0u; i < u.ripple_count; i = i + 1u) {
         let rip = u.ripples[i];
         let diff = uv - rip.xy;
@@ -162,6 +191,17 @@ fn fs_main(in: VsOut) -> @location(0) vec4<f32> {
     }
 
     col = col * (1.0 - clamp(void_pinch, 0.0, 0.55)) + vec3<f32>(1.0, 0.78, 0.34) * accretion_glow;
+    col+=vec3<f32>(0.6,0.16,1.0)*rim;
+    if(u.mode==3u){
+        let px=vec2<u32>(in.uv/u.texel);
+        var bayer=array<u32,16>(0u,8u,2u,10u,12u,4u,14u,6u,3u,11u,1u,9u,15u,7u,13u,5u);
+        let threshold=(f32(bayer[(px.x&3u)+4u*(px.y&3u)])+0.5)/16.0;
+        let moss=clamp((col.g-col.b)*1.8,0.0,1.0);
+        col=mix(col,col*vec3<f32>(0.85,0.61,0.78)+vec3<f32>(0.03,0.01,0.025),moss);
+        col=aces_filmic(col*vec3<f32>(0.84,0.76,0.68)+vec3<f32>(0.016,0.006,0.026));
+        let quant=floor(sqrt(max(col,vec3<f32>(0.0)))*31.0+threshold)/31.0;
+        return vec4<f32>(quant*quant,1.0);
+    }
     col += sample_bloom(uv);
 
     if (u.mode == 0u) {
@@ -214,7 +254,7 @@ impl PostFx {
         win_w: u32,
         win_h: u32,
     ) -> Self {
-        let preset = VisualPreset::Painterly;
+        let preset = VisualPreset::Manuscript;
         let offscreen_format = wgpu::TextureFormat::Rgba16Float;
         let (ow, oh) = Self::calc_size(win_w, win_h, preset);
         let (color_view, depth_view) = Self::create_targets(device, offscreen_format, ow, oh);
@@ -236,6 +276,8 @@ impl PostFx {
                 texel: [1.0 / ow as f32, 1.0 / oh as f32],
                 mode: preset.mode_id(),
                 ripple_count: 0,
+                portal_depth:[[0.0;4];2],
+                portals: [[0.0;4];8],
                 ripples: [[0.0; 4]; 4],
             }),
             usage: wgpu::BufferUsages::UNIFORM | wgpu::BufferUsages::COPY_DST,
@@ -261,6 +303,14 @@ impl PostFx {
                     count: None,
                 },
                 wgpu::BindGroupLayoutEntry {
+                    binding:3,
+                    visibility:wgpu::ShaderStages::FRAGMENT,
+                    ty:wgpu::BindingType::Texture {
+                        sample_type:wgpu::TextureSampleType::Depth,
+                        view_dimension:wgpu::TextureViewDimension::D2, multisampled:false,
+                    },count:None,
+                },
+                wgpu::BindGroupLayoutEntry {
                     binding: 2,
                     visibility: wgpu::ShaderStages::FRAGMENT,
                     ty: wgpu::BindingType::Buffer {
@@ -273,7 +323,7 @@ impl PostFx {
             ],
         });
 
-        let bg = Self::make_bg(device, &bgl, &color_view, &sampler_linear, &ubuf);
+        let bg = Self::make_bg(device, &bgl, &color_view, &depth_view, &sampler_nearest, &ubuf);
 
         let shader = device.create_shader_module(wgpu::ShaderModuleDescriptor {
             label: Some("post_shader"),
@@ -327,7 +377,7 @@ impl PostFx {
     }
 
     fn calc_size(win_w: u32, win_h: u32, preset: VisualPreset) -> (u32, u32) {
-        let s = preset.scale();
+        let s = if preset == VisualPreset::Manuscript { (432.0 / win_h.max(1) as f32).min(1.0) } else { preset.scale() };
         (
             ((win_w as f32 * s).round() as u32).max(64),
             ((win_h as f32 * s).round() as u32).max(64),
@@ -365,7 +415,7 @@ impl PostFx {
             sample_count: 1,
             dimension: wgpu::TextureDimension::D2,
             format: wgpu::TextureFormat::Depth24Plus,
-            usage: wgpu::TextureUsages::RENDER_ATTACHMENT,
+            usage: wgpu::TextureUsages::RENDER_ATTACHMENT | wgpu::TextureUsages::TEXTURE_BINDING,
             view_formats: &[],
         });
         (
@@ -378,6 +428,7 @@ impl PostFx {
         device: &wgpu::Device,
         bgl: &wgpu::BindGroupLayout,
         view: &wgpu::TextureView,
+        depth: &wgpu::TextureView,
         sampler: &wgpu::Sampler,
         ubuf: &wgpu::Buffer,
     ) -> wgpu::BindGroup {
@@ -393,6 +444,7 @@ impl PostFx {
                     binding: 1,
                     resource: wgpu::BindingResource::Sampler(sampler),
                 },
+                wgpu::BindGroupEntry {binding:3,resource:wgpu::BindingResource::TextureView(depth)},
                 wgpu::BindGroupEntry {
                     binding: 2,
                     resource: ubuf.as_entire_binding(),
@@ -416,7 +468,7 @@ impl PostFx {
         } else {
             &self.sampler_nearest
         };
-        self.bg = Self::make_bg(device, &self.bgl, &self.color_view, sampler, &self.ubuf);
+        self.bg = Self::make_bg(device, &self.bgl, &self.color_view, &self.depth_view, sampler, &self.ubuf);
         queue.write_buffer(
             &self.ubuf,
             0,
@@ -424,12 +476,14 @@ impl PostFx {
                 texel: [1.0 / ow as f32, 1.0 / oh as f32],
                 mode: self.preset.mode_id(),
                 ripple_count: 0,
+                portal_depth:[[0.0;4];2],
+                portals: [[0.0;4];8],
                 ripples: [[0.0; 4]; 4],
             }),
         );
     }
 
-    pub fn update_ripples(&self, queue: &wgpu::Queue, ripples: &[[f32; 4]]) {
+    pub fn update_ripples(&self, queue: &wgpu::Queue, ripples: &[[f32; 4]], portals: [[f32;4];8], portal_depth:[[f32;4];2]) {
         let mut arr = [[0.0_f32; 4]; 4];
         let count = ripples.len().min(4);
         arr[..count].copy_from_slice(&ripples[..count]);
@@ -440,6 +494,7 @@ impl PostFx {
                 texel: [1.0 / self.offscreen_w as f32, 1.0 / self.offscreen_h as f32],
                 mode: self.preset.mode_id(),
                 ripple_count: count as u32,
+                portals, portal_depth,
                 ripples: arr,
             }),
         );

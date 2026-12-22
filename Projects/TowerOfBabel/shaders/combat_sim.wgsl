@@ -7,7 +7,7 @@ const GRID_ORIGIN: i32 = -128;
 
 const HASH_DIM: u32 = 128u;
 const HASH_CELL_SIZE: f32 = 2.0;
-const HASH_BIN_CAP: u32 = 64u;
+
 
 const HP_FIXED_SCALE: f32 = 100.0;
 const PROJ_GRAVITY: f32 = 14.0;
@@ -141,23 +141,9 @@ fn count_neighbors(wx: f32, wz: f32) -> u32 {
                 continue;
             }
             let cell = u32(hz) * sim.hash_dim + u32(hx);
-            let cnt = min(hash_counts[cell], HASH_BIN_CAP);
-            for (var k: u32 = 0u; k < cnt; k = k + 1u) {
-                let oid = hash_bins[cell * HASH_BIN_CAP + k];
-                if (oid >= sim.max_books) {
-                    continue;
-                }
-                let ob = books[oid];
-                let oflags = ob.color_flags.y;
-                if ((oflags & BOOK_FLAG_ALIVE) == 0u || (oflags & BOOK_FLAG_FALLING) != 0u) {
-                    continue;
-                }
-                let dx = ob.pos_yaw.x - wx;
-                let dz = ob.pos_yaw.z - wz;
-                if (dx * dx + dz * dz < 5.0) {
-                    n = n + 1u;
-                }
-            }
+            // A weighted density stencil keeps clump targeting linear in swarm size.
+            let weight=select(1u,4u,ox==0 && oz==0);
+            n += hash_counts[cell]*weight;
         }
     }
     return n;
@@ -171,20 +157,30 @@ fn step_towers(@builtin(global_invocation_id) gid: vec3<u32>) {
     }
 
     var t = towers[tid];
+    t.ammo_aim.x = min(t.ammo_aim.x, t.ammo_aim.y);
     let t_type = t.flags.x;
-    // 2 = Press (binds pages on CPU/pages_sim), 6+ = Relay Portal (non-combat)
+    // Press damage belongs exclusively to the returning needle. Relays supply reload speed.
     if (t_type == 2u || t_type >= 6u) {
         return;
     }
 
     let dt = clamp(sim.dt, 0.0, 0.05);
-    t.stats.w = max(0.0, t.stats.w - dt);
+    let relay=(t.flags.z & 32u)!=0u;
+    let empty=t.ammo_aim.x<0.05;
+    t.stats.w=max(0.0,t.stats.w-dt*select(1.0,1.35,relay && empty));
+    if (t_type==0u) {
+        t.ammo_aim.z=fract(t.ammo_aim.z+dt*(0.28+min(1.0,t.stats.w*t.stats.y)*1.35));
+    }
+    if (t_type==4u) { t.ammo_aim.z=max(0.0,t.ammo_aim.z-dt*3.0); }
+    if(empty && t.stats.w<=0.0){t.ammo_aim.x=t.ammo_aim.y;}
 
     if (sim.active_combat == 0u) {
         towers[tid] = t;
         return;
     }
 
+    // No retargeting work until this tower can fire again.
+    if (t.stats.w>0.0) { towers[tid]=t; return; }
     let wx = t.pos_range.x;
     let wy = t.pos_range.y;
     let wz = t.pos_range.z;
@@ -193,7 +189,7 @@ fn step_towers(@builtin(global_invocation_id) gid: vec3<u32>) {
     let target_mode = t.flags.y;
     let story_flags = t.flags.z;
     let anti_air = (story_flags & STORY_FLAG_ANTI_AIR) != 0u;
-    let extra_shots = t.flags.w;
+    let extra_shots = t.flags.w & 255u;
 
     var best_idx = array<u32, 4>(0u, 0u, 0u, 0u);
     var best_score = array<f32, 4>(-1e30, -1e30, -1e30, -1e30);
@@ -210,9 +206,9 @@ fn step_towers(@builtin(global_invocation_id) gid: vec3<u32>) {
     for (var hz: i32 = min_hz; hz <= max_hz; hz = hz + 1) {
         for (var hx: i32 = min_hx; hx <= max_hx; hx = hx + 1) {
             let cell = u32(hz) * sim.hash_dim + u32(hx);
-            let cnt = min(hash_counts[cell], HASH_BIN_CAP);
+            let cnt = hash_counts[cell];
             for (var k: u32 = 0u; k < cnt; k = k + 1u) {
-                let bid = hash_bins[cell * HASH_BIN_CAP + k];
+                let bid = hash_bins[hash_counts[cell + 16384u] + k];
                 if (bid >= sim.max_books) {
                     continue;
                 }
@@ -272,14 +268,9 @@ fn step_towers(@builtin(global_invocation_id) gid: vec3<u32>) {
 
     let primary_id = best_idx[0];
     let primary = books[primary_id];
-    t.ammo_aim.z = atan2(primary.pos_yaw.x - wx, primary.pos_yaw.z - wz);
+    if(t_type!=0u && t_type!=4u){ t.ammo_aim.z = atan2(primary.pos_yaw.x - wx, primary.pos_yaw.z - wz); }
 
     // Wait on cooldown / magazine reload pause
-    if (t.stats.w > 0.0) {
-        towers[tid] = t;
-        return;
-    }
-
     let damage = max(0.0, t.stats.x);
     let fire_rate = max(0.18, t.stats.y);
     let knockback = max(0.0, t.stats.z);
@@ -287,9 +278,10 @@ fn step_towers(@builtin(global_invocation_id) gid: vec3<u32>) {
 
     // Type 4: Brass Lamp (continuous beam DPS via atomicSub + ignite)
     if (t_type == 4u) {
+        t.ammo_aim.z=1.0;
         t.ammo_aim.x = max(0.0, t.ammo_aim.x - dt * 1.1);
         if (t.ammo_aim.x <= 0.05) {
-            t.ammo_aim.x = max(1.0, t.ammo_aim.y);
+            t.ammo_aim.x = 0.0;
             t.stats.w = 1.4;
         }
         let wet_mod = select(1.15, 0.45, primary.wet_flash_hp.x > 0.0);
@@ -310,7 +302,7 @@ fn step_towers(@builtin(global_invocation_id) gid: vec3<u32>) {
     t.ammo_aim.x = max(0.0, t.ammo_aim.x - 1.0);
     t.stats.w = 1.0 / fire_rate;
     if (t.ammo_aim.x < 1.0) {
-        t.ammo_aim.x = max(1.0, t.ammo_aim.y);
+        t.ammo_aim.x = 0.0;
         t.stats.w = max(t.stats.w, 1.4);
     }
 
@@ -352,9 +344,9 @@ fn step_towers(@builtin(global_invocation_id) gid: vec3<u32>) {
         for (var hz: i32 = min_sz; hz <= max_sz; hz = hz + 1) {
             for (var hx: i32 = min_sx; hx <= max_sx; hx = hx + 1) {
                 let cell = u32(hz) * sim.hash_dim + u32(hx);
-                let cnt = min(hash_counts[cell], HASH_BIN_CAP);
+                let cnt = hash_counts[cell];
                 for (var k: u32 = 0u; k < cnt; k = k + 1u) {
-                    let bid = hash_bins[cell * HASH_BIN_CAP + k];
+                    let bid = hash_bins[hash_counts[cell + 16384u] + k];
                     if (bid >= sim.max_books) {
                         continue;
                     }
@@ -475,6 +467,7 @@ fn step_towers(@builtin(global_invocation_id) gid: vec3<u32>) {
 }
 
 // === STAGE: STEP_PROJECTILES ===
+@group(0) @binding(8) var<storage, read_write> gauges: array<atomic<u32>>;
 @group(0) @binding(0) var<uniform> sim: SimParams;
 @group(0) @binding(1) var<storage, read_write> projectiles: array<GpuProjectile>;
 @group(0) @binding(2) var<storage, read_write> books: array<GpuBook>;
@@ -578,9 +571,9 @@ fn trigger_explode_aoe(wx: f32, wz: f32, radius: f32, base_dmg: f32, kb: f32, up
     for (var hz: i32 = min_hz; hz <= max_hz; hz = hz + 1) {
         for (var hx: i32 = min_hx; hx <= max_hx; hx = hx + 1) {
             let cell = u32(hz) * sim.hash_dim + u32(hx);
-            let cnt = min(hash_counts[cell], HASH_BIN_CAP);
+            let cnt = hash_counts[cell];
             for (var k: u32 = 0u; k < cnt; k = k + 1u) {
-                let bid = hash_bins[cell * HASH_BIN_CAP + k];
+                let bid = hash_bins[hash_counts[cell + 16384u] + k];
                 if (bid >= sim.max_books) {
                     continue;
                 }
@@ -604,6 +597,7 @@ fn trigger_explode_aoe(wx: f32, wz: f32, radius: f32, base_dmg: f32, kb: f32, up
                 let nx = select(1.0, dx * inv_d, dist > 0.05);
                 let nz = select(0.0, dz * inv_d, dist > 0.05);
 
+                b.color_flags.y |= 1u<<20u; // explicit knockback permits ring-out
                 b.vel_phase.x += nx * kb * falloff * inv_mass;
                 b.vel_phase.y += up_boost * falloff * inv_mass;
                 b.vel_phase.z += nz * kb * falloff * inv_mass;
@@ -626,6 +620,7 @@ fn step_projectiles(@builtin(global_invocation_id) gid: vec3<u32>) {
 
     var p = projectiles[pid];
     let kind = p.proj_meta.x;
+    if (kind != 0u) { atomicAdd(&gauges[6],1u); }
     if (kind == PROJ_KIND_DEAD) {
         return;
     }
@@ -640,6 +635,7 @@ fn step_projectiles(@builtin(global_invocation_id) gid: vec3<u32>) {
         if (bid < sim.max_books && (books[bid].color_flags.y & BOOK_FLAG_ALIVE) != 0u) {
             var b = books[bid];
             let inv_mass = 1.0 / max(b.scale_mass.w, 0.5);
+            b.color_flags.y |= 1u<<20u; // explicit knockback permits ring-out
             b.vel_phase.x += p.vel_dmg.x * inv_mass;
             b.vel_phase.y += p.vel_dmg.y * inv_mass;
             b.vel_phase.z += p.vel_dmg.z * inv_mass;
@@ -725,6 +721,7 @@ fn step_projectiles(@builtin(global_invocation_id) gid: vec3<u32>) {
             let dir_x = p.vel_dmg.x / hlen;
             let dir_z = p.vel_dmg.z / hlen;
 
+            b.color_flags.y |= 1u<<20u; // explicit knockback permits ring-out
             b.vel_phase.x += dir_x * kb * inv_mass;
             b.vel_phase.y += 1.2 * inv_mass;
             b.vel_phase.z += dir_z * kb * inv_mass;
@@ -854,9 +851,9 @@ fn step_projectiles(@builtin(global_invocation_id) gid: vec3<u32>) {
         for (var hz: i32 = min_hz; hz <= max_hz; hz = hz + 1) {
             for (var hx: i32 = min_hx; hx <= max_hx; hx = hx + 1) {
                 let cell = u32(hz) * sim.hash_dim + u32(hx);
-                let cnt = min(hash_counts[cell], HASH_BIN_CAP);
+                let cnt = hash_counts[cell];
                 for (var k: u32 = 0u; k < cnt; k = k + 1u) {
-                    let bid = hash_bins[cell * HASH_BIN_CAP + k];
+                    let bid = hash_bins[hash_counts[cell + 16384u] + k];
                     if (bid >= sim.max_books) {
                         continue;
                     }
@@ -882,6 +879,7 @@ fn step_projectiles(@builtin(global_invocation_id) gid: vec3<u32>) {
                         let inv_d = 1.0 / max(dist, 0.05);
                         let nx = select(0.0, dx * inv_d, dist > 0.05);
                         let nz = select(0.0, dz * inv_d, dist > 0.05);
+                        b.color_flags.y |= 1u<<20u; // explicit knockback permits ring-out
                         b.vel_phase.x += nx * kb * inv_mass;
                         b.vel_phase.y += 1.6 * inv_mass;
                         b.vel_phase.z += nz * kb * inv_mass;

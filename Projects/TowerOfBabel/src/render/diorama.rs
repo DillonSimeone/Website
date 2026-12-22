@@ -103,7 +103,12 @@ pub struct SpawnOrb {
     pub color: [f32; 4],
 }
 
+struct PaperBurst { origin:[f32;3], age:f32, sheets:usize }
+
 pub struct VfxSystem {
+    pub stains:[[f32;4];256],
+    bursts: Vec<PaperBurst>,
+    clusters: [(f32,u32,[f32;3]);256],
     pub sparks: Vec<SparkParticle>,
     pub rings: Vec<RingVfx>,
     pub screen_ripples: Vec<ScreenRipple>,
@@ -117,6 +122,9 @@ pub struct VfxSystem {
 impl VfxSystem {
     pub fn new(seed: u32) -> Self {
         Self {
+            stains:[[0.0;4];256],
+            bursts: Vec::new(),
+            clusters: [(-2.0,0,[0.0;3]);256],
             sparks: Vec::with_capacity(180),
             rings: Vec::with_capacity(64),
             screen_ripples: Vec::with_capacity(8),
@@ -125,6 +133,30 @@ impl VfxSystem {
             spawn_orbs: Vec::with_capacity(32),
             shake_trauma: 0.0,
             rng: Mulberry32::new(seed ^ 0x517c_c1b7),
+        }
+    }
+
+    pub fn record_deaths(&mut self, index: usize, pos: [f32; 3], count: u32, time: f32) {
+        let (since, n, last) = &mut self.clusters[index];
+        if time - *since > 1.0 || (last[0]-pos[0]).hypot(last[2]-pos[2])>2.9 {
+            *since = time;
+            *n = 0;
+            *last = pos;
+        }
+        let previous = *n;
+        *n += count;
+        self.stains[index]=[pos[0],pos[2],time,(0.62+(*n as f32).sqrt()*0.09).min(1.0)];
+        if previous==0 && self.bursts.len()<48 {
+            self.bursts.push(PaperBurst{origin:pos,age:0.0,sheets:0});
+        }
+        if previous < 4 && *n >= 4 && self.bursts.len() < 64 {
+            let sheets = (*n as usize + 6).min(20);
+            self.bursts.push(PaperBurst {
+                origin: pos,
+                age: 0.0,
+                sheets,
+            });
+            self.spawn_ring(pos[0], pos[1], pos[2], 2.6, hex_rgba(0xe2bd79, 0.75), 0.44);
         }
     }
 
@@ -237,6 +269,7 @@ impl VfxSystem {
     }
 
     pub fn update(&mut self, dt: f32) {
+        self.bursts.retain_mut(|b| { b.age+=dt; b.age<1.0 });
         let mut s = self.sparks.len();
         while s > 0 {
             s -= 1;
@@ -466,10 +499,17 @@ pub struct PendingTilePreview<'a> {
     pub hovered_slot: Option<FrontierSlot>,
 }
 
+pub fn relay_mouth(world: &World, tower: &Tower, time: f32) -> [f32;3] {
+    let a = tower.id as f32 * 2.39996 + time * 0.48;
+    [world.heart_x+a.cos()*3.0, world.get_height_at(world.heart_x,world.heart_z)+2.0+
+        (tower.id % world.great_book.tier.max(1)) as f32 * 1.4, world.heart_z+a.sin()*3.0]
+}
+
 pub fn gather_dynamic_instances(
     world: &World,
     towers: &[Tower],
     _stories: &[StoryFragment],
+    health: f32,
     vfx: &VfxSystem,
     time: f32,
     hover_build: Option<(i32, i32, TowerTypeId, bool)>,
@@ -533,7 +573,7 @@ pub fn gather_dynamic_instances(
         gy + 1.28 + gb_y_off,
         hz - rumble * 0.7,
         world.great_book.tier.max(1),
-        time,
+        time, health,
     );
 
     // 2. Frontier Spawn Portals
@@ -567,9 +607,27 @@ pub fn gather_dynamic_instances(
         push_styled_inst(&mut out.boxes, max, [t.wx, t.wy + 0.17, t.wz], [1.60, 0.34, 1.60], 0.0, 0.0, 0.0, 0.0, 1.0, dark_oak_t);
         push_styled_inst(&mut out.boxes, max, [t.wx, t.wy + 0.36, t.wz], [1.64, 0.08, 1.64], 0.0, 0.0, 0.0, 0.05, 5.0, brass);
 
+        if t.spec.is_relay {
+            let mouth = relay_mouth(world,t,time);
+            // A solid backing sphere would occlude its own depth-tested lens.
+            if towers.iter().filter(|r|r.spec.is_relay).take(4).all(|r|r.id!=t.id) {
+                push_styled_inst(&mut out.spheres,max,mouth,[1.12,1.36,1.12],time,0.0,0.0,0.28,4.0,hex_rgba(0x982ddb,1.0));
+            }
+            push_inst(&mut out.rings,max,mouth,[0.85,0.07,0.85],time,1.2,0.0,0.6,brass);
+        }
         for (idx, st) in t.story_slots.iter().enumerate() {
             if let Some(story) = st {
-                push_inst(&mut out.spheres, max, [t.wx + (idx as f32 - 1.0) * 0.42, t.wy + 0.48, t.wz + 0.76], [0.24, 0.24, 0.24], time * 2.0, 0.0, 0.0, 0.85, hex_rgba(story.color_hex, 1.0));
+                let tint=hex_rgba(story.color_hex,1.0);
+                let angle=time*0.82+t.id as f32;
+                match idx {
+                    0=>push_inst(&mut out.rings,max,[t.wx,t.wy+0.48,t.wz],[1.12,0.09,1.12],angle,0.0,0.0,0.42,tint),
+                    1=>for sign in [-1.0,1.0] {
+                        push_styled_inst(&mut out.cyls,max,[t.wx+sign*0.84,t.wy+0.94,t.wz],[0.18,1.04,0.18],angle,0.0,0.0,0.24,5.0,tint);
+                    },
+                    2=>push_inst(&mut out.cones,max,[t.wx,t.wy+3.32,t.wz],[0.48,0.56,0.48],angle,0.0,0.0,0.56,tint),
+                    3=>push_inst(&mut out.boxes,max,[t.wx+angle.cos(),t.wy+1.72,t.wz+angle.sin()],[0.34,0.42,0.08],-angle,0.18,0.0,0.4,tint),
+                    _=>push_inst(&mut out.spheres,max,[t.wx,t.wy+0.62,t.wz+0.84],[0.30,0.30,0.18],0.0,0.0,0.0,0.85,tint),
+                }
             }
         }
 
@@ -606,6 +664,32 @@ pub fn gather_dynamic_instances(
         }
     }
 
+    // Bounded regional paper plumes. These are decoration, never harvestable currency.
+    for burst in &vfx.bursts {
+        let [x,y,z]=burst.origin;
+        // A sharp ink crown on every death, followed by heavier paper plumes for chains.
+        if burst.age<0.55 {
+            let t=burst.age/0.55;
+            for i in 0..if burst.sheets==0 {7} else {13} {
+                let a=i as f32*2.4+x;
+                let r=t*(1.1+0.38*a.sin());
+                let h=t*(5.2+1.5*(a*3.1).cos()-5.5*t);
+                let size=(1.0-t)*0.23;
+                push_inst(&mut out.spheres,max,[x+a.cos()*r,y+h,z+a.sin()*r],
+                    [size,2.3*size,size],-a,0.0,0.8-t,0.0,hex_rgba(0x240e3a,1.0));
+            }
+        }
+        for i in 0..burst.sheets {
+            let f=i as f32;
+            let t=(burst.age-f*0.007).max(0.0);
+            let a=f*2.4+t*3.8;
+            let r=t*(2.2+(f*1.3).sin());
+            let scale=(1.0-t)*0.52;
+            let tint=if i%5==0 {0x84272c} else {0xe8c990};
+            push_inst(&mut out.boxes,max,[x+a.cos()*r,y+t*(8.0+f.sin()-8.6*t),z+a.sin()*r],
+                [scale,0.025,scale*1.36],a,t*11.0,f,0.08,hex_rgba(tint,1.0));
+        }
+    }
     // 4. VFX Sparks & Rings
     let spark_col = hex_rgba(0xffe999, 1.0);
     for sp in &vfx.sparks {
@@ -630,7 +714,16 @@ pub fn gather_dynamic_instances(
             c.start[2] + (dz / d_len) * 1.45,
         ];
         let hover_pos = [c.target[0], c.target[1] + 2.4, c.target[2]];
-        let (pos, yaw) = if p < 0.25 {
+        let relay = towers.iter().find(|t| t.spec.is_relay &&
+            (t.wx-c.target[0]).hypot(t.wz-c.target[2])<=t.stats.range);
+        let (pos, yaw) = if let Some(r) = relay {
+            let entry = relay_mouth(world,r,time);
+            let exit = [r.wx,r.wy+1.8,r.wz];
+            let progress = 1.0-(1.0-p).abs();
+            let (a,b,f) = if progress<0.28 {(c.start,entry,progress/0.28)}
+                else {(exit,hover_pos,((progress-0.28)/0.54).min(1.0))};
+            (std::array::from_fn(|i| a[i]+(b[i]-a[i])*f), (b[0]-a[0]).atan2(b[2]-a[2]))
+        } else if p < 0.25 {
             let t = p / 0.25;
             (
                 [
@@ -839,6 +932,7 @@ pub fn push_great_book_spire(
     hz: f32,
     tiers: u32,
     time: f32,
+    health: f32,
 ) {
     let oak = hex_rgba(0x704528, 1.0);
     let dark_oak = hex_rgba(0x452817, 1.0);
@@ -1006,7 +1100,7 @@ pub fn push_great_book_spire(
         );
         let plx = side * (0.07 + 0.52 * flap.cos());
         let ply = spine_y + 0.10 + 0.52 * flap.sin();
-        push_inst(
+        push_styled_inst(
             &mut out.boxes,
             max,
             [hx + cy_s * plx, ply, hz - sy_s * plx],
@@ -1014,7 +1108,8 @@ pub fn push_great_book_spire(
             sum_yaw,
             0.0,
             side * flap,
-            0.18,
+            0.04,
+            8.0 + health.clamp(0.0, 1.0) + if side > 0.0 { 2.0 } else { 0.0 },
             cream,
         );
     }
@@ -1411,6 +1506,34 @@ fn fs_main(in: VsOut) -> @location(0) vec4<f32> {
         spec_pow = 42.0;
         spec_str = 0.78;
         metalness = 0.82;
+    } else if (in.style_id >= 7.9) {
+        // Local coordinates follow the two hinged leaves, including through the page flap.
+        let right = step(9.5,in.style_id);
+        let ink = clamp(in.style_id-8.0-2.0*right,0.0,1.0);
+        let uv = in.local_pos.xz+0.5;
+        let edge = min(uv,1.0-uv);
+        let seam = select(edge.x,0.24,abs(uv.x-right)<0.5);
+        base = vec3<f32>(0.91,0.72,0.39)*(0.68+0.32*smoothstep(0.0,0.14,seam));
+        if (in.local_pos.y > 0.49) {
+            let cell = (uv-0.12)/0.76*vec2<f32>(13.0,10.0);
+            let row = floor(cell.y);
+            let glyph = floor(cell.x);
+            let bit = floor(fract(cell)*vec2<f32>(4.0,6.0));
+            let hash = u32(max(glyph+row*17.0+right*181.0+17.0,1.0))*2654435761u;
+            let stroke = ((hash >> u32(bit.x+bit.y*4.0))&1u)!=0u || bit.y==3.0;
+            let border = min(edge.x,edge.y);
+            if (abs(border-0.065)<0.014) {base=vec3<f32>(0.52,0.12,0.028);}
+            if (row>=0.0 && row<10.0 && glyph>=0.0 && glyph<13.0-floor(fract(row*0.732)*3.0)
+                && row+10.0*right < ceil(ink*20.0)) {
+                let initial = glyph<3.0 && row<2.0;
+                let mark = select(stroke && bit.x<3.0 && bit.y<5.0,
+                    abs(length((cell-vec2<f32>(1.5,1.0))*vec2<f32>(0.65,1.0))-0.65)<0.25,initial);
+                if (mark) {
+                    base=select(vec3<f32>(0.025,0.009,0.012),vec3<f32>(0.55,0.018,0.008),initial || row==0.0);
+                    extra_em+=select(0.0,0.42,initial);
+                }
+            }
+        }
     } else if (in.style_id > 5.5) {
         let shimmer = 0.5 + 0.5 * sin(u.time_pad.x * 3.6 + in.local_pos.y * 12.0);
         base = mix(base, vec3<f32>(0.72, 0.94, 1.0), fres * 0.65 + shimmer * 0.12);

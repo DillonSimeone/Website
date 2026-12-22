@@ -137,6 +137,7 @@ dependencies = [
  "egui-wgpu",
  "egui-winit",
  "image",
+ "naga",
  "pollster",
  "wgpu",
  "winit",

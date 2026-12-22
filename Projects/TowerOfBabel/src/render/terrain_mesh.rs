@@ -245,6 +245,7 @@ struct Uniforms {
     time_pad: vec4<f32>,
     cam_pos: vec4<f32>,
     rise_chunks: array<vec4<f32>, 4>,
+    stains: array<vec4<f32>,256>,
 };
 @group(0) @binding(0) var<uniform> u: Uniforms;
 
@@ -366,6 +367,24 @@ fn fs_main(in: VsOut) -> @location(0) vec4<f32> {
     if (in.rise_alpha < 0.02) {
         discard;
     }
-    return vec4<f32>(lit, in.rise_alpha);
+    // Read four nearby buckets, independent of how many books died this wave.
+    var wet=0.0;
+    let cell=vec2<i32>(floor(wp.xz*0.5-0.5));
+    for(var j=0;j<2;j++){
+        for(var i=0;i<2;i++){
+            let key=(cell+vec2<i32>(i,j)) & vec2<i32>(15);
+            let stain=u.stains[key.y*16+key.x];
+            let age=u.time_pad.x-stain.z;
+            let d=wp.xz-stain.xy;
+            if (stain.w<=0.0 || age>11.0 || dot(d,d)>1.0){continue;}
+            let p=d/max(0.06,stain.w*smoothstep(-0.02,0.19,age));
+            let noisy=length(p)+vnoise(p*5.4)*0.61;
+            let body=1.0-smoothstep(1.03,1.12,noisy);
+            let spray=step(0.77,vnoise(p*9.0))*step(length(p),1.55);
+            wet=max(wet,max(body,spray)*(1.0-smoothstep(6.0,11.0,age)));
+        }
+    }
+    let ink=vec3<f32>(0.021,0.006,0.048)+vec3<f32>(0.075,0.015,0.088)*step(0.73,vnoise(wp.xz*6.0));
+    return vec4<f32>(mix(lit,ink,wet*is_top), in.rise_alpha);
 }
 "#;

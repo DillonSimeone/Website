@@ -189,7 +189,7 @@ pub fn compute_tower_stats(
     spec: TowerSpec,
     tier: u8,
     biome: BiomeSpec,
-    story_slots: &[Option<StoryFragment>; 3],
+    story_slots: &crate::sim::stories::Verses,
 ) -> ComputedTowerStats {
     let boost = compute_height_boost(tier);
     let compiled = compile_tower_stories(story_slots);
@@ -219,6 +219,7 @@ pub fn compute_tower_stats(
 pub const PAGES_PER_BOUND_STORY: u32 = 70;
 
 pub struct Tower {
+    pub gpu_slot: usize,
     pub id: u32,
     pub type_id: TowerTypeId,
     pub spec: TowerSpec,
@@ -231,18 +232,19 @@ pub struct Tower {
     pub tier: u8,
     pub spent: u32,
     pub sell_value: u32,
-    pub story_slots: [Option<StoryFragment>; 3],
+    pub story_slots: crate::sim::stories::Verses,
     pub stats: ComputedTowerStats,
     pub target_mode: TargetMode,
     pub aim_yaw: f32,
     pub bind_progress: u32,
+    pub hold_harvest: bool,
     pub rise_anim: f32,
     pub sold: bool,
 }
 
 impl Tower {
     pub fn to_gpu_tower(&self) -> GpuTower {
-        let mut sflags = 0u32;
+        let mut sflags = if self.hold_harvest {64u32} else {0u32};
         if self.stats.anti_air {
             sflags |= STORY_FLAG_ANTI_AIR;
         }
@@ -291,7 +293,7 @@ impl Tower {
                 type_u32,
                 mode_u32,
                 sflags,
-                self.stats.compiled.extra_shots,
+                (self.id << 8) | self.stats.compiled.extra_shots.min(255),
             ],
         }
     }
@@ -332,16 +334,18 @@ impl TowerManager {
         gz: i32,
         actual_cost: Option<u32>,
     ) -> Option<u32> {
-        if !world.can_build_at_cell(gx, gz) {
+        if !world.can_build_at_cell(gx, gz) || world.great_book.tier < tower_spec(type_id).unlock_tier {
             return None;
         }
+        let gpu_slot = (0..crate::gpu::types::MAX_GPU_TOWERS as usize)
+            .find(|slot| self.towers.iter().all(|t| t.gpu_slot != *slot))?;
         let spec = tower_spec(type_id);
         let (wx, wz) = World::cell_to_world(gx, gz);
         let wy = world.get_height_at(wx, wz);
         let tier = world.get_elevation_tier_at_cell(gx, gz);
         let biome = world.get_biome_at_cell(gx, gz);
         let is_nexus = world.get_cell(gx, gz).is_some_and(|c| c.is_nexus);
-        let story_slots = [None, None, None];
+        let story_slots = [None;5];
         let mut stats = compute_tower_stats(spec, tier, biome, &story_slots);
         if is_nexus {
             stats.range *= 1.15;
@@ -353,6 +357,7 @@ impl TowerManager {
 
         world.set_occupied(gx, gz, true);
         self.towers.push(Tower {
+            gpu_slot,
             id,
             type_id,
             spec,
@@ -370,6 +375,7 @@ impl TowerManager {
             target_mode: TargetMode::First,
             aim_yaw: 0.0,
             bind_progress: 0,
+            hold_harvest: false,
             rise_anim: 1.0,
             sold: false,
         });
@@ -379,16 +385,22 @@ impl TowerManager {
 
     pub fn preview_tower_stats(
         &self,
+        world: &World,
         tower_idx: usize,
         slot_idx: usize,
         candidate: Option<StoryFragment>,
     ) -> Option<ComputedTowerStats> {
         let t = self.towers.get(tower_idx)?;
         let mut simulated = t.story_slots;
-        if slot_idx < 3 {
+        if slot_idx < simulated.len() {
             simulated[slot_idx] = candidate;
         }
-        Some(compute_tower_stats(t.spec, t.tier, t.biome, &simulated))
+        let mut after = compute_tower_stats(t.spec, t.tier, t.biome, &simulated);
+        if world.get_cell(t.gx, t.gz).is_some_and(|c| c.is_nexus) {
+            after.range *= 1.15;
+            after.fire_rate *= 1.15;
+        }
+        Some(after)
     }
 
     pub fn inscribe_story(
@@ -399,12 +411,14 @@ impl TowerManager {
         story: StoryFragment,
     ) -> Option<StoryFragment> {
         let t = self.towers.get_mut(tower_idx)?;
-        if t.spec.is_relay || slot_idx >= 3 {
+        if !crate::sim::stories::is_story_compatible(story.arch_id, t.type_id)
+            || !crate::sim::stories::fits(&t.story_slots, slot_idx, story)
+        {
             return None;
         }
         let replaced = t.story_slots[slot_idx];
         if let Some(old) = replaced {
-            t.spent = t.spent.saturating_sub(old.cost).max(t.spec.cost);
+            t.spent = t.spent.saturating_sub(old.cost);
         }
         t.story_slots[slot_idx] = Some(story);
         t.spent += story.cost;
@@ -413,13 +427,24 @@ impl TowerManager {
         replaced
     }
 
+    pub fn move_verse(&mut self, world: &World, index: usize, slot: usize) {
+        let Some(t) = self.towers.get_mut(index) else { return };
+        if slot == 0 || slot >= t.story_slots.len() {
+            return;
+        }
+        t.story_slots.swap(slot, slot - 1);
+        Self::refresh_stats(t, world);
+        self.dirty = true;
+    }
+
     pub fn erase_story(&mut self, world: &World, tower_idx: usize, slot_idx: usize) -> Option<StoryFragment> {
         let t = self.towers.get_mut(tower_idx)?;
-        if slot_idx >= 3 {
+        if slot_idx >= t.story_slots.len() {
             return None;
         }
         let removed = t.story_slots[slot_idx].take()?;
-        t.spent = t.spent.saturating_sub(removed.cost).max(t.spec.cost);
+        t.story_slots[slot_idx..].rotate_left(1);
+        t.spent = t.spent.saturating_sub(removed.cost);
         Self::refresh_stats(t, world);
         self.dirty = true;
         Some(removed)
@@ -459,8 +484,52 @@ impl TowerManager {
         out.clear();
         for t in &self.towers {
             if !t.sold {
-                out.push(t.to_gpu_tower());
+                while out.len() <= t.gpu_slot {
+                    let mut empty = t.to_gpu_tower();
+                    empty.flags = [255, 0, 0, 0];
+                    out.push(empty);
+                }
+                let mut config = t.to_gpu_tower();
+                if self.towers.iter().any(|r| r.spec.is_relay && (r.wx-t.wx).hypot(r.wz-t.wz)<=r.stats.range) {
+                    config.flags[2] |= 32;
+                }
+                out[t.gpu_slot] = config;
             }
         }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::sim::rng::Mulberry32;
+
+    #[test]
+    fn selling_another_tower_preserves_press_slot_and_generation() {
+        let mut world = World::new(1337, &mut Mulberry32::new(1));
+        let mut manager = TowerManager::new();
+        let sites: Vec<_> = world
+            .cells
+            .keys()
+            .copied()
+            .filter(|&(x, z)| world.can_build_at_cell(x, z))
+            .take(2)
+            .collect();
+        for &(x, z) in &sites {
+            manager.place_tower(&mut world, TowerTypeId::Press, x, z, None).unwrap();
+        }
+        let original = manager.towers[0].id;
+        let keep = manager.towers[1].id;
+        manager.sell_tower(&mut world, 0);
+        let mut gpu = Vec::new();
+        manager.collect_gpu_towers(&mut gpu);
+        assert_eq!(gpu[0].flags[0], 255);
+        assert_eq!(gpu[1].flags[3] >> 8, keep);
+        manager
+            .place_tower(&mut world, TowerTypeId::Press, sites[0].0, sites[0].1, None)
+            .unwrap();
+        manager.collect_gpu_towers(&mut gpu);
+        assert_ne!(gpu[0].flags[3] >> 8, original);
+        assert_eq!(gpu[1].flags[3] >> 8, keep);
     }
 }
