@@ -2,7 +2,7 @@
 #include <Arduino.h>
 #include <FastLED.h>
 #include <Preferences.h>
-#include <esp_now.h>
+#include "Recovery.h"
 #include "hal/cpu_ll.h"
 #include "driver/dedic_gpio.h"
 #include "DoorbellProtocol.h"
@@ -36,12 +36,11 @@ inline uint16_t myNetworkId   = 0;    // 0 = Unpaired / Discovery Mode
 inline uint8_t  myTriggerArea = 0;    // 0 = All Trigger Areas, 1 = Area 1 (Front Door)...
 inline bool     isPaired      = false;
 inline uint8_t  myMac[6]      = {0};
-inline bool     espNowReady   = false;
 inline unsigned long nextHeartbeatMs = 0;
 
 inline esp_err_t sendEspNowBroadcast(const uint8_t *data, size_t len) {
     if (!espNowReady || data == NULL || len == 0) return ESP_ERR_ESPNOW_NOT_INIT;
-    return esp_now_send(ESPNOW_BROADCAST_MAC, data, len);
+    return sendRadioPacket(ESPNOW_BROADCAST_MAC, data, len);
 }
 
 // ===== FASTLED HARDWARE BUFFER =====

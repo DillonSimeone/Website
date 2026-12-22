@@ -39,7 +39,10 @@ enum DiagEventType : uint8_t {
     DIAG_TRIGGERED        = 0, // Passed debounce and fired ESP-NOW alert
     DIAG_REJECTED_SHORT   = 1, // Crossed threshold, but dropped below before reaching debounceChunks
     DIAG_BLOCKED_COOLDOWN = 2, // Crossed threshold while previous alert was still active/cooling down
-    DIAG_NEAR_MISS        = 3  // Peaked between 80% and 99% of threshold without crossing
+    DIAG_DURATION_RESET   = 4,
+    DIAG_COOLDOWN_RESET   = 5,
+    DIAG_ALERT_LIMIT      = 6,
+    DIAG_NEAR_MISS        = 3, // Peaked between 80% and 99% of threshold without crossing
 };
 
 #define MAX_DIAG_LOGS     40
@@ -53,7 +56,9 @@ struct DiagEventEntry {
     uint16_t peakMad;                    // Highest 3.2ms chunk MAD during event
     uint16_t threshold;                  // Active threshold
     uint16_t durationMs;                 // Total duration of acoustic event in ms
-    uint16_t cooldownRemMs;              // Remaining cooldown ms (if DIAG_BLOCKED_COOLDOWN)
+    uint32_t cooldownRemMs;              // Remaining cooldown ms (if DIAG_BLOCKED_COOLDOWN)
+    int32_t configuredMs;
+    int64_t rejectedMs;
     uint16_t trace[DIAG_TRACE_CHUNKS];   // High-speed 3.2ms chunk-by-chunk oscilloscope trace
 };
 inline DiagEventEntry diagLog[MAX_DIAG_LOGS];
@@ -67,12 +72,16 @@ inline const char* diagTypeToStr(uint8_t type) {
         case DIAG_REJECTED_SHORT:   return "TOO_SHORT";
         case DIAG_BLOCKED_COOLDOWN: return "IN_COOLDOWN";
         case DIAG_NEAR_MISS:        return "NEAR_MISS";
+        case DIAG_DURATION_RESET:   return "DURATION_RESET";
+        case DIAG_COOLDOWN_RESET:   return "COOLDOWN_RESET";
+        case DIAG_ALERT_LIMIT:      return "ALERT_LIMIT";
         default:                    return "UNKNOWN";
     }
 }
 
 inline void recordDiagEvent(uint8_t type, uint16_t peakMad, uint8_t chunksAbove, uint8_t reqChunks,
-                            uint16_t durMs, uint16_t cooldownRemMs, const uint16_t* traceBuf, uint8_t traceLen) {
+                            uint16_t durMs, uint32_t cooldownRemMs, const uint16_t* traceBuf, uint8_t traceLen,
+                            int64_t rejectedMs = 0) {
     DiagEventEntry &e = diagLog[diagLogHead];
     e.timestampMs    = millis();
     e.eventType      = type;
@@ -83,6 +92,8 @@ inline void recordDiagEvent(uint8_t type, uint16_t peakMad, uint8_t chunksAbove,
     e.threshold      = (uint16_t)min(65535, threshold);
     e.durationMs     = durMs;
     e.cooldownRemMs  = cooldownRemMs;
+    e.configuredMs   = duration;
+    e.rejectedMs     = rejectedMs;
     for (int i = 0; i < DIAG_TRACE_CHUNKS; i++) {
         e.trace[i] = (i < e.traceCount && traceBuf) ? traceBuf[i] : 0;
     }

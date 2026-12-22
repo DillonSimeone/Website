@@ -645,6 +645,13 @@ const char LOG_HTML[] PROGMEM = R"rawliteral(<!DOCTYPE html>
           } else if (e.type === 'IN_COOLDOWN') {
             badgeClass = 'badge-warn';
             label = 'COOLDOWN (' + (e.coolMs / 1000).toFixed(1) + 's left)';
+          } else if (e.type === 'DURATION_RESET' || e.type === 'COOLDOWN_RESET') {
+            badgeClass = 'badge-warn';
+            label = (e.type === 'DURATION_RESET' ? 'DURATION RESET' : 'COOLDOWN CLEARED') +
+              ' (' + Number(e.rejectedMs) + ' ms rejected)';
+          } else if (e.type === 'ALERT_LIMIT') {
+            badgeClass = 'badge-warn';
+            label = 'ALERT LIMIT (1s pause after alert)';
           } else if (e.type === 'NEAR_MISS') {
             badgeClass = 'badge-info';
             label = 'NEAR MISS (' + Math.round((e.peak / Math.max(1, e.thresh)) * 100) + '%)';

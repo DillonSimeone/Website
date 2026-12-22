@@ -1,0 +1,34 @@
+<!doctype html>
+<html lang="en">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Facerigger</title>
+<link rel="stylesheet" href="style.css">
+<script type="importmap">{"imports":{"three":"https://cdn.jsdelivr.net/npm/three@0.180.0/build/three.module.js","three/addons/":"https://cdn.jsdelivr.net/npm/three@0.180.0/examples/jsm/"}}</script>
+<header><strong><span>◉‿◉</span> Facerigger</strong><small>LOCAL SESSION</small></header>
+<main>
+<section id="stage">
+<div class="top"><b id="name">Mochi</b><button id="reset">Reset view</button></div>
+<div class="bottom"><small id="state">PREVIEW</small><span>Drag to orbit</span></div>
+</section>
+<aside>
+<h2>Face tracking</h2>
+<div id="feed"><video playsinline muted></video><canvas id="overlay"></canvas><span id="offline">Camera off</span></div>
+<select id="engine" aria-label="Tracker"><option value="fast">MediaPipe · Live</option><option value="glr">MediaPipe + GLR · 729 points</option><option value="gmr">GNM · Q4 WebGPU / CPU · 300 MB</option></select>
+<button id="camera" disabled>Start camera</button>
+<p id="status" role="status">Loading preview…</p>
+<div class="row"><button id="save" disabled>Save GNM frame</button><button id="load">Load JAX fit</button></div>
+<input hidden id="fit" type="file" accept=".json">
+<p>Drop a saved frame onto <code>FitFrame.bat</code> with uv installed. Stop the camera to load the fitted JSON.</p>
+<h2>Avatar</h2>
+<div class="row"><button id="default">Mochi</button><button id="upload">+ Import GLB</button></div>
+<input type="file" hidden id="file" accept=".glb">
+<p id="info">Try a pose or import an OpenXR morph rig.</p>
+<h2>Expression test</h2>
+<div id="sliders"></div>
+</aside>
+</main>
+<script type="module" src="app.js"></script>
+</html>
+
+

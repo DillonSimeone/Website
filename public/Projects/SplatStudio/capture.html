@@ -1,0 +1,56 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Inside the Studio · Universal Music Design</title>
+<link rel="stylesheet" href="studio.css">
+<script defer src="gpu.js"></script>
+<script defer src="renderer.js"></script>
+<script defer src="studio.js"></script>
+</head>
+<body>
+<main aria-label="Universal Music Design studio tour">
+<img id="still" src="view0.webp" alt="Studio with keyboards, patch cables and a mixing desk between two speakers">
+<canvas hidden tabindex="0" aria-label="3D studio. Drag or use arrows to look around. Use WASD to move and plus or minus to zoom.">Studio tour</canvas>
+<header>
+  <div class="brand"><svg width="46" height="44" viewBox="0 0 46 44" aria-hidden="true"><path stroke="currentColor" stroke-width="4" stroke-linecap="round" d="M3 18v8M11 10v24M19 3v38M27 14v16M35 7v30M43 19v6"/></svg>Universal<br>Music Design</div>
+  <button id="about">About UMD <span>↗</span></button>
+</header>
+<footer>
+  <div class="caption"><small>Studio tour &nbsp; / &nbsp; <span id="number">01</span> — 03</small>
+  <h1 aria-live="polite">The studio</h1></div>
+  <div class="bar">
+    <nav aria-label="Camera views">
+      <button aria-pressed="true"><img src="view0.webp" alt="">Room</button>
+      <button aria-pressed="false"><img src="view1.webp" alt="">Synths</button>
+      <button aria-pressed="false"><img src="view2.webp" alt="">Desk</button>
+    </nav>
+    <output>Loading 3D…</output>
+    <div id="controls" hidden>
+      <button id="minus" aria-label="Zoom out">−</button>
+      <button id="plus" aria-label="Zoom in">+</button>
+      <button id="reset" aria-label="Reset view" title="Reset view">↺</button>
+      <button id="help" aria-label="Movement help">?</button>
+    </div>
+  </div>
+</footer>
+</main>
+<dialog><form method="dialog"><button aria-label="Close">×</button></form>
+<section id="story">
+<small>Universal Music Design</small>
+<h2>Feel the music.</h2>
+<p>What if you could follow a bass line through your fingertips, or see a beat move across a room?</p>
+<p>Universal Music Design explores how vibration and light can make music and dance more accessible. This tour blends footage of the UMD studio with hand-built 3D details.</p>
+<small id="backend"></small>
+<a href="https://cymaspace.github.io/Website/projects/universal-music-design.html">Explore UMD at CymaSpace ↗</a>
+</section>
+<section id="guide">
+<small>Studio tour</small><h2>Move around</h2>
+<p>Drag or use the arrow keys to look around. Pinch, scroll or press + and − to zoom.</p>
+<p>Use W and S to move forward and back, A and D to step sideways. Movement stays within the scanned area.</p>
+<p>Choose a view to jump there. Press R or ↺ to return to its starting position.</p>
+</section>
+</dialog>
+</body>
+</html>

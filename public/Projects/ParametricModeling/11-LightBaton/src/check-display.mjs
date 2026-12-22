@@ -21,7 +21,8 @@ const document={
 };
 const AsyncFunction=Object.getPrototypeOf(async function(){}).constructor;
 const run=new AsyncFunction('THREE','Manifold','document',
-    read('../../00-CommonParts/bayonet.js').replace('export function','function')
+    read('guard-patterns.js').replaceAll('export function','function')
+    + read('../../00-CommonParts/bayonet.js').replace('export function','function')
     + read('led-preview.js').replace('export function','function')
     + read('workshop.js').replaceAll('export function','function')
     + read('workshop-ui.js').split('export function').pop().replace(' setupWorkshop(', ' function setupWorkshop(')
