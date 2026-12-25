@@ -43,7 +43,21 @@ export const params = {
     standBaseRadius: 42.0,
     standHeight: 28.0,
 
-    // 5. Viewport & Visualization Controls
+    // 5. Slide-On Diffuser Cover Parameters ('screws' mode)
+    diffuserGap: 5.0,           // Distance from LED top face to inner diffuser skin (mm)
+    diffuserWall: 0.6,          // Diffuser skin/fin thickness (0.6mm = 1 perimeter on 0.6mm nozzle / 2 layers at 0.3mm)
+    diffuserFinClearance: 0.6,  // Gap between fin tip and LED top face (mm)
+    diffuserFins: false,        // Toggle internal LED-line fins (side + top), OFF by default
+    showDiffuser: false,        // Overlay diffuser cover on Screw Cube assembly views
+
+    // 6. Flat ESP32 Base Stand Parameters ('screws' mode)
+    espBayLen: 58.0,            // Center ESP32 cavity length (mm)
+    espBayWidth: 32.0,          // Center ESP32 cavity width (mm)
+    espBayDepth: 15.0,          // Center ESP32 cavity depth (mm)
+    usbSlotWidth: 14.0,         // USB-C cable exit tunnel width (mm)
+    usbSlotHeight: 8.0,         // USB-C cable exit tunnel height (mm)
+
+    // 7. Viewport & Visualization Controls
     showGhostPcbs: true,
     explodedView: 0.0,
     wireframe: false,

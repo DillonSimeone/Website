@@ -100,6 +100,7 @@ const PreviewPatterns=(()=>{
       case 'Level Tide': return hsv(0.32-y*0.32,1,clamp((a.vu-y+0.05*wave(xx+t))*8,0,1));
       case 'Octave Orbit': return hsv(r,1,bandAt(r*10)*wave(r*3-t*0.4));
       case 'Cymatic Cube': return cube(a.rings,u,v,t);
+      case 'White Light': return hsv(0,0,1);
       default: return [0,0,0];
     }
   }

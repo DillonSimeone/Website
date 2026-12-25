@@ -4,3 +4,4 @@ pub mod stories;
 pub mod towers;
 pub mod waves;
 pub mod world;
+pub mod ink;

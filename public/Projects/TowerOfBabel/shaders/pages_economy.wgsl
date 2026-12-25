@@ -122,9 +122,9 @@ fn step_pages_economy(@builtin(global_invocation_id) gid: vec3<u32>) {
     }
     // Search all intersecting bins. A monster takes one bite per chewing interval.
     let origin = vec2<f32>(f32(params.grid_origin));
-    let lo = max(vec2<i32>(0),vec2<i32>(floor((p.pos_scale.xz-origin-2.2)*0.5)));
-    let hi = min(vec2<i32>(127),vec2<i32>(floor((p.pos_scale.xz-origin+2.2)*0.5)));
-    var nearest = 4.84;
+    let lo = max(vec2<i32>(0),vec2<i32>(floor((p.pos_scale.xz-origin-1.45)*0.5)));
+    let hi = min(vec2<i32>(127),vec2<i32>(floor((p.pos_scale.xz-origin+1.45)*0.5)));
+    var nearest = 2.1025;
     var chosen = params.max_books;
     for (var z=lo.y; z<=hi.y; z++) {
         for (var x=lo.x; x<=hi.x; x++) {

@@ -7,6 +7,8 @@ import {
     buildMiterTile,
     buildCotterPin,
     buildCornerStand,
+    buildDiffuserCover,
+    buildEsp32BaseStand,
     buildFullPrintPlate
 } from './geometry.js';
 
@@ -83,6 +85,14 @@ export function triggerExport(componentName) {
         case 'corner_stand':
             geom = buildCornerStand(M, params);
             filename = `Hypercube_Corner_Wire_Stand.stl`;
+            break;
+        case 'diffuser_cover':
+            geom = buildDiffuserCover(M, params);
+            filename = `Hypercube_Diffuser_Cover_${params.diffuserGap.toFixed(1)}mm_${params.diffuserWall.toFixed(2)}w${params.diffuserFins ? '_fins' : ''}.stl`;
+            break;
+        case 'esp32_stand':
+            geom = buildEsp32BaseStand(M, params);
+            filename = `Hypercube_ESP32_Base_Stand.stl`;
             break;
         case 'octa_tile':
             geom = buildOctaTile(M, params);

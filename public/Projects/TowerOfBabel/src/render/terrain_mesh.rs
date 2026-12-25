@@ -239,6 +239,26 @@ pub fn build_world_terrain_mesh(world: &World, skip_chunks: &[(i32, i32)], out: 
     }
 }
 
+pub fn ink_buffer(device:&wgpu::Device)->wgpu::Buffer {
+    device.create_buffer(&wgpu::BufferDescriptor{
+        label:Some("permanent ink"),
+        size:(crate::gpu::types::GRID_CELLS_TOTAL*4) as u64,
+        usage:wgpu::BufferUsages::STORAGE|wgpu::BufferUsages::COPY_DST,
+        mapped_at_creation:false,
+    })
+}
+
+pub const INK_LAYOUT:wgpu::BindGroupLayoutEntry=wgpu::BindGroupLayoutEntry{
+    binding:1,
+    visibility:wgpu::ShaderStages::FRAGMENT,
+    ty:wgpu::BindingType::Buffer{ty:wgpu::BufferBindingType::Storage{read_only:true},has_dynamic_offset:false,min_binding_size:None},
+    count:None,
+};
+
+pub const SLAM_LAYOUT:wgpu::BindGroupLayoutEntry=wgpu::BindGroupLayoutEntry{
+    binding:2,visibility:wgpu::ShaderStages::VERTEX,..INK_LAYOUT
+};
+
 pub const TERRAIN_SHADER: &str = r#"
 struct Uniforms {
     view_proj: mat4x4<f32>,
@@ -246,8 +266,21 @@ struct Uniforms {
     cam_pos: vec4<f32>,
     rise_chunks: array<vec4<f32>, 4>,
     stains: array<vec4<f32>,256>,
+    counts: vec4<u32>,
 };
 @group(0) @binding(0) var<uniform> u: Uniforms;
+
+@group(0) @binding(1) var<storage,read> pigment:array<u32>;
+fn ink_at(p:vec2<i32>)->vec2<f32>{
+    if(any(p<vec2<i32>(0)) || any(p>=vec2<i32>(256))){return vec2<f32>(0.0);}
+    let bits=pigment[p.y*256+p.x];
+    return vec2<f32>(f32(bits&255u),f32(bits>>8u))/255.0;
+}
+
+struct SlamSource {
+    pos_range:vec4<f32>, stats:vec4<f32>, ammo_aim:vec4<f32>, flags:vec4<u32>,
+};
+@group(0) @binding(2) var<storage,read> sources:array<SlamSource>;
 
 struct ShadowUniforms {
     light_vp: mat4x4<f32>,
@@ -287,9 +320,27 @@ fn vs_main(@location(0) pos: vec3<f32>, @location(1) normal: vec3<f32>, @locatio
             }
         }
     }
+    // Render only. Keep the walkable heightfield and combat distances intact.
+    var wave=0.0;
+    for(var i=0u;i<u.counts.x;i++){
+        let kind=sources[i].flags.x;
+        if(kind!=1u && kind!=2u){continue;}
+        let src=sources[i];
+        var age=0.46-src.stats.w;
+        if(kind==1u){
+            if(src.ammo_aim.z<=0.0){continue;}
+            age=u.time_pad.x-src.ammo_aim.z;
+        }
+        if(age<0.0 || age>=0.46){continue;}
+        let phase=age/0.46;
+        let d=distance(pos.xz,src.pos_range.xz)-phase*src.pos_range.w*1.1;
+        wave+=(1.0-phase)*cos(d*2.6)*(1.0-smoothstep(0.0,1.55,abs(d)));
+    }
+    wave=clamp(wave,-1.0,1.0);
+    wp.y+=wave*0.30;
     var out: VsOut;
     out.clip_pos = u.view_proj * vec4<f32>(wp, 1.0);
-    out.color = color;
+    out.color = color+max(wave,0.0)*vec3<f32>(0.44,0.28,0.08);
     out.normal = normal;
     out.world_pos = pos;
     out.rise_alpha = r_alpha;
@@ -367,6 +418,7 @@ fn fs_main(in: VsOut) -> @location(0) vec4<f32> {
     if (in.rise_alpha < 0.02) {
         discard;
     }
+    if(is_top<=0.0){return vec4<f32>(lit,in.rise_alpha);}
     // Read four nearby buckets, independent of how many books died this wave.
     var wet=0.0;
     let cell=vec2<i32>(floor(wp.xz*0.5-0.5));
@@ -384,7 +436,17 @@ fn fs_main(in: VsOut) -> @location(0) vec4<f32> {
             wet=max(wet,max(body,spray)*(1.0-smoothstep(6.0,11.0,age)));
         }
     }
-    let ink=vec3<f32>(0.021,0.006,0.048)+vec3<f32>(0.075,0.015,0.088)*step(0.73,vnoise(wp.xz*6.0));
-    return vec4<f32>(mix(lit,ink,wet*is_top), in.rise_alpha);
+    let ink=vec3<f32>(0.009,0.004,0.018)+vec3<f32>(0.03,0.012,0.042)*step(0.73,vnoise(wp.xz*6.0));
+    let uv=wp.xz+127.5;
+    let ij=vec2<i32>(floor(uv));
+    let f=fract(uv);
+    let pool=mix(mix(ink_at(ij),ink_at(ij+vec2<i32>(1,0)),f.x),
+                 mix(ink_at(ij+vec2<i32>(0,1)),ink_at(ij+vec2<i32>(1)),f.x),f.y);
+    if(pool.x<=0.0 && wet<=0.0){return vec4<f32>(lit,in.rise_alpha);}
+    let edge=pool.x+0.24*vnoise(wp.xz*5.2);
+    let coverage=max(wet,smoothstep(0.30,0.43,edge));
+    let ripple=vnoise(wp.xz*3.0+u.time_pad.x*0.75);
+    let gloss=vec3<f32>(0.135,0.105,0.19)*smoothstep(0.72,0.81,ripple)*smoothstep(0.02,0.5,pool.y);
+    return vec4<f32>(mix(lit,ink+gloss,coverage*is_top), in.rise_alpha);
 }
 "#;

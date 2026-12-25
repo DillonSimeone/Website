@@ -187,7 +187,7 @@ fn vs_main(
     @location(0) quad_uv: vec2<f32>,
 ) -> VsOut {
     let inst = instances[inst_idx];
-    let kind = min(inst.info.x, 8u);
+    let kind = min(inst.info.x, 11u);
     let gpu_idx = inst.info.y;
 
     var heat = 0.0;
@@ -237,6 +237,7 @@ fn vs_main(
     } else if (kind == 6u) {
         frame_f = fract(t * 0.90 + inst.anim.z) * 24.0;
     }
+    if (kind >= 9u) { frame_f = inst.anim.z; }
     let frame = u32(frame_f) % 24u;
 
     let u_cell = (f32(frame) + (quad_uv.x + 0.5)) / 24.0;

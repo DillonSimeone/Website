@@ -7,7 +7,7 @@ use crate::gpu::types::MAX_GPU_TOWERS;
 use crate::sim::towers::{Tower, TowerTypeId};
 use crate::sim::world::World;
 
-const MAX_TOWER_2D_INSTANCES: usize = MAX_GPU_TOWERS as usize + 2;
+const MAX_TOWER_2D_INSTANCES: usize = MAX_GPU_TOWERS as usize * 6 + 8192;
 
 #[repr(C)]
 #[derive(Copy, Clone, Pod, Zeroable)]
@@ -39,6 +39,8 @@ pub struct Towers2DRenderer {
     bind_group_layout: wgpu::BindGroupLayout,
     bind_group: wgpu::BindGroup,
     _atlas_tex: wgpu::Texture,
+    pub draft: Option<(usize,crate::sim::stories::Verses)>,
+    pub scenery: Vec<Tower2DInstance>,
     scratch: Vec<Tower2DInstance>,
     count: u32,
 }
@@ -87,11 +89,21 @@ impl Towers2DRenderer {
             .to_rgba8();
         let (aw, ah) = atlas_img.dimensions();
         let layer_h = ah / 9;
+        // Layer nine uses its first six frame columns for static scenery.
+        let props = image::load_from_memory(include_bytes!("../../assets/atlas_scenery.png"))
+            .expect("decode scenery").to_rgba8();
+        let mut atlas_data = atlas_img.into_raw();
+        let mut layer = image::RgbaImage::new(aw, layer_h);
+        image::imageops::replace(&mut layer, &props, 0, 0);
+        atlas_data.extend_from_slice(&layer);
+        let parts=image::load_from_memory(include_bytes!("../../assets/atlas_fittings.png")).expect("decode fittings").to_rgba8();
+        assert_eq!(parts.dimensions(),(aw,layer_h*2));
+        atlas_data.extend_from_slice(&parts);
         let atlas_tex = device.create_texture_with_data(
             &queue,
             &wgpu::TextureDescriptor {
                 label: Some("towers_atlas_tex"),
-                size: wgpu::Extent3d { width: aw, height: layer_h, depth_or_array_layers: 9 },
+                size: wgpu::Extent3d { width: aw, height: layer_h, depth_or_array_layers: 12 },
                 mip_level_count: 1,
                 sample_count: 1,
                 dimension: wgpu::TextureDimension::D2,
@@ -100,7 +112,7 @@ impl Towers2DRenderer {
                 view_formats: &[],
             },
             wgpu::util::TextureDataOrder::LayerMajor,
-            &atlas_img,
+            &atlas_data,
         );
         let atlas_view = atlas_tex.create_view(&wgpu::TextureViewDescriptor {
             dimension: Some(wgpu::TextureViewDimension::D2Array),
@@ -250,6 +262,8 @@ impl Towers2DRenderer {
             bind_group_layout: bgl,
             bind_group,
             _atlas_tex: atlas_tex,
+            scenery: Vec::new(),
+            draft:None,
             scratch: Vec::with_capacity(MAX_TOWER_2D_INSTANCES),
             count: 0,
         }
@@ -283,7 +297,12 @@ impl Towers2DRenderer {
             if t.sold || gpu_idx >= MAX_GPU_TOWERS {
                 continue;
             }
-            let kind = match t.type_id {
+            let slots=self.draft.as_ref().filter(|d|d.0==i).map_or(&t.story_slots,|d|&d.1);
+            let weapon=if t.written {
+                let Some(base)=slots[0] else {continue};
+                crate::sim::towers::opening(base.arch_id).0
+            }else{t.type_id};
+            let kind = match weapon {
                 TowerTypeId::Catalog => 0,
                 TowerTypeId::Bookshelf => 1,
                 TowerTypeId::Press => 2,
@@ -294,13 +313,25 @@ impl Towers2DRenderer {
             };
             let selected = if selected_tower_idx == Some(i) { 1 } else { 0 };
             self.scratch.push(Tower2DInstance {
-                pos_scale: [t.wx, t.wy + 0.35, t.wz, 3.8],
+                pos_scale: [t.wx, t.wy + 0.35, t.wz, if kind==0 {3.08}else{3.48}],
                 anim: [t.rise_anim, t.tier as f32, i as f32 * 0.7, 1.0],
                 meta: [kind, t.gpu_slot as u32, 0xc89a38, selected],
             });
+            let tower=*self.scratch.last().unwrap();
+            for (socket,verse) in slots.iter().enumerate(){
+                let Some(verse)=verse else {continue};
+                let tile=socket as u32*8+verse.arch_id as u32;
+                let mut part=tower;
+                part.meta[0]=10+tile/24;
+                part.anim[2]=(tile%24) as f32;
+                part.meta[3]|=(socket as u32+1)<<1;
+                if t.charge_ticks>0 {part.meta[3]|=16;}
+                self.scratch.push(part);
+            }
             gpu_idx += 1;
         }
 
+        self.scratch.extend_from_slice(&self.scenery);
         self.count = self.scratch.len().min(MAX_TOWER_2D_INSTANCES) as u32;
         if self.count > 0 {
             queue.write_buffer(

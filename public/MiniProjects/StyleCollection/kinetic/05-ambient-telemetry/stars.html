@@ -1,0 +1,41 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>05 - Ambient Telemetry | Kinetic Kit</title>
+  <link rel="stylesheet" href="../shared/kinetic-demo-ui.css" />
+  <link rel="stylesheet" href="./style.css" />
+</head>
+<body>
+  <canvas id="world-canvas" aria-label="Interactive 3D spatial particle world"></canvas>
+
+  <header class="center-prompt">
+    <h1>The Sidereal Garden</h1>
+    <p>Drag to turn the sky · Click to send a pulse</p>
+  </header>
+
+  <aside class="telemetry-strip" aria-label="Live physics telemetry">
+    <div class="tel-metric">
+      <span class="tel-label">FPS</span>
+      <strong id="tel-fps" class="tel-val">60.0</strong>
+    </div>
+    <div class="tel-metric">
+      <span class="tel-label">FRAME</span>
+      <strong id="tel-ms" class="tel-val">16.6ms</strong>
+    </div>
+    <canvas id="tel-spark" class="tel-spark" width="110" height="28" aria-hidden="true"></canvas>
+    <div class="tel-metric">
+      <span class="tel-label">NODES</span>
+      <strong id="tel-nodes" class="tel-val">120</strong>
+    </div>
+    <div class="tel-metric">
+      <span class="tel-label">YAW / PITCH</span>
+      <strong id="tel-angles" class="tel-val">0.0 / 0.0</strong>
+    </div>
+    <button type="button" id="audio-btn" class="tel-audio-btn">Drone: Off</button>
+  </aside>
+
+  <script type="module" src="./script.js"></script>
+</body>
+</html>

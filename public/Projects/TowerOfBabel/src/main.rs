@@ -14,7 +14,7 @@ use gpu::types::{GpuBook, GpuTower, SimParams, GRID_DIM, GRID_ORIGIN, HASH_DIM, 
 use gpu::world_grid::GpuWorldGrid;
 use render::diorama::{
     build_cone_verts, build_faceted_rock_verts, build_low_sphere_verts, build_oct_cylinder_verts,
-    build_ring_verts, build_static_decor, gather_dynamic_instances, hex_rgba, BoxInstance,
+    build_ring_verts, build_map_decor, gather_dynamic_instances, hex_rgba, BoxInstance,
     CubeVertex, PendingTilePreview, RisingChunkAnim, SceneBuckets, VfxSystem, CUBE_VERTS,
     DIORAMA_SHADER,
 };
@@ -27,9 +27,9 @@ use render::towers_2d::Towers2DRenderer;
 use render::trees::TreeRenderer;
 use sim::book_specs::{make_gpu_book, BookTypeId};
 use sim::rng::Mulberry32;
-use sim::stories::{fits,ink,ink_used,refrain,VERSE_PARTS,INK_LIMIT,generate_story_fragment, is_story_compatible, StoryFragment};
+use sim::stories::{chassis,ALL_ARCHETYPES,roll_verse,StoryArchId,fitting,SOCKET_EFFECT,ink,ink_used,refrain,VERSE_PARTS,INK_LIMIT,generate_story_fragment, StoryFragment};
 use sim::towers::{
-    tower_spec, TargetMode, TowerManager, TowerTypeId, PAGES_PER_BOUND_STORY, TOWER_ORDER,
+    opening, opening_spec, first_verse, FOUNDATION_COST, TargetMode, TowerManager, TowerTypeId, PAGES_PER_BOUND_STORY, TOWER_ORDER,
 };
 use sim::waves::WaveDirector;
 use sim::world::{
@@ -54,6 +54,7 @@ struct SceneUniforms {
     cam_pos: [f32; 4],
     rise_chunks: [[f32; 4]; 4], // [center_x, center_z, timer, duration]
     stains: [[f32;4];256],
+    counts:[u32;4],
 }
 
 fn dot3(a: [f32; 3], b: [f32; 3]) -> f32 {
@@ -256,6 +257,7 @@ struct GpuState {
     dyn_cone_buf: wgpu::Buffer,
     dyn_sph_buf: wgpu::Buffer,
     dyn_ring_buf: wgpu::Buffer,
+    ink_buf:wgpu::Buffer,
     uniform_buf: wgpu::Buffer,
     bind_group: wgpu::BindGroup,
     egui_renderer: egui_wgpu::Renderer,
@@ -315,10 +317,12 @@ impl GpuState {
                 time_pad: [0.0; 4],
                 cam_pos: [0.0, 20.0, 20.0, 1.0],
                 stains:[[0.0;4];256],
+                counts:[0;4],
                 rise_chunks: [[0.0; 4]; 4],
             }),
             usage: wgpu::BufferUsages::UNIFORM | wgpu::BufferUsages::COPY_DST,
         });
+        let ink_buf=babel_gpu::render::terrain_mesh::ink_buffer(&device);
         let bgl = device.create_bind_group_layout(&wgpu::BindGroupLayoutDescriptor {
             label: None,
             entries: &[wgpu::BindGroupLayoutEntry {
@@ -330,7 +334,7 @@ impl GpuState {
                     min_binding_size: None,
                 },
                 count: None,
-            }],
+            },babel_gpu::render::terrain_mesh::INK_LAYOUT,babel_gpu::render::terrain_mesh::SLAM_LAYOUT],
         });
         let bind_group = device.create_bind_group(&wgpu::BindGroupDescriptor {
             label: None,
@@ -338,7 +342,8 @@ impl GpuState {
             entries: &[wgpu::BindGroupEntry {
                 binding: 0,
                 resource: uniform_buf.as_entire_binding(),
-            }],
+            },wgpu::BindGroupEntry{binding:1,resource:ink_buf.as_entire_binding()},
+            wgpu::BindGroupEntry{binding:2,resource:combat.towers_buf.as_entire_binding()}],
         });
         let pl = device.create_pipeline_layout(&wgpu::PipelineLayoutDescriptor {
             label: None,
@@ -545,6 +550,7 @@ impl GpuState {
             dyn_cone_buf,
             dyn_sph_buf,
             dyn_ring_buf,
+            ink_buf,
             uniform_buf,
             bind_group,
             egui_renderer,
@@ -563,8 +569,17 @@ impl GpuState {
                 .write_buffer(&self.terrain_vbuf, 0, bytemuck::cast_slice(&t_verts[..count]));
         }
 
+        self.grass.rebuild(&self.queue, world, skip_chunks);
+        self.world_grid.upload_world(&self.queue, world);
+        self.rebuild_decor(world, skip_chunks);
+    }
+
+    fn rebuild_decor(&mut self, world: &World, skip_chunks: &[(i32,i32)]) {
         let mut decor = SceneBuckets::with_capacity(1024);
-        build_static_decor(world, &mut decor, MAX_BOX_INSTANCES / 2);
+        let baked = self.postfx.preset == render::postfx::VisualPreset::Manuscript;
+        self.towers_2d.scenery.clear();
+        build_map_decor(world, &mut decor, MAX_BOX_INSTANCES / 2,
+            baked.then_some(&mut self.towers_2d.scenery), skip_chunks);
         self.static_decor_box_count = decor.boxes.len() as u32;
         if !decor.boxes.is_empty() {
             self.queue.write_buffer(&self.static_decor_box_buf, 0, bytemuck::cast_slice(&decor.boxes));
@@ -582,9 +597,9 @@ impl GpuState {
             self.queue.write_buffer(&self.static_decor_rock_buf, 0, bytemuck::cast_slice(&decor.rocks));
         }
 
-        self.grass.rebuild(&self.queue, world, skip_chunks);
-        self.trees.rebuild(&self.queue, world, skip_chunks);
-        self.world_grid.upload_world(&self.queue, world);
+        if !baked {
+            self.trees.rebuild(&self.queue, world, skip_chunks);
+        }
     }
 
     fn resize(&mut self, w: u32, h: u32) {
@@ -629,6 +644,7 @@ struct App {
     gpu_reset_needed: bool,
 
     // Rendering & UI state
+    ink_field:sim::ink::Ink,
     vfx: VfxSystem,
     dyn_instances: SceneBuckets,
     target: [f32; 3],
@@ -637,7 +653,7 @@ struct App {
     dist: f32,
     speed: f32,
     paused: bool,
-    selected_build: Option<TowerTypeId>,
+    selected_build: bool,
     selected_tower_idx: Option<usize>,
     active_story_slot: Option<usize>,
     last_hovered_story_uid: Option<u32>,
@@ -660,6 +676,7 @@ struct App {
     screenshot_path: Option<String>,
     screenshot_warmup: u8,
     benchmark: bool,
+    showcase_effects: bool,
     bench_frames: Vec<f32>,
     ring_outs: u32,
     snared:u32,
@@ -685,8 +702,8 @@ struct App {
 
 fn starter_stories(next_uid: &mut u32, rng: &mut Mulberry32) -> Vec<StoryFragment> {
     vec![
-        generate_story_fragment(next_uid, rng, None),
-        generate_story_fragment(next_uid, rng, None),
+        roll_verse(next_uid,rng,StoryArchId::DelugePsalm),
+        roll_verse(next_uid,rng,StoryArchId::StickyAppendix),
     ]
 }
 
@@ -723,6 +740,7 @@ impl App {
             tower_upload_scratch: Vec::with_capacity(64),
             spawned_this_frame: false,
             gpu_reset_needed: false,
+            ink_field:Default::default(),
             vfx: VfxSystem::new(seed),
             dyn_instances: SceneBuckets::with_capacity(MAX_BOX_INSTANCES),
             target: [2.0, 1.0, -2.0],
@@ -731,7 +749,7 @@ impl App {
             dist: 34.0,
             speed: 1.0,
             paused: false,
-            selected_build: None,
+            selected_build: false,
             selected_tower_idx: None,
             active_story_slot: None,
             last_hovered_story_uid: None,
@@ -753,7 +771,7 @@ impl App {
             rising_chunks: Vec::new(),
             screenshot_warmup: if screenshot_path.is_some() { 3 } else { 0 },
             screenshot_path,
-            benchmark:false, bench_frames:Vec::new(), ring_outs:0, snared:0,
+            benchmark:false, showcase_effects:false, bench_frames:Vec::new(), ring_outs:0, snared:0,
             held_keys: HashSet::new(),
             pointer_px: [0.0, 0.0],
             dragging: false,
@@ -797,18 +815,20 @@ impl App {
         self.density=[0;3];
         self.gpu_reset_needed = true;
 
+        self.ink_field=Default::default();
         self.vfx = VfxSystem::new(new_seed);
         self.target = [2.0, 1.0, -2.0];
         self.yaw = std::f32::consts::FRAC_PI_4;
         self.pitch = 0.65;
         self.dist = 34.0;
         self.paused = false;
-        self.selected_build = None;
+        self.selected_build = false;
         self.selected_tower_idx = None;
         self.active_story_slot = None;
         self.last_hovered_story_uid = None;
         self.viewing_story_bag = false;
         self.preview_range = None;
+        if let Some(gpu)=&mut self.gpu {gpu.towers_2d.draft=None;}
         self.inspecting_great_book = false;
         self.show_onboarding = true;
         self.onboarding_auto_collapsed = false;
@@ -1047,10 +1067,10 @@ impl App {
             let near_great_book = (wx - self.world.heart_x).hypot(wz - self.world.heart_z) < 3.6
                 || matches!(self.world.get_cell(gx, gz), Some(c) if c.cell_type == CellType::Heart);
 
-            if let Some(tid) = self.selected_build {
-                let cost = TowerManager::effective_build_cost(&self.world, tid, gx, gz);
+            if self.selected_build {
+                let cost = FOUNDATION_COST;
                 if self.gold >= cost && self.world.can_build_at_cell(gx, gz) {
-                    if self.towers.place_tower(&mut self.world, tid, gx, gz, Some(cost)).is_some() {
+                    if self.towers.foundation(&mut self.world,gx,gz).is_some() {
                         self.gold -= cost;
                         self.ob_done[0] = true;
                         let wy_t = self.world.get_height_at(wx, wz);
@@ -1058,21 +1078,23 @@ impl App {
                         self.vfx.emit_sparks(wx, wy_t + 0.35, wz, 10);
                         self.vfx.add_shake(0.10);
                         self.selected_tower_idx = Some(self.towers.towers.len() - 1);
-                        self.active_story_slot = None;
+                        self.selected_build=false;
+                        self.inspecting_great_book=false;
+                        self.active_story_slot = Some(0);
                         self.viewing_story_bag = false;
                         self.terrain_dirty = true;
                     }
                 }
+            } else if let Some(idx) = self.towers.towers.iter().position(|t| t.gx == gx && t.gz == gz) {
+                self.selected_tower_idx = Some(idx);
+                self.active_story_slot=self.towers.towers[idx].blank().then_some(0);
+                self.viewing_story_bag = false;
+                self.inspecting_great_book = false;
             } else if near_great_book {
                 self.inspecting_great_book = true;
                 self.selected_tower_idx = None;
                 self.active_story_slot = None;
                 self.viewing_story_bag = false;
-            } else if let Some(idx) = self.towers.towers.iter().position(|t| t.gx == gx && t.gz == gz) {
-                self.selected_tower_idx = Some(idx);
-                self.active_story_slot=None;
-                self.viewing_story_bag = false;
-                self.inspecting_great_book = false;
             } else {
                 self.selected_tower_idx = None;
                 self.active_story_slot = None;
@@ -1094,6 +1116,7 @@ impl App {
             let x = (cell & 65535) as f32 / 256.0 - 128.0;
             let z = (cell >> 16) as f32 / 256.0 - 128.0;
             let y = self.world.get_height_at(x, z) + 0.5;
+            self.ink_field.spill(&self.world,x,z,count);
             self.vfx.record_deaths(i, [x, y, z], count, self.sim_time);
         }
         self.alive_books = tel.alive_books;
@@ -1118,8 +1141,6 @@ impl App {
                     continue;
                 }
                 if count > 0 {
-                    self.vfx
-                        .spawn_ring(t.wx, t.wy + 0.3, t.wz, t.stats.range, hex_rgba(0xcc243d, 0.9), 0.38);
                     self.vfx
                         .spawn_popup(t.wx, t.wy + 2.2, t.wz, format!("Bound +{count}"), [255, 201, 96]);
                 }
@@ -1148,8 +1169,7 @@ impl App {
                             [242, 207, 131],
                         );
                     }
-                    self.vfx
-                        .spawn_ring(t.wx, t.wy + 0.5, t.wz, 3.8, hex_rgba(0xffd269, 0.85), 0.65);
+                    self.vfx.emit_sparks(t.wx,t.wy+1.7,t.wz,10);
                 }
             }
         }
@@ -1274,7 +1294,7 @@ impl App {
                                 .on_hover_text("The Great Book HP & Story Tier (Click to inspect / upgrade)");
                             if resp.clicked() {
                                 self.inspecting_great_book = !self.inspecting_great_book;
-                                self.selected_build = None;
+                                self.selected_build = false;
                                 self.selected_tower_idx = None;
                             }
                         });
@@ -1442,6 +1462,8 @@ impl App {
         if preset_cycle_clicked {
             if let Some(gpu) = &mut self.gpu {
                 gpu.postfx.cycle_preset(&gpu.device, &gpu.queue, gpu.config.width, gpu.config.height);
+                let skip: Vec<_> = self.rising_chunks.iter().map(|r| (r.cx,r.cz)).collect();
+                gpu.rebuild_decor(&self.world, &skip);
             }
         }
         if wave_start_clicked {
@@ -1475,9 +1497,9 @@ impl App {
                             let col = if done { emerald } else { parchment };
                             egui::RichText::new(format!("{}{}", prefix, txt)).color(col).size(12.0)
                         };
-                        ui.label(ob_step(self.ob_done[0], "1. Build a Tower [1-7] on a ridge"));
-                        ui.label(ob_step(self.ob_done[1], "2. Press Space to start Wave 1"));
-                        ui.label(ob_step(self.ob_done[2], "3. Click a Tower -> inscribe a Story"));
+                        ui.label(ob_step(self.ob_done[0], "1. Place a foundation [B] on a ridge"));
+                        ui.label(ob_step(self.ob_done[2], "2. Write an opening verse"));
+                        ui.label(ob_step(self.ob_done[1], "3. Press Space to start Wave 1"));
                     });
                 });
         } else {
@@ -1497,101 +1519,19 @@ impl App {
 
         // 3. Bottom-Center Tower Build Dock
         {
-            let role_tint = |tid: TowerTypeId| -> (u8, u8, u8) {
-                match tid {
-                    TowerTypeId::Catalog => (232, 184, 86),
-                    TowerTypeId::Bookshelf => (217, 130, 69),
-                    TowerTypeId::Press => (224, 90, 109),
-                    TowerTypeId::Inkwell => (82, 178, 240),
-                    TowerTypeId::Lamp => (245, 211, 91),
-                    TowerTypeId::Glue => (184, 207, 76),
-                    TowerTypeId::Relay => (182, 126, 242),
-                }
-            };
             egui::Area::new(egui::Id::new("tower_dock"))
-                .anchor(egui::Align2::CENTER_BOTTOM, egui::vec2(0.0, -10.0))
-                .default_width(820.0)
-                .show(&ctx, |ui| {
-                    oak_panel().show(ui, |ui| {
-                        ui.vertical_centered(|ui| {
-                            ui.horizontal(|ui| {
-                                ui.spacing_mut().item_spacing.x = 6.0;
-                                for (idx, &tid) in TOWER_ORDER.iter().enumerate() {
-                                    let spec = tower_spec(tid);
-                                    let locked = self.world.great_book.tier < spec.unlock_tier;
-                                    let selected = self.selected_build == Some(tid);
-                                    let affordable = !locked && self.gold >= spec.cost;
-                                    let (tr, tg, tb) = role_tint(tid);
-
-                                    let bg = if selected {
-                                        egui::Color32::from_rgba_unmultiplied(74, 49, 22, 248)
-                                    } else if !affordable {
-                                        egui::Color32::from_rgba_unmultiplied(12, 9, 7, 195)
-                                    } else {
-                                        egui::Color32::from_rgba_unmultiplied(18, 13, 9, 242)
-                                    };
-                                    let border_col = if selected {
-                                        egui::Color32::from_rgb(tr, tg, tb)
-                                    } else if affordable {
-                                        egui::Color32::from_rgba_unmultiplied(tr, tg, tb, 170)
-                                    } else {
-                                        egui::Color32::from_rgba_unmultiplied(tr, tg, tb, 52)
-                                    };
-                                    let stroke_w = if selected { 1.8_f32 } else { 1.1_f32 };
-
-                                    let card_resp = egui::Frame::none()
-                                        .fill(bg)
-                                        .stroke(egui::Stroke::new(stroke_w, border_col))
-                                        .rounding(egui::Rounding::same(8.0))
-                                        .inner_margin(egui::Margin::symmetric(8.0, 5.0))
-                                        .show(ui, |ui| {
-                                            ui.vertical(|ui| {
-                                                ui.set_min_width(102.0);
-                                                ui.set_max_width(102.0);
-                                                let cost_col = if affordable {
-                                                    brass
-                                                } else if locked {
-                                                    muted
-                                                } else {
-                                                    egui::Color32::from_rgb(214, 106, 98)
-                                                };
-                                                let name_col = if affordable {
-                                                    parchment
-                                                } else {
-                                                    egui::Color32::from_rgb(138, 126, 110)
-                                                };
-                                                let role_col = if affordable {
-                                                    egui::Color32::from_rgba_unmultiplied(tr, tg, tb, 215)
-                                                } else {
-                                                    egui::Color32::from_rgb(112, 102, 90)
-                                                };
-                                                ui.horizontal(|ui| {
-                                                    ui.label(egui::RichText::new(format!("[{}]", idx + 1)).color(muted).size(10.5));
-                                                    ui.label(egui::RichText::new(format!("{} Bm", spec.cost)).color(cost_col).strong().size(10.5));
-                                                });
-                                                ui.label(egui::RichText::new(spec.name).color(name_col).strong().size(11.0));
-                                                let role = if locked {
-                                                    format!("Req Story {}", spec.unlock_tier)
-                                                } else {
-                                                    spec.role.to_string()
-                                                };
-                                                ui.label(egui::RichText::new(role).color(role_col).size(9.5));
-                                            });
-                                        });
-
-                                    if !locked && card_resp.response.interact(egui::Sense::click()).clicked() {
-                                        self.selected_build = if selected { None } else { Some(tid) };
-                                        self.selected_tower_idx = None;
-                                        self.inspecting_great_book = false;
-                                    }
-                                }
-                            });
-                            ui.add_space(3.0);
-                            ui.label(
-                                egui::RichText::new("Right-Drag / WASD Pan  |  Q/E Rotate  |  Scroll Zoom  |  V Look  |  G Great Book  |  1-7 Build")
-                                    .color(muted)
-                                    .size(10.5),
-                            );
+                .anchor(egui::Align2::CENTER_BOTTOM,egui::vec2(0.,-10.))
+                .show(&ctx,|ui|{
+                    oak_panel().show(ui,|ui|{
+                        ui.horizontal(|ui|{
+                            if ui.selectable_label(self.selected_build,egui::RichText::new("[B]  Lay foundation   ·   20 Bm").strong().color(brass)).clicked(){
+                                self.selected_build=!self.selected_build;
+                                self.selected_tower_idx=None;
+                                self.inspecting_great_book=false;
+                                self.viewing_story_bag=false;
+                            }
+                            ui.separator();
+                            ui.small(if self.gold<FOUNDATION_COST {"Need 20 bookmarks"}else if self.selected_build {"Choose a ridge   /   Esc cancels"}else{"WASD pan   ·   Q/E rotate   ·   V look   ·   G book"});
                         });
                     });
                 });
@@ -1752,6 +1692,7 @@ impl App {
         };
 
         self.preview_range = None;
+        if let Some(gpu)=&mut self.gpu {gpu.towers_2d.draft=None;}
 
         let panel_width=(screen_w-56.0).clamp(280.0,340.0);
         let panel_height=(ctx.screen_rect().height()-222.0).clamp(185.0,570.0);
@@ -1831,53 +1772,10 @@ impl App {
                     (t.spec.name, t.spec.role, t.type_id, t.spec.is_relay, t.biome.name, t.tier, t.stats, t.story_slots, t.sell_value, t.target_mode, t.bind_progress)
                 };
 
-                let build_story_badges = |st: StoryFragment| -> Vec<(String, egui::Color32)> {
-                    let mut badges = Vec::new();
-                    let m = st.mods;
-                    let red = egui::Color32::from_rgb(255, 122, 114);
-                    if (m.dmg_mult - 1.0).abs() > 0.02 {
-                        let pct = ((m.dmg_mult - 1.0) * 100.0).round() as i32;
-                        badges.push((format!("{:+}% DMG", pct), if pct > 0 { emerald } else { red }));
-                    }
-                    if (m.rate_mult - 1.0).abs() > 0.02 {
-                        let pct = ((m.rate_mult - 1.0) * 100.0).round() as i32;
-                        badges.push((format!("{:+}% Rate", pct), if pct > 0 { emerald } else { red }));
-                    }
-                    if (m.range_mult - 1.0).abs() > 0.02 {
-                        let pct = ((m.range_mult - 1.0) * 100.0).round() as i32;
-                        badges.push((format!("{:+}% Rng", pct), if pct > 0 { emerald } else { red }));
-                    }
-                    if (m.kb_mult - 1.0).abs() > 0.02 {
-                        let pct = ((m.kb_mult - 1.0) * 100.0).round() as i32;
-                        badges.push((format!("{:+}% KB", pct), if pct > 0 { egui::Color32::from_rgb(122, 232, 210) } else { red }));
-                    }
-                    if m.extra_shots > 0 {
-                        badges.push((format!("+{} Shot", m.extra_shots), egui::Color32::from_rgb(120, 198, 255)));
-                    }
-                    if let Some(fm) = m.force_mag {
-                        badges.push((format!("Mag={}", fm), egui::Color32::from_rgb(255, 168, 92)));
-                    } else if m.ammo_delta != 0 {
-                        badges.push((format!("{:+} Mag", m.ammo_delta), if m.ammo_delta > 0 { brass } else { red }));
-                    }
-                    if m.apply_glue {
-                        badges.push(("Glue Slow".to_string(), egui::Color32::from_rgb(229, 217, 99)));
-                    }
-                    if m.splash_water {
-                        badges.push(("Water".to_string(), egui::Color32::from_rgb(92, 184, 255)));
-                    }
-                    if m.swell_explode {
-                        badges.push(("Ember AoE".to_string(), egui::Color32::from_rgb(255, 134, 68)));
-                    } else if m.ignite {
-                        badges.push(("Ignite".to_string(), egui::Color32::from_rgb(255, 134, 68)));
-                    }
-                    if m.grant_anti_air {
-                        badges.push(("Anti-Air".to_string(), egui::Color32::from_rgb(206, 148, 255)));
-                    }
-                    badges
-                };
-
+                let written=self.towers.towers[t_idx].written;
+                let blank=self.towers.towers[t_idx].blank();
                 let verse_count=story_slots.iter().flatten().count();
-                let mut pick_uid=None;
+                let mut pick:Option<StoryFragment>=None;
                 let mut edit_index=self.active_story_slot.unwrap_or(verse_count).min(4);
                 let tower_id=self.towers.towers[t_idx].id;
                 egui::Area::new(egui::Id::new("tower_inspector"))
@@ -1896,13 +1794,13 @@ impl App {
                                 });
                             });
                             ui.label(egui::RichText::new(format!("{t_role}  ·  {biome_name}  ·  Height {tier}")).color(muted).size(11.5));
-                            if !is_relay {
+                            if !is_relay || written {
                                 ui.horizontal(|ui|{
                                     if ui.selectable_label(self.active_story_slot.is_none(),"Defense").clicked(){
                                         self.active_story_slot=None;
                                     }
                                     if ui.selectable_label(self.active_story_slot.is_some(),"Write story").clicked(){
-                                        edit_index=verse_count.min(4);
+                                        edit_index=if is_relay{0}else{verse_count.min(4)};
                                         self.active_story_slot=Some(edit_index);
                                     }
                                     ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui|{
@@ -1911,21 +1809,40 @@ impl App {
                                 });
                             }
                             ui.separator();
-                            let composing=self.active_story_slot.is_some() && !is_relay;
+                            let composing=self.active_story_slot.is_some() && (!is_relay || written);
+                            if is_relay {edit_index=0;}
                             egui::ScrollArea::vertical().id_salt((tower_id,composing)).max_height(panel_height-82.0)
                                 .auto_shrink([false,false]).show(ui,|ui|{
                             ui.set_width((panel_width-14.0).min(ui.available_width()));
+                            if let Some(name)=chassis(&story_slots){
+                                ui.label(egui::RichText::new(name).color(emerald).strong());
+                            }
+                            let tower=&self.towers.towers[t_idx];
+                            let echo=tower.echo_bonus(&self.towers.towers,&story_slots);
+                            let linked=echo.is_some();
+                            if let Some(mult)=echo {
+                                ui.colored_label(emerald,if mult>1.25 {"Ink echo   +45% damage   +20% push"}else{"Echo   +25% damage   +20% push"});
+                            }
+                            let live_damage=tower.to_gpu_tower().stats[0]*echo.unwrap_or(1.);
+                            if tower.can_pump(){
+                                let pct=(tower.ink_bonus()*100.) as u32;
+                                let status=if tower.charge_ticks>0 {format!("Charged · {:.1}s",tower.charge_ticks as f32*0.2)} else {"Waiting for ink".into()};
+                                ui.label(egui::RichText::new(format!("{status}   /   +{pct}% damage")).color(egui::Color32::from_rgb(201,150,255)))
+                                    .on_hover_text(format!("Consumes one unit of wet ink within {} m every 3 seconds during combat. The stain remains.",tower.pump_radius()));
+                            }
                             if !composing {
-                            if is_relay {
+                            if blank{
+                                if ui.button("Write an opening verse").clicked(){self.active_story_slot=Some(0);}
+                            }else if is_relay {
                                 ui.horizontal(|ui| {
                                     stat_box(ui, "FUNCTION", "Courier warp".to_string(), parchment);
                                     stat_box(ui, "COVERAGE", "+35% reload".to_string(), parchment);
                                 });
                             } else {
                                 let dps = if t_type == TowerTypeId::Press {
-                                    stats.damage
+                                    live_damage
                                 } else {
-                                    stats.damage * stats.fire_rate * (1 + stats.compiled.extra_shots) as f32
+                                    live_damage * stats.fire_rate * (1 + stats.compiled.extra_shots) as f32
                                 };
                                 ui.horizontal(|ui| {
                                     stat_box(
@@ -1934,7 +1851,7 @@ impl App {
                                         if t_type == TowerTypeId::Press {
                                             format!("{:.0} at 16 sheets", dps)
                                         } else {
-                                            format!("{:.0}  ({:.0}/s)", stats.damage, dps)
+                                            format!("{:.0}  ({:.0}/s)", live_damage, dps)
                                         },
                                         parchment,
                                     );
@@ -1949,7 +1866,7 @@ impl App {
                                         else { format!("{:.2}/s · {}", stats.fire_rate, if stats.anti_air { "Air+Gnd" } else { "Ground" }) },
                                         parchment,
                                     );
-                                    stat_box(ui, "KNOCKBACK", format!("{:.1}", stats.knockback), parchment);
+                                    stat_box(ui, "KNOCKBACK", format!("{:.1}", stats.knockback*if linked{1.2}else{1.}), parchment);
                                 });
                                 ui.add_space(5.0);
                                 if t_type == TowerTypeId::Press {
@@ -2007,7 +1924,7 @@ impl App {
                                     ui.label(egui::RichText::new("No verses yet. Open Write story to begin.").color(muted).size(12.0));
                                 }
                                 for (i,st) in story_slots.iter().flatten().enumerate(){
-                                    if ui.selectable_label(false,format!("{}   {}",i+1,st.title)).clicked(){
+                                    if ui.selectable_label(false,format!("{}   ·   {}",VERSE_PARTS[i],fitting(i,st.arch_id))).clicked(){
                                         self.active_story_slot=Some(i);
                                     }
                                     if i>0 {
@@ -2018,7 +1935,7 @@ impl App {
                                 }
                             }
                             ui.add_space(8.0);
-                            let excess=story_slots.iter().flatten().count().saturating_sub(
+                            let excess=story_slots.iter().flatten().filter(|st|st.uid!=0).count().saturating_sub(
                                 self.world.great_book.story_capacity().saturating_sub(self.stories.len()));
                             let sell_btn = egui::Button::new(
                                 egui::RichText::new(format!("Dismantle · +{} Bm · recover verses", sell_val)).color(egui::Color32::from_rgb(255, 156, 150)).strong(),
@@ -2029,7 +1946,7 @@ impl App {
                             let sale=ui.add(sell_btn);
                             let sale=if excess>0 {sale.on_hover_text(format!("Shelf full. {excess} excess verses will be recycled for 20% of their cost."))} else {sale};
                             if sale.clicked() {
-                                for st in story_slots.into_iter().flatten() {
+                                for st in story_slots.into_iter().flatten().filter(|st|st.uid!=0) {
                                     if self.stories.len()<self.world.great_book.story_capacity() { self.stories.push(st); }
                                     else { self.gold+=st.cost/5; }
                                 }
@@ -2039,125 +1956,141 @@ impl App {
                                 self.terrain_dirty = true;
                             }
                             } else {
-                                ui.horizontal(|ui|{
-                                    ui.label(egui::RichText::new("MANUSCRIPT").color(brass).strong().size(12.0));
-                                    if verse_count>0 && verse_count<5 && edit_index<verse_count && ui.small_button("+ Append").clicked(){
-                                        edit_index=verse_count;
-                                        self.active_story_slot=Some(edit_index);
-                                    }
-                                    ui.small_button("Combinations").on_hover_text(
-                                        "Pair neighboring verses in order. Each verse is unique.\nDeluge > Sticky gives +45% knockback\nAbyss > Ember gives +30% damage\nLead > Twin gives +20% range\nFeverish > Spire gives +25% rate");
-                                });
-                                if verse_count==0 {
-                                    ui.label(egui::RichText::new("Pick a verse below. Its position shapes the tower.").color(muted).size(12.0));
-                                }
-                                for (i,st) in story_slots.iter().flatten().enumerate(){
+                                for (i,v) in story_slots.iter().flatten().enumerate(){
                                     ui.horizontal(|ui|{
-                                        let title=format!("{}  {}",i+1,st.title);
-                                        if ui.selectable_label(edit_index==i,egui::RichText::new(title).size(12.5)).on_hover_text(st.snippet).clicked(){
-                                            self.active_story_slot=Some(i);
+                                        if ui.selectable_label(i==edit_index,format!("{}   ·   {}",VERSE_PARTS[i],opening(v.arch_id).1)).on_hover_text(v.snippet).clicked(){
                                             edit_index=i;
+                                            self.active_story_slot=Some(i);
                                         }
                                         ui.with_layout(egui::Layout::right_to_left(egui::Align::Center),|ui|{
-                                            if ui.add_enabled(self.stories.len()<self.world.great_book.story_capacity(),
-                                                egui::Button::new("×").small()).on_hover_text("Return to shelf").on_disabled_hover_text("Shelf full").clicked(){
-                                                if let Some(st)=self.towers.erase_story(&self.world,t_idx,i){
-                                                    self.stories.push(st);
-                                                    self.active_story_slot=Some(verse_count-1);
+                                            if v.uid!=0 {
+                                                if ui.add_enabled(self.stories.len()<self.world.great_book.story_capacity(),egui::Button::new("×").small()).on_hover_text("Return to shelf").on_disabled_hover_text("Shelf full").clicked(){
+                                                    if let Some(old)=self.towers.erase_story(&self.world,t_idx,i){
+                                                        self.stories.push(old);
+                                                        self.active_story_slot=Some(verse_count-1);
+                                                    }
+                                                }
+                                                if i>usize::from(written) && ui.small_button("Up").clicked(){
+                                                    self.towers.move_verse(&self.world,t_idx,i);
+                                                    self.active_story_slot=Some(i-1);
                                                 }
                                             }
-                                            if i>0 && ui.small_button("Up").on_hover_text("Move earlier").clicked(){
-                                                self.towers.move_verse(&self.world,t_idx,i);
-                                                self.active_story_slot=Some(i-1);
-                                            }
-                                            ui.label(egui::RichText::new(format!("{} ink",ink(st.arch_id))).size(10.5).color(muted));
+                                            ui.small(format!("{} ink",ink(v.arch_id)));
                                         });
                                     });
                                     if i>0 {
-                                        if let Some(combo)=refrain(story_slots[i-1].unwrap().arch_id,st.arch_id){
-                                            ui.label(egui::RichText::new(combo).color(emerald).size(11.5));
-                                        }
+                                        if let Some(combo)=refrain(story_slots[i-1].unwrap().arch_id,v.arch_id){ui.small(combo);}
                                     }
+                                }
+                                if !is_relay && verse_count>0 && verse_count<5 && edit_index<verse_count && ui.small_button("+ Next verse").clicked(){
+                                    edit_index=verse_count;
+                                    self.active_story_slot=Some(edit_index);
                                 }
                                 ui.separator();
-                                let action=if edit_index<verse_count {"Replace"} else {"Append"};
-                                ui.label(egui::RichText::new(format!("{action} verse {}  ·  {}",edit_index+1,VERSE_PARTS[edit_index])).color(brass).strong());
-                                ui.label(egui::RichText::new("Choose a verse to inscribe it. Stats include links.").size(11.5).color(muted));
-                                let mut options:Vec<_>=self.stories.iter().filter(|st|is_story_compatible(st.arch_id,t_type)).copied().collect();
-                                options.sort_by_key(|st|(!fits(&story_slots,edit_index,*st),st.cost>self.gold));
-                                if options.is_empty(){ui.label("No compatible verses on the shelf.");}
-                                for st in options {
-                                    let room=fits(&story_slots,edit_index,st);
-                                    let enabled=room && self.gold>=st.cost;
-                                    let mut draft=story_slots;
-                                    draft[edit_index]=Some(st);
-                                    let reason=if ink_used(&draft)>INK_LIMIT {"Over ink budget"} else {"Already in use"};
-                                    let price=if room {format!("{} ink  ·  {} Bm",ink(st.arch_id),st.cost)} else {reason.to_string()};
-                                    let color=if enabled {brass} else {muted};
-                                    let response=egui::Frame::none().fill(egui::Color32::from_black_alpha(148))
-                                        .rounding(6.0).inner_margin(8.0).show(ui,|ui|{
-                                            ui.set_width(ui.available_width());
-                                            ui.horizontal(|ui|{
-                                                ui.label(egui::RichText::new(st.title).color(color).strong().size(12.5));
-                                                ui.with_layout(egui::Layout::right_to_left(egui::Align::Center),|ui|{
-                                                    ui.add(egui::Label::new(egui::RichText::new(price).size(11.5).color(color)).extend());
-                                                });
-                                            });
-                                            ui.label(egui::RichText::new(st.snippet).italics().size(11.5).color(parchment));
-                                            if room {
-                                                if let Some(after)=self.towers.preview_tower_stats(&self.world,t_idx,edit_index,Some(st)){
-                                                    let mut changes=Vec::new();
-                                                    for (name,a,b) in [("Dmg",stats.damage,after.damage),("Rate",stats.fire_rate,after.fire_rate),
-                                                        ("Range",stats.range,after.range),("Push",stats.knockback,after.knockback),
-                                                        ("Ammo",stats.max_ammo as f32,after.max_ammo as f32)]{
-                                                        if (a-b).abs()>0.005 && !(name=="Ammo" && t_type==TowerTypeId::Press) {
-                                                            changes.push(format!("{name} {a:.1} to {b:.1}"));
-                                                        }
-                                                    }
-                                                    for pair in changes.chunks(2) {
-                                                        ui.label(egui::RichText::new(pair.join("    ")).size(11.5).color(emerald));
-                                                    }
-                                                }
-                                            }
-                                            let effects=build_story_badges(st).into_iter().map(|v|v.0).filter(|v|!v.contains('%')).collect::<Vec<_>>();
-                                            if !effects.is_empty(){ui.label(egui::RichText::new(effects.join("  ·  ")).color(color).size(11.5));}
-                                            if room && edit_index>0 {
-                                                if let Some(combo)=draft[edit_index-1].and_then(|a|refrain(a.arch_id,st.arch_id)){
-                                                    ui.label(egui::RichText::new(combo).color(emerald).strong().size(12.0));
-                                                }
-                                            }
-                                        }).response.interact(egui::Sense::click());
-                                    if response.hovered() && room {
-                                        self.preview_range=self.towers.preview_tower_stats(&self.world,t_idx,edit_index,Some(st)).map(|s|s.range);
-                                        ui.painter().rect_stroke(response.rect,6.0,egui::Stroke::new(1.0_f32,color));
-                                    }
-                                    if enabled && response.on_hover_cursor(egui::CursorIcon::PointingHand).clicked(){pick_uid=Some(st.uid);}
-                                    ui.add_space(3.0);
+                                let base=written && edit_index==0;
+                                if base {
+                                    ui.colored_label(brass,"Opening verse   /   Choose an attack");
+                                    ui.small("Reusable. Hover to preview. Click to write.");
+                                }else{
+                                    ui.colored_label(brass,format!("{}    {}",VERSE_PARTS[edit_index],SOCKET_EFFECT[edit_index]));
+                                    ui.small("Match the mechanism to a base within 7 m for Echo.");
                                 }
+                                let mut choices=Vec::new();
+                                if base {
+                                    use StoryArchId::*;
+                                    for id in [LeadBookmark,SwellingEmber,MonolithVerse,AbyssalMargin,DelugePsalm,FeverishScribe,StickyAppendix,TwinFootnote]{
+                                        choices.push((first_verse(id,self.towers.towers[t_idx].biome),1));
+                                    }
+                                }else{
+                                    for id in ALL_ARCHETYPES {
+                                        let mut copies:Vec<_>=self.stories.iter().filter(|v|v.arch_id==id).copied().collect();
+                                        copies.sort_by_key(|v|v.cost);
+                                        if copies.is_empty(){continue;}
+                                        let key=egui::Id::new(("copy",tower_id,id as usize));
+                                        let n=ctx.data(|d|d.get_temp::<usize>(key).unwrap_or(0))%copies.len();
+                                        choices.push((copies[n],copies.len()));
+                                    }
+                                    choices.sort_by_key(|(v,_)|(!self.towers.towers[t_idx].accepts(edit_index,*v,self.world.great_book.tier),v.cost));
+                                }
+                                if choices.is_empty(){ui.small("Bind loose pages with an Abyss press for more verses.");}
+                                for row in choices.chunks(2){
+                                    ui.columns(2,|cols|{
+                                        for (col,&(v,copies)) in cols.iter_mut().zip(row){
+                                            let id=v.arch_id;
+                                            let tower=&self.towers.towers[t_idx];
+                                            let mut draft=story_slots;
+                                            draft[edit_index]=Some(v);
+                                            let valid=tower.accepts(edit_index,v,self.world.great_book.tier);
+                                            let affordable=self.gold>=v.cost;
+                                            let label=opening(id).1;
+                                            let reason=if base && self.world.great_book.tier<opening_spec(id).unlock_tier {"Great Book tier 2"}
+                                                else if story_slots[edit_index].is_some_and(|s|s.arch_id==id) && base {"Installed"}
+                                                else if ink_used(&draft)>INK_LIMIT {"Over budget"}
+                                                else if !valid {"Cannot combine"}
+                                                else if !affordable {"Need bookmarks"}
+                                                else if base {opening(id).2}
+                                                else {v.compat_label};
+                                            let (r,g,b)=((v.color_hex>>16)as u8,(v.color_hex>>8)as u8,v.color_hex as u8);
+                                            let tint=if valid && affordable {egui::Color32::from_rgb(r,g,b)}else{muted};
+                                            let card=egui::Frame::none().fill(egui::Color32::from_black_alpha(155)).rounding(5.).inner_margin(6.).show(col,|ui|{
+                                                ui.set_width(ui.available_width());
+                                                ui.label(egui::RichText::new(format!("{label}   {} Bm   {} ink",v.cost,ink(id))).color(tint).strong().size(12.));
+                                                ui.label(egui::RichText::new(if !base && valid && affordable {sim::stories::effect(v)}else{reason.to_owned()}).size(11.5).color(parchment));
+                                            }).response.interact(egui::Sense::click());
+                                            let mut tip=format!("{}   ·   {}\n{}",v.title,fitting(edit_index,id),v.snippet);
+                                            if !valid {tip+=&format!("\n{reason}");}
+                                            if valid{
+                                                if let Some(after)=self.towers.preview_tower_stats(&self.world,t_idx,edit_index,Some(v)){
+                                                    tip+=&format!("\n{} ammo · {} shots",after.max_ammo,1+after.compiled.extra_shots);
+                                                    tip+=&format!("\nDamage {:.1}   Rate {:.2}   Range {:.1}   Push {:.1}",after.damage,after.fire_rate,after.range,after.knockback);
+                                                    if card.hovered(){
+                                                        self.preview_range=Some(after.range);
+                                                        if let Some(gpu)=&mut self.gpu{gpu.towers_2d.draft=Some((t_idx,draft));}
+                                                    }
+                                                }
+                                                if let Some(name)=chassis(&draft){tip+=&format!("\n{name}");}
+                                                if let Some(mult)=tower.echo_bonus(&self.towers.towers,&draft){tip+=&format!("\nEcho   +{:.0}% damage   +20% push",(mult-1.)*100.); }
+                                                for pair in draft.windows(2){
+                                                    if let [Some(a),Some(b)]=pair{
+                                                        if let Some(link)=refrain(a.arch_id,b.arch_id){tip+=&format!("\n{link}");}
+                                                    }
+                                                }
+                                            }
+                                            if card.hovered(){col.painter().rect_stroke(card.rect,5.,egui::Stroke::new(1.0_f32,tint));}
+                                            if card.on_hover_text(tip).clicked() && valid && affordable {pick=Some(v);}
+                                            if valid && copies>1 && col.small_button(format!("Cycle {copies} copies")).clicked(){
+                                                let key=egui::Id::new(("copy",tower_id,id as usize));
+                                                ctx.data_mut(|d|{let n=d.get_temp::<usize>(key).unwrap_or(0);d.insert_temp(key,(n+1)%copies);});
+                                            }
+                                        }
+                                    });
+                                }
+                                ui.collapsing("Recipes and links",|ui|{
+                                    ui.small("Echo adds 25% damage and 20% push once. A charged partner raises the damage bonus to 45%.");
+                                    ui.small("Deluge / Sticky / Ember   ·   Black furnace");
+                                    ui.small("Spire / Fever / Abyss   ·   Watchtower");
+                                    ui.small("Lead / Twin / Sticky   ·   Barbed volley");
+                                    ui.small("Replace the opening to change weapons. This resets ammunition and binding progress.");
+                                });
                             }
                             });
                         });
                     });
-                if let Some(slot_idx)=self.active_story_slot {
-                    if let Some(uid) = pick_uid {
-                        if let Some(pos) = self.stories.iter().position(|s| s.uid == uid) {
-                            let candidate = self.stories[pos];
-                            let live = &self.towers.towers[t_idx];
-                            if !fits(&live.story_slots,slot_idx,candidate) || self.gold<candidate.cost ||
-                                !is_story_compatible(candidate.arch_id,live.type_id) { return; }
-                            let st = self.stories.remove(pos);
-                            self.gold -= st.cost;
-                            self.ob_done[2] = true;
-                            let replaced = self.towers.inscribe_story(&self.world, t_idx, slot_idx, st);
-                            if let Some(old_st) = replaced {
-                                self.stories.push(old_st);
-                            }
-                            let t = &self.towers.towers[t_idx];
-                            self.vfx.spawn_ring(t.wx, t.wy + 0.5, t.wz, 2.8, hex_rgba(st.color_hex, 0.90), 0.55);
-                            self.vfx.emit_sparks(t.wx, t.wy + 1.4, t.wz, 14);
-                            self.vfx.spawn_popup(t.wx, t.wy + 2.6, t.wz, format!("Inscribed {}!", st.title), [242, 207, 131]);
-                            self.active_story_slot=Some(t.story_slots.iter().position(Option::is_none).unwrap_or(slot_idx));
+                if let Some(st)=pick{
+                    if self.towers.towers[t_idx].accepts(edit_index,st,self.world.great_book.tier) && self.gold>=st.cost {
+                        if st.uid!=0 {
+                            let Some(pos)=self.stories.iter().position(|v|v.uid==st.uid) else{return};
+                            self.stories.remove(pos);
                         }
+                        self.gold-=st.cost;
+                        self.ob_done[2]=true;
+                        if let Some(old)=self.towers.inscribe_story(&self.world,t_idx,edit_index,st){
+                            if old.uid!=0{self.stories.push(old);}
+                        }
+                        let t=&self.towers.towers[t_idx];
+                        self.vfx.emit_sparks(t.wx,t.wy+1.4,t.wz,12);
+                        self.vfx.spawn_popup(t.wx,t.wy+2.6,t.wz,fitting(edit_index,st.arch_id),[242,207,131]);
+                        self.active_story_slot=if t.spec.is_relay {None}else{Some(t.story_slots.iter().position(Option::is_none).unwrap_or(edit_index))};
                     }
                 }
             } else {
@@ -2182,8 +2115,14 @@ impl App {
                         ui.label(egui::RichText::new("Click any tower to inscribe a shelved Story").color(muted).size(10.5));
                         ui.add_space(4.0);
                         egui::ScrollArea::vertical().max_height(panel_height-72.0).show(ui, |ui| {
-                            for st in &self.stories {
-                                ui.label(egui::RichText::new(format!("{} ({} Bm) — {}", st.title, st.cost, st.compat_label)).color(parchment).size(11.0));
+                            for id in ALL_ARCHETYPES{
+                                let mut group:Vec<_>=self.stories.iter().filter(|s|s.arch_id==id).collect();
+                                if group.is_empty(){continue;}
+                                group.sort_by_key(|st|st.cost);
+                                ui.collapsing(format!("{}  ×{}    from {} Bm",group[0].title,group.len(),group[0].cost),|ui|{
+                                    ui.small(group[0].snippet);
+                                    for st in group{ui.small(format!("{} Bm    {}",st.cost,sim::stories::effect(*st)));}
+                                });
                             }
                         });
                     });
@@ -2250,7 +2189,7 @@ impl App {
                 .towers
                 .towers
                 .iter()
-                .filter(|t| !t.sold && !t.spec.is_relay)
+                .filter(|t| !t.sold && !t.blank() && !t.spec.is_relay)
                 .max_by_key(|t| t.spent)
                 .map(|t| {
                     let stories: Vec<&str> = t.story_slots.iter().filter_map(|s| s.as_ref().map(|st| st.title)).collect();
@@ -2371,6 +2310,22 @@ impl ApplicationHandler for App {
             self.egui_state = Some(egui_state);
             self.window = Some(win);
             if self.benchmark { self.spawn_stress_batch(5000); }
+            if self.showcase_effects {
+                let gpu = self.gpu.as_mut().unwrap();
+                let press = &self.towers.towers[2];
+                let mut books = Vec::new();
+                for (dx,dz,n) in [(2.5, 1.5, 1), (-2.2, 2.8, 9), (1.5, -3.0, 4)] {
+                    let (x,z) = (press.wx + dx, press.wz + dz);
+                    for _ in 0..n {
+                        let mut book = make_gpu_book(BookTypeId::Crimson, self.world.portals[0], 1.0, &self.world, &mut self.rng);
+                        book.pos_yaw = [x, self.world.get_height_at(x,z) + 0.3, z, 0.0];
+                        book.wet_flash_hp[2] = 0.0;
+                        books.push(book);
+                    }
+                }
+                gpu.swarm.spawn_batch(&gpu.queue, &books);
+                self.spawned_this_frame = true;
+            }
             self.last_frame = Instant::now();
         }
     }
@@ -2421,7 +2376,7 @@ impl ApplicationHandler for App {
                     self.dragging = state == ElementState::Pressed;
                 } else if button == MouseButton::Left {
                     if state == ElementState::Pressed {
-                        if self.selected_build.is_some() || self.pending_tile.is_some() {
+                        if self.selected_build || self.pending_tile.is_some() {
                             self.handle_canvas_left_click();
                         } else {
                             self.left_down = true;
@@ -2454,18 +2409,11 @@ impl ApplicationHandler for App {
                     self.held_keys.insert(code);
                     if !repeat {
                         match code {
-                            KeyCode::Digit1 => self.selected_build = Some(TOWER_ORDER[0]),
-                            KeyCode::Digit2 => self.selected_build = Some(TOWER_ORDER[1]),
-                            KeyCode::Digit3 => self.selected_build = Some(TOWER_ORDER[2]),
-                            KeyCode::Digit4 => self.selected_build = Some(TOWER_ORDER[3]),
-                            KeyCode::Digit5 => self.selected_build = Some(TOWER_ORDER[4]),
-                            KeyCode::Digit6 => self.selected_build = Some(TOWER_ORDER[5]),
-                            KeyCode::Digit7 => {
-                                if self.world.great_book.tier >= 2 {
-                                    self.selected_build = Some(TOWER_ORDER[6]);
-                                } else {
-                                    self.inspecting_great_book = true;
-                                }
+                            KeyCode::Digit1 | KeyCode::KeyB => {
+                                self.selected_build=!self.selected_build;
+                                self.selected_tower_idx=None;
+                                self.inspecting_great_book=false;
+                                self.viewing_story_bag=false;
                             }
                             KeyCode::KeyR => {
                                 let end_modal_open = self.game_over || (self.victory_reached && !self.endless_continued);
@@ -2477,13 +2425,15 @@ impl ApplicationHandler for App {
                             }
                             KeyCode::KeyG => {
                                 self.inspecting_great_book = !self.inspecting_great_book;
-                                self.selected_build = None;
+                                self.selected_build = false;
                                 self.selected_tower_idx = None;
                                 self.active_story_slot = None;
                             }
                             KeyCode::KeyV => {
                                 if let Some(gpu) = &mut self.gpu {
                                     gpu.postfx.cycle_preset(&gpu.device, &gpu.queue, gpu.config.width, gpu.config.height);
+                                    let skip: Vec<_> = self.rising_chunks.iter().map(|r| (r.cx,r.cz)).collect();
+                                    gpu.rebuild_decor(&self.world, &skip);
                                 }
                             }
                             KeyCode::KeyT => {
@@ -2498,7 +2448,7 @@ impl ApplicationHandler for App {
                                 }
                             }
                             KeyCode::Escape => {
-                                self.selected_build = None;
+                                self.selected_build = false;
                                 self.selected_tower_idx = None;
                                 self.active_story_slot = None;
                                 self.viewing_story_bag = false;
@@ -2554,7 +2504,7 @@ impl ApplicationHandler for App {
 
                 let mut active_sim_dt = 0.0_f32;
                 if !self.paused && !self.game_over {
-                    let scaled = if self.benchmark {1.0/90.0} else {(real_dt * self.speed).min(0.10)};
+                    let scaled = if self.benchmark || self.showcase_effects {1.0/90.0} else {(real_dt * self.speed).min(0.10)};
                     active_sim_dt = scaled;
                     self.sim_time += scaled;
                     if self.world.great_book.rise_anim > 0.0 {
@@ -2619,6 +2569,14 @@ impl ApplicationHandler for App {
                         }
                     }
                 }
+                self.ink_field.step(active_sim_dt,&self.world,&mut self.towers,self.alive_books>0);
+                if self.ink_field.dirty {
+                    if let Some(gpu)=&self.gpu {
+                        gpu.queue.write_buffer(&gpu.ink_buf,0,bytemuck::cast_slice(&self.ink_field.pixels));
+                        self.ink_field.dirty=false;
+                    }
+                }
+                self.vfx.falls.clone_from(&self.ink_field.falls);
                 self.vfx.update(real_dt);
                 self.vfx.update_couriers(active_sim_dt, &mut self.world.great_book);
                 let courier_cap = (self.towers.towers.len() / 2).clamp(1, self.world.great_book.max_couriers);
@@ -2631,7 +2589,7 @@ impl ApplicationHandler for App {
                     let t_len = self.towers.towers.len();
                     let ti = self.rng.range_usize(t_len);
                     let tw = &self.towers.towers[ti];
-                    if !tw.sold {
+                    if !tw.sold && !tw.blank() {
                         if let Some((slot_idx, sb)) = self.world.great_book.borrow_shelf_book(&mut self.rng) {
                             self.vfx.spawn_courier(
                                 slot_idx,
@@ -2726,9 +2684,9 @@ impl ApplicationHandler for App {
                     let vp = build_view_proj(shaken_target, self.yaw, self.pitch, self.dist, aspect);
                     let inv_vp = inv4(vp);
 
-                    let hover_build = self.selected_build.and_then(|tid| {
+                    let hover_build = self.selected_build.then_some(TowerTypeId::Catalog).and_then(|tid| {
                         ray_to_world_cell(inv_vp, nx, ny, &self.world)
-                            .map(|(gx, gz)| (gx, gz, tid, self.world.can_build_at_cell(gx, gz)))
+                            .map(|(gx, gz)| (gx, gz, tid, self.gold>=FOUNDATION_COST && self.world.can_build_at_cell(gx, gz)))
                     });
 
                     let h_dist = self.pitch.cos() * self.dist;
@@ -2761,6 +2719,7 @@ impl ApplicationHandler for App {
                             cam_pos: eye_pos,
                             rise_chunks: rise_u,
                             stains:self.vfx.stains,
+                            counts:[self.tower_upload_scratch.len() as u32,0,0,0],
                         }),
                     );
                     gpu.sky_clouds.update(&gpu.queue, vp, inv_vp, self.sim_time);
@@ -3048,7 +3007,9 @@ impl ApplicationHandler for App {
                                 rp.draw(0..gpu.terrain_vert_count, 0..1);
                             }
 
-                            gpu.trees.draw(&mut rp);
+                            if gpu.postfx.preset != render::postfx::VisualPreset::Manuscript {
+                                gpu.trees.draw(&mut rp);
+                            }
 
                             rp.set_pipeline(&gpu.box_pipeline);
                             rp.set_bind_group(0, &gpu.bind_group, &[]);
@@ -3226,6 +3187,7 @@ fn main() {
     // Reproducible populated scene for checking shaders and the inspector without playing a wave.
     app.benchmark=args.iter().any(|a|a=="--bench-swarm");
     if app.benchmark || args.iter().any(|arg| arg == "--showcase") {
+        app.showcase_effects = !app.benchmark && args.iter().any(|a|a=="--effects");
         app.show_onboarding = false;
         app.world.great_book.tier = 2;
         app.pages = app.world.great_book.max_pages / 2;
@@ -3247,16 +3209,86 @@ fn main() {
                 (((wx - tx).hypot(wz - tz) * 100.0) as i32, x, z)
             });
             if let Some(&(x, z)) = sites.first() {
-                app.towers.place_tower(&mut app.world, kind, x, z, None);
+                if args.iter().any(|a|a=="--blank" || a=="--manuscript"){
+                    use StoryArchId::*;
+                    app.towers.foundation(&mut app.world,x,z);
+                    if i!=0 || args.iter().any(|a|a=="--manuscript"){
+                        let id=[LeadBookmark,MonolithVerse,AbyssalMargin,DelugePsalm,FeverishScribe,StickyAppendix,TwinFootnote][i];
+                        let v=first_verse(id,app.towers.towers[i].biome);
+                        app.towers.inscribe_story(&app.world,i,0,v);
+                    }
+                }else{
+                    app.towers.place_tower(&mut app.world, kind, x, z, None);
+                }
                 sites.retain(|&(a, b)| (a - x).abs() + (b - z).abs() > 1);
             }
         }
+        if app.benchmark && args.iter().any(|a| a == "--siege") {
+            // Repeatable late-wave workload with many simultaneous thread traces.
+            app.waves.wave = 8;
+            app.world.great_book.tier = 8;
+            app.world.great_book.max_pages = 80;
+            app.pages = 80;
+            app.dist = 63.0;
+            sites.sort_by_key(|&(x,z)| {
+                let (wx,wz) = World::cell_to_world(x,z);
+                (((wx-app.world.heart_x).hypot(wz-app.world.heart_z)*100.0) as i32,x,z)
+            });
+            for (i, &(x,z)) in sites.iter().take(24).enumerate() {
+                let kind = match i % 6 {
+                    0 => TowerTypeId::Relay,
+                    1 => TowerTypeId::Catalog,
+                    _ => TowerTypeId::Press,
+                };
+                app.towers.place_tower(&mut app.world,kind,x,z,None);
+            }
+            println!("Siege benchmark with {} towers", app.towers.towers.len());
+        }
         app.towers.step_animations(1.0);
         app.selected_tower_idx = Some(2);
+        if args.iter().any(|a|a=="--blank" || a=="--manuscript"){
+            app.selected_tower_idx=Some(0);
+            app.active_story_slot=Some(0);
+            if args.iter().any(|a|a=="--manuscript"){
+                app.active_story_slot=Some(2);
+                let id=app.towers.towers[1..].iter().filter(|t|t.story_slots[0].is_some())
+                    .min_by_key(|t|((t.wx-app.towers.towers[0].wx).hypot(t.wz-app.towers.towers[0].wz)*10.)as i32)
+                    .unwrap().story_slots[0].unwrap().arch_id;
+                let v=roll_verse(&mut app.next_story_uid,&mut app.rng,id);
+                app.towers.inscribe_story(&app.world,0,1,v);
+                for id in ALL_ARCHETYPES{app.stories.push(roll_verse(&mut app.next_story_uid,&mut app.rng,id));}
+            }
+        }
         if args.iter().any(|a|a=="--compose") {
             app.selected_tower_idx=Some(0);
             app.active_story_slot=Some(0);
             for _ in 0..10 {app.stories.push(generate_story_fragment(&mut app.next_story_uid,&mut app.rng,None));}
+        }
+        if args.iter().any(|a|a=="--forge"){
+            use StoryArchId::*;
+            for (idx,parts) in [(0,[DelugePsalm,StickyAppendix,SwellingEmber]),(1,[MonolithVerse,FeverishScribe,AbyssalMargin]),(3,[DelugePsalm,StickyAppendix,SwellingEmber])]{
+                for (socket,id) in parts.into_iter().enumerate(){
+                    let v=roll_verse(&mut app.next_story_uid,&mut app.rng,id);
+                    app.towers.inscribe_story(&app.world,idx,socket,v);
+                }
+                let t=&app.towers.towers[idx];
+                app.ink_field.spill(&app.world,t.wx,t.wz,120);
+            }
+            for x in -30..30 {
+                let z=app.world.heart_z+6.;
+                let wx=x as f32+0.5;
+                if app.world.is_point_on_island(wx,z) && !app.world.is_point_on_island(wx+1.,z){
+                    app.ink_field.spill(&app.world,wx,z,600);
+                    break;
+                }
+            }
+            for _ in 0..12 {app.ink_field.step(0.2,&app.world,&mut app.towers,true);}
+            app.selected_tower_idx=Some(0);
+            app.active_story_slot=Some(3);
+            app.stories.clear();
+            for id in [AbyssalMargin,FeverishScribe,LeadBookmark]{
+                app.stories.push(roll_verse(&mut app.next_story_uid,&mut app.rng,id));
+            }
         }
         app.trigger_start_wave();
         app.screenshot_warmup = 42;

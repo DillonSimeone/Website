@@ -7,6 +7,7 @@ use crate::sim::towers::TowerTypeId;
 pub const MAX_STORY_BAG: usize = 16;
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
+#[repr(u8)]
 pub enum StoryArchId {
     SwellingEmber,
     TwinFootnote,
@@ -96,7 +97,10 @@ pub fn is_story_compatible(arch_id: StoryArchId, tower: TowerTypeId) -> bool {
                 | TowerTypeId::Glue
         ),
         StoryArchId::TwinFootnote => {
-            matches!(tower, TowerTypeId::Catalog | TowerTypeId::Inkwell | TowerTypeId::Glue)
+            matches!(
+                tower,
+                TowerTypeId::Catalog | TowerTypeId::Inkwell | TowerTypeId::Glue
+            )
         }
         StoryArchId::LeadBookmark => tower == TowerTypeId::Catalog,
         StoryArchId::FeverishScribe | StoryArchId::MonolithVerse | StoryArchId::StickyAppendix => {
@@ -104,7 +108,10 @@ pub fn is_story_compatible(arch_id: StoryArchId, tower: TowerTypeId) -> bool {
         }
         StoryArchId::AbyssalMargin => matches!(
             tower,
-            TowerTypeId::Catalog | TowerTypeId::Bookshelf | TowerTypeId::Press | TowerTypeId::Inkwell
+            TowerTypeId::Catalog
+                | TowerTypeId::Bookshelf
+                | TowerTypeId::Press
+                | TowerTypeId::Inkwell
         ),
         StoryArchId::DelugePsalm => tower != TowerTypeId::Lamp,
     }
@@ -134,6 +141,10 @@ pub fn generate_story_fragment(
         ALL_ARCHETYPES[rng.range_usize(ALL_ARCHETYPES.len())]
     };
 
+    roll_verse(next_uid, rng, arch_id)
+}
+
+pub fn roll_verse(next_uid: &mut u32, rng: &mut Mulberry32, arch_id: StoryArchId) -> StoryFragment {
     let uid = *next_uid;
     *next_uid += 1;
     let cost_scale = 0.88 + rng.next_f32() * 0.28;
@@ -146,7 +157,8 @@ pub fn generate_story_fragment(
                 uid,
                 arch_id,
                 title: "The Ember That Swelled",
-                snippet: "\"...and the bookmark ballooned into a sun, scorching every spine nearby...\"",
+                snippet:
+                    "\"...and the bookmark ballooned into a sun, scorching every spine nearby...\"",
                 color_hex: 0xff7b3b,
                 cost: (55.0 * cost_scale).round() as u32,
                 compat_label: "Projectile & Slam Towers",
@@ -209,7 +221,8 @@ pub fn generate_story_fragment(
                 uid,
                 arch_id,
                 title: "The Feverish Scribe",
-                snippet: "\"...ink flew faster than thought, emptying the shelf in a heartbeat...\"",
+                snippet:
+                    "\"...ink flew faster than thought, emptying the shelf in a heartbeat...\"",
                 color_hex: 0xf7d154,
                 cost: (60.0 * cost_scale).round() as u32,
                 compat_label: "All Combat Towers",
@@ -228,7 +241,8 @@ pub fn generate_story_fragment(
                 uid,
                 arch_id,
                 title: "Hymn of the Abyss",
-                snippet: "\"...and the wind caught their covers, hurling them past the earth's rim...\"",
+                snippet:
+                    "\"...and the wind caught their covers, hurling them past the earth's rim...\"",
                 color_hex: 0x6ff2d1,
                 cost: (70.0 * cost_scale).round() as u32,
                 compat_label: "Knockback & Impact Towers",
@@ -296,8 +310,74 @@ pub fn generate_story_fragment(
 }
 
 pub const VERSE_PARTS: [&str; 5] = ["Base", "Mechanism", "Crown", "Margin", "Seal"];
+pub const SOCKET_EFFECT: [&str; 5] = [
+    "+12% push",
+    "+10% rate",
+    "+8% range",
+    "+9% damage",
+    "+12% rate",
+];
 pub const INK_LIMIT: u32 = 7;
 pub type Verses = [Option<StoryFragment>; 5];
+
+pub fn effect(v: StoryFragment) -> String {
+    use StoryArchId::*;
+    let m = v.mods;
+    match v.arch_id {
+        SwellingEmber => "Burst · single shot".into(),
+        TwinFootnote => format!("+{} shots", m.extra_shots),
+        LeadBookmark => format!("+{:.0}% push", (m.kb_mult - 1.) * 100.),
+        FeverishScribe => format!("+{:.0}% rate", (m.rate_mult - 1.) * 100.),
+        AbyssalMargin => format!("+{:.0}% push", (m.kb_mult - 1.) * 100.),
+        MonolithVerse => format!("Air · +{:.0}% range", (m.range_mult - 1.) * 100.),
+        DelugePsalm => "Drench on hit".into(),
+        StickyAppendix => "Glue on hit".into(),
+    }
+}
+
+pub fn fitting(slot: usize, id: StoryArchId) -> String {
+    let family = [
+        "Cinder", "Forked", "Iron", "Sun", "Void", "Jade", "Tide", "Resin",
+    ][id as usize];
+    let socket = ["feet", "drive", "crown", "wings", "star"][slot];
+    format!("{family} {socket}")
+}
+
+pub fn siphon(slots: &Verses) -> bool {
+    slots[0].is_some_and(|v| v.arch_id == StoryArchId::DelugePsalm)
+}
+
+// The first three verses form a chassis. Margin and seal can still extend its links.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Blueprint {
+    Furnace,
+    Watchtower,
+    Volley,
+}
+
+pub fn blueprint(slots: &Verses) -> Option<Blueprint> {
+    use StoryArchId::*;
+    match slots.map(|v| v.map(|s| s.arch_id)) {
+        [Some(DelugePsalm), Some(StickyAppendix), Some(SwellingEmber), ..] => {
+            Some(Blueprint::Furnace)
+        }
+        [Some(MonolithVerse), Some(FeverishScribe), Some(AbyssalMargin), ..] => {
+            Some(Blueprint::Watchtower)
+        }
+        [Some(LeadBookmark), Some(TwinFootnote), Some(StickyAppendix), ..] => {
+            Some(Blueprint::Volley)
+        }
+        _ => None,
+    }
+}
+
+pub fn chassis(slots: &Verses) -> Option<&'static str> {
+    Some(match blueprint(slots)? {
+        Blueprint::Furnace => "Black furnace · double siphon damage bonus",
+        Blueprint::Watchtower => "Watchtower · +25% range, siphon within 10 m",
+        Blueprint::Volley => "Barbed volley · one more projectile",
+    })
+}
 
 pub fn ink(id: StoryArchId) -> u32 {
     use StoryArchId::*;
@@ -316,7 +396,13 @@ pub fn fits(slots: &Verses, i: usize, st: StoryFragment) -> bool {
         return false;
     }
     next[i] = Some(st);
-    ink_used(&next) <= INK_LIMIT && next.iter().flatten().filter(|s| s.arch_id == st.arch_id).count() == 1
+    ink_used(&next) <= INK_LIMIT
+        && next
+            .iter()
+            .flatten()
+            .filter(|s| s.arch_id == st.arch_id)
+            .count()
+            == 1
 }
 pub fn refrain(a: StoryArchId, b: StoryArchId) -> Option<&'static str> {
     use StoryArchId::*;
@@ -330,6 +416,23 @@ pub fn refrain(a: StoryArchId, b: StoryArchId) -> Option<&'static str> {
 }
 pub fn compile_tower_stories(slots: &Verses) -> StoryMods {
     let mut out = StoryMods::default();
+    match blueprint(slots) {
+        Some(Blueprint::Watchtower) => out.range_mult *= 1.25,
+        Some(Blueprint::Volley) => out.extra_shots += 1,
+        _ => {}
+    }
+    for (i, st) in slots.iter().enumerate() {
+        if st.is_none() {
+            continue;
+        }
+        match i {
+            0 => out.kb_mult *= 1.12,
+            1 => out.rate_mult *= 1.10,
+            2 => out.range_mult *= 1.08,
+            3 => out.dmg_mult *= 1.09,
+            _ => out.rate_mult *= 1.12,
+        }
+    }
     for pair in slots.windows(2) {
         if let [Some(a), Some(b)] = pair {
             if refrain(a.arch_id, b.arch_id).is_some() {
@@ -381,11 +484,40 @@ mod tests {
         }
     }
     #[test]
+    fn blueprints_depend_on_order_and_allow_extensions() {
+        let mut slots = [
+            Some(verse(LeadBookmark)),
+            Some(verse(TwinFootnote)),
+            Some(verse(StickyAppendix)),
+            Some(verse(AbyssalMargin)),
+            None,
+        ];
+        assert_eq!(ink_used(&slots), INK_LIMIT);
+        assert_eq!(compile_tower_stories(&slots).extra_shots, 1);
+        slots.swap(1, 2);
+        assert_eq!(compile_tower_stories(&slots).extra_shots, 0);
+        let watch = [
+            Some(verse(MonolithVerse)),
+            Some(verse(FeverishScribe)),
+            Some(verse(AbyssalMargin)),
+            None,
+            None,
+        ];
+        assert_eq!(blueprint(&watch), Some(Blueprint::Watchtower));
+        assert!((compile_tower_stories(&watch).range_mult - 1.35).abs() < 0.001);
+    }
+    #[test]
     fn ink_and_order_matter() {
-        let mut slots = [Some(verse(DelugePsalm)), Some(verse(StickyAppendix)), None, None, None];
-        assert_eq!(compile_tower_stories(&slots).kb_mult, 1.45);
+        let mut slots = [
+            Some(verse(DelugePsalm)),
+            Some(verse(StickyAppendix)),
+            None,
+            None,
+            None,
+        ];
+        assert_eq!(compile_tower_stories(&slots).kb_mult, 1.12 * 1.45);
         slots.swap(0, 1);
-        assert_eq!(compile_tower_stories(&slots).kb_mult, 1.0);
+        assert_eq!(compile_tower_stories(&slots).kb_mult, 1.12);
         assert!(!fits(&slots, 2, verse(DelugePsalm)));
         slots[2] = Some(verse(TwinFootnote));
         assert!(!fits(&slots, 3, verse(SwellingEmber)));

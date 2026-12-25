@@ -395,3 +395,143 @@ export function buildFullPrintPlate(M, p) {
     const stand = buildCornerStand(M, p).translate([48, 0, 0]);
     return cube.add(stand);
 }
+
+// -------------------------------------------------------------------------
+// SLIDE-ON DIFFUSER COVER (Screw Cube Mode, Printed Upside-Down)
+// Top + 4 side walls closed; bottom completely open.
+// Optional internal LED-line fins on both the 4 side walls and top face
+// (0 overhangs, 0 supports on Bambu A1 when printed upside-down).
+// -------------------------------------------------------------------------
+export function buildDiffuserCover(M, p) {
+    const half = p.pcbSize / 2;
+    const ledHeight = 1.4;
+    const ledOuterHalf = half + p.pcbThickness + ledHeight;
+    const gap = Math.max(0.6, p.diffuserGap);
+    const wall = Math.max(0.4, p.diffuserWall);
+    const innerHalf = ledOuterHalf + gap;
+    const outerHalf = innerHalf + wall;
+    const innerHeight = ledOuterHalf + innerHalf;
+    const outerHeight = innerHeight + wall;
+
+    // 5-sided hollow shell (smooth closed top face on bed at z = 0..wall, open bottom at z = outerHeight)
+    const outerBox = M.cube([outerHalf * 2, outerHalf * 2, outerHeight], true)
+        .translate([0, 0, outerHeight / 2]);
+    const innerCut = M.cube([innerHalf * 2, innerHalf * 2, innerHeight + 2.0], true)
+        .translate([0, 0, wall + (innerHeight + 2.0) / 2]);
+    let cover = outerBox.subtract(innerCut);
+
+    // Optional internal baffle fins along the 7 dividing lines of the 8x8 LED matrix
+    const finDepth = Math.max(0, gap - p.diffuserFinClearance);
+    if (p.diffuserFins && finDepth >= 0.4) {
+        const pitch = p.pcbSize / 8;
+        const overlap = Math.min(wall * 0.5, 0.3);
+        const finLen = finDepth + overlap;
+        const finCenterOffset = innerHalf - finDepth / 2 + overlap / 2;
+        const finZ = wall + innerHeight / 2;
+
+        // Vertical fins along the 4 side walls
+        const finX = M.cube([finLen, wall, innerHeight], true);
+        const finY = M.cube([wall, finLen, innerHeight], true);
+
+        // Top-face 8x8 grid fins pointing straight up from the closed bed face (z = wall..wall+finDepth)
+        const topFinSpan = innerHalf * 2;
+        const topFinH = finDepth + overlap;
+        const topFinZ = wall + finDepth / 2 - overlap / 2;
+        const topFinX = M.cube([topFinSpan, wall, topFinH], true);
+        const topFinY = M.cube([wall, topFinSpan, topFinH], true);
+
+        for (let i = -3; i <= 3; i++) {
+            const pos = i * pitch;
+            cover = cover
+                .add(finX.translate([finCenterOffset, pos, finZ]))
+                .add(finX.translate([-finCenterOffset, pos, finZ]))
+                .add(finY.translate([pos, finCenterOffset, finZ]))
+                .add(finY.translate([pos, -finCenterOffset, finZ]))
+                .add(topFinX.translate([0, pos, topFinZ]))
+                .add(topFinY.translate([pos, 0, topFinZ]));
+        }
+        finX.delete();
+        finY.delete();
+        topFinX.delete();
+        topFinY.delete();
+    }
+
+    outerBox.delete();
+    innerCut.delete();
+    return cover;
+}
+
+// -------------------------------------------------------------------------
+// FLAT ESP32 BASE STAND (Screw Cube + Slide-On Diffuser)
+// Holds the hypercube bottom-down with a recessed cube seat, a perimeter
+// diffuser groove, a central ESP32 bay, and a USB-C cable exit tunnel.
+// -------------------------------------------------------------------------
+export function buildEsp32BaseStand(M, p) {
+    const half = p.pcbSize / 2;
+    const ledOuterHalf = half + p.pcbThickness + 1.4;
+    const gap = Math.max(0.6, p.diffuserGap);
+    const wall = Math.max(0.4, p.diffuserWall);
+    const diffInnerHalf = ledOuterHalf + gap;
+    const diffOuterHalf = diffInnerHalf + wall;
+
+    const floorT = 3.0;
+    const bayLen = p.espBayLen;
+    const bayW = p.espBayWidth;
+    const bayDepth = p.espBayDepth;
+    const deckZ = floorT + bayDepth;
+    const baseOuterHalf = diffOuterHalf + 4.0;
+    const cornerChamfer = 4.0;
+
+    // 1. Solid square base with chamfered vertical corners (45 deg)
+    let stand = M.cube([baseOuterHalf * 2, baseOuterHalf * 2, deckZ], true)
+        .translate([0, 0, deckZ / 2]);
+    const champCut = M.cube([cornerChamfer * 2, cornerChamfer * 2, deckZ + 2], true)
+        .rotate([0, 0, 45]);
+    for (let sx of [-1, 1]) {
+        for (let sy of [-1, 1]) {
+            stand = stand.subtract(champCut.translate([sx * baseOuterHalf, sy * baseOuterHalf, deckZ / 2]));
+        }
+    }
+    champCut.delete();
+
+    // 2. Central ESP32 bay (open at the top under the cube bottom hole)
+    const espBay = M.cube([bayLen, bayW, bayDepth + 2.0], true)
+        .translate([0, 0, floorT + (bayDepth + 2.0) / 2]);
+    stand = stand.subtract(espBay);
+    espBay.delete();
+
+    // 3. Recessed square seat groove for the assembled cube (bottom-down)
+    const cubeClear = 0.35;
+    const cubeGrooveDepth = 4.0;
+    const cubeSlotHalf = ledOuterHalf + cubeClear;
+    const cubeGroove = M.cube([cubeSlotHalf * 2, cubeSlotHalf * 2, cubeGrooveDepth + 2.0], true)
+        .translate([0, 0, deckZ - cubeGrooveDepth + (cubeGrooveDepth + 2.0) / 2]);
+    stand = stand.subtract(cubeGroove);
+    cubeGroove.delete();
+
+    // 4. Perimeter groove for the slide-on diffuser walls
+    const diffClear = 0.25;
+    const diffGrooveDepth = 5.0;
+    const diffSlotOuter = diffOuterHalf + diffClear;
+    const diffSlotInner = diffInnerHalf - diffClear;
+    const diffGrooveOuter = M.cube([diffSlotOuter * 2, diffSlotOuter * 2, diffGrooveDepth + 2.0], true)
+        .translate([0, 0, deckZ - diffGrooveDepth + (diffGrooveDepth + 2.0) / 2]);
+    const diffGrooveInner = M.cube([diffSlotInner * 2, diffSlotInner * 2, diffGrooveDepth + 4.0], true)
+        .translate([0, 0, deckZ - diffGrooveDepth + (diffGrooveDepth + 4.0) / 2]);
+    const diffGroove = diffGrooveOuter.subtract(diffGrooveInner);
+    stand = stand.subtract(diffGroove);
+    diffGrooveOuter.delete();
+    diffGrooveInner.delete();
+    diffGroove.delete();
+
+    // 5. USB-C cable exit tunnel from center ESP32 bay out the -Y side at floor level
+    const usbW = p.usbSlotWidth;
+    const usbH = p.usbSlotHeight;
+    const usbLen = baseOuterHalf + 4.0;
+    const usbTunnel = M.cube([usbW, usbLen, usbH], true)
+        .translate([0, -usbLen / 2, floorT + usbH / 2]);
+    stand = stand.subtract(usbTunnel);
+    usbTunnel.delete();
+
+    return stand;
+}

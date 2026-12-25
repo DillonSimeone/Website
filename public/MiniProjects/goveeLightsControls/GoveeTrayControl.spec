@@ -1,7 +1,7 @@
 # -*- mode: python ; coding: utf-8 -*-
 from PyInstaller.utils.hooks import collect_all
 
-datas = [('bulb.ico', '.'), ('pixelblaze_cache.json', '.'), ('govee_lan_cache.json', '.')]
+datas = [('bulb.ico', '.')]
 binaries = []
 hiddenimports = ['websocket']
 tmp_ret = collect_all('zeroconf')

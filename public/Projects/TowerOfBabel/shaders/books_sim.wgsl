@@ -195,19 +195,19 @@ fn sample_ground_height(wx: f32, wz: f32) -> f32 {
 
 fn page_drop_count(species_id: u32, sx: f32) -> u32 {
     if (species_id == 0u) {
-        return 5u; // Crimson
+        return 2u; // Crimson
     }
     if (species_id == 1u || species_id == 3u) {
-        return 7u; // Emerald / Violet
+        return 3u; // Emerald / Violet
     }
     if (species_id == 2u) {
-        return 12u; // Cobalt
+        return 5u; // Cobalt
     }
     if (species_id == 5u) {
-        return 25u; // Obsidian
+        return 12u; // Obsidian
     }
     // 4u = Amber or Chapbook
-    return select(7u, 2u, sx < 0.45);
+    return select(3u, 1u, sx < 0.45);
 }
 
 // Pass 1: Clear spatial hash counts, indirect draw count, and per-frame gauges.
@@ -258,6 +258,7 @@ fn build_hash(@builtin(global_invocation_id) gid: vec3<u32>) {
             ledger.meals[id].death = 0.0;
             ledger.meals[id].thread = 0.0;
             atomicStore(&ledger.meals[id].impact,0u);
+            atomicStore(&ledger.meals[id].status,0u);
             atomicStore(&ledger.meals[id].bites,0u);
         }
     }
@@ -378,10 +379,10 @@ fn step_books(@builtin(global_invocation_id) gid: vec3<u32>) {
         b.wet_flash_hp.z *= pow(ratio,0.75);
         b.wet_flash_hp.w *= pow(ratio,0.16);
         b.color_flags.w = (b.color_flags.w & ~0xfff00u) | (min(total,4095u)<<8u);
-        let heal = i32(min(2.0e9,b.wet_flash_hp.z*0.12*HP_FIXED_SCALE));
+        let heal = i32(min(2.0e9,b.wet_flash_hp.z*0.025*HP_FIXED_SCALE/(1.0+0.25*before)));
         let old = atomicLoad(&book_hp[id]);
         atomicStore(&book_hp[id],min(i32(min(2.0e9,b.wet_flash_hp.z*HP_FIXED_SCALE)),old+min(heal,2100000000-old)));
-        ledger.meals[id].delay = 0.32;
+        ledger.meals[id].delay = 0.23;
     }
     // A thread is a local snare, never contagious glue.
     let was_bound = ledger.meals[id].thread>0.0;
@@ -406,6 +407,11 @@ fn step_books(@builtin(global_invocation_id) gid: vec3<u32>) {
         ledger.meals[id].delay = max(0.0,ledger.meals[id].delay-dt);
         b.rot_status.y = sin(params.time*65.0)*ledger.meals[id].delay*0.6;
         b.vel_phase.w += dt*25.0;
+        // After chewing, walk past the pile before looking for another meal.
+        // A negative delay allows movement but excludes the book from bite claims.
+        if (ledger.meals[id].delay==0.0) {
+            ledger.meals[id].delay=-1.45-min(2.0,0.22*f32(ledger.meals[id].eaten));
+        }
         books[id] = b;
         return;
     }
@@ -673,8 +679,8 @@ fn step_books(@builtin(global_invocation_id) gid: vec3<u32>) {
     let dist_heart = length(vec2<f32>(dx_heart, dz_heart));
     if (dist_heart < 5.0 && !is_flying) {
         let inv_d = 1.0 / max(dist_heart, 0.1);
-        b.vel_phase.x += (-dx_heart * inv_d * base_speed - b.vel_phase.x) * min(6.0 * dt, 1.0);
-        b.vel_phase.z += (-dz_heart * inv_d * base_speed - b.vel_phase.z) * min(6.0 * dt, 1.0);
+        b.vel_phase.x += (-dx_heart * inv_d * target_speed - b.vel_phase.x) * min(6.0 * dt, 1.0);
+        b.vel_phase.z += (-dz_heart * inv_d * target_speed - b.vel_phase.z) * min(6.0 * dt, 1.0);
     }
     if (dist_heart < 3.85) {
         flags |= BOOK_FLAG_REACHED_HEART;

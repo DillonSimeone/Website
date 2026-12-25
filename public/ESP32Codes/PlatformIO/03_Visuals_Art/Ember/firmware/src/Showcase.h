@@ -311,5 +311,10 @@ static const ShowcasePattern kShowcasePatterns[] = {
     {
         "Cymatic Cube",
         "cymaticCube();"
+    },
+    {
+        "White Light",
+        "// Solid white light for workspace illumination.\n"
+        "hsv(0, 0, 1);"
     }
 };

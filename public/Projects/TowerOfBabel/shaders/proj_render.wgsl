@@ -5,7 +5,7 @@ const PROJ_KIND_DART: u32 = 1u;
 const PROJ_KIND_WATER: u32 = 2u;
 const PROJ_KIND_GLUE: u32 = 3u;
 const PROJ_KIND_BEAM_PULSE: u32 = 5u;
-const PROJ_KIND_SHOCKWAVE: u32 = 7u;
+
 const STORY_FLAG_EXPLODE: u32 = 1u << 4u;
 
 struct ProjRenderUniforms {
@@ -101,7 +101,7 @@ fn vs_main(
     let kind = p.proj_meta.x;
 
     // Cull dead or internal-only pulse slots in vertex shader
-    if (kind == 0u || kind == 4u || kind == 6u || kind > PROJ_KIND_SHOCKWAVE) {
+    if (kind == 0u || kind == 4u || kind == 6u || kind > 6u) {
         out.clip_pos = vec4<f32>(0.0, 0.0, 2.0, 1.0);
         out.color = vec3<f32>(0.0);
         out.normal = vec3<f32>(0.0, 1.0, 0.0);
@@ -190,30 +190,6 @@ fn vs_main(
         out.color = vec3<f32>(1.0, 0.62, 0.16);
         out.normal = vec3<f32>(0.0, 1.0, 0.0);
         out.emissive = 1.65;
-        return out;
-    } else if (kind == PROJ_KIND_SHOCKWAVE) {
-        // Oak Bookshelf expanding gravity shockwave ring (8 segments x 3 verts = 24 verts)
-        let seg = vid / 3u;
-        let sub = vid % 3u;
-        let prog = clamp(1.0 - life / 0.42, 0.0, 1.0);
-        let max_r = max(p.vel_dmg.x, 3.0);
-        let r_outer = 0.6 + prog * max_r;
-        let r_inner = max(0.0, r_outer - 0.55 * (1.0 - prog * 0.5));
-        let a0 = (f32(seg) / 8.0) * 6.283185;
-        let a1 = (f32(seg + 1u) / 8.0) * 6.283185;
-        var pt = vec3<f32>(0.0);
-        if (sub == 0u) {
-            pt = vec3<f32>(cos(a0) * r_inner, 0.0, sin(a0) * r_inner);
-        } else if (sub == 1u) {
-            pt = vec3<f32>(cos(a0) * r_outer, 0.15, sin(a0) * r_outer);
-        } else {
-            pt = vec3<f32>(cos(a1) * r_outer, 0.15, sin(a1) * r_outer);
-        }
-        let wp = p.pos_life.xyz + pt;
-        out.clip_pos = u.view_proj * vec4<f32>(wp, 1.0);
-        out.color = vec3<f32>(0.68, 0.45, 1.0);
-        out.normal = vec3<f32>(0.0, 1.0, 0.0);
-        out.emissive = 1.1 * (1.0 - prog);
         return out;
     } else {
         // PROJ_KIND_GLUE: True Paintbrush (wooden handle + silver ferrule + flared golden-glue bristle head)

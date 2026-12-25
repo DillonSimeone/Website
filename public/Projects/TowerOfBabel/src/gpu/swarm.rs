@@ -85,7 +85,8 @@ impl GpuBookSwarm {
         let books_buf = device.create_buffer(&wgpu::BufferDescriptor {
             label: Some("swarm_books_buf"),
             size: books_size,
-            usage: wgpu::BufferUsages::STORAGE | wgpu::BufferUsages::COPY_DST,
+            usage: wgpu::BufferUsages::STORAGE | wgpu::BufferUsages::COPY_DST
+                | if cfg!(test) { wgpu::BufferUsages::COPY_SRC } else { wgpu::BufferUsages::empty() },
             mapped_at_creation: false,
         });
         let book_hp_buf = device.create_buffer(&wgpu::BufferDescriptor {

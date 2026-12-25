@@ -58,6 +58,9 @@
                     <button class="preset-btn" data-preset="assembly_flat">Bed + 6× Panels</button>
                     <button class="preset-btn" data-preset="assembly_stand">Tilted on Stand</button>
                     <button class="preset-btn" data-preset="stand_only">Corner Stand Only</button>
+                    <button class="preset-btn" data-preset="diffuser_only">Diffuser Cover (Open Bottom)</button>
+                    <button class="preset-btn" data-preset="esp32_stand_only">ESP32 Base Stand</button>
+                    <button class="preset-btn" data-preset="assembly_base" style="grid-column: span 2;">Cube + Diffuser on ESP32 Base Stand</button>
                     <button class="preset-btn" data-preset="print_plate" style="grid-column: span 2; border-color: #00ff88; color: #00ff88;">⚡ Full Bambu A1 Print Plate (Cube + Stand)</button>
                 </div>
 
@@ -148,6 +151,30 @@
                         </div>
                         <input type="range" id="input-wireHoleDia" min="3.5" max="7.5" step="0.1" value="5.5">
                     </div>
+
+                    <div class="control-row">
+                        <div class="control-label">
+                            <span>Diffuser LED Gap</span>
+                            <span class="control-val"><span id="val-diffuserGap">5.00</span> mm</span>
+                        </div>
+                        <input type="range" id="input-diffuserGap" min="1.5" max="12.0" step="0.25" value="5.0">
+                    </div>
+
+                    <div class="control-row">
+                        <div class="control-label">
+                            <span>Diffuser Wall Thickness</span>
+                            <span class="control-val"><span id="val-diffuserWall">0.60</span> mm</span>
+                        </div>
+                        <input type="range" id="input-diffuserWall" min="0.4" max="2.0" step="0.05" value="0.6">
+                    </div>
+
+                    <div class="control-row">
+                        <div class="control-label">
+                            <span>Fin LED Clearance</span>
+                            <span class="control-val"><span id="val-diffuserFinClearance">0.60</span> mm</span>
+                        </div>
+                        <input type="range" id="input-diffuserFinClearance" min="0.0" max="2.5" step="0.1" value="0.6">
+                    </div>
                 </div>
 
                 <!-- Mode 2 & 3 Modular Tile Controls -->
@@ -193,6 +220,16 @@
                 </label>
 
                 <label class="checkbox-row" data-mode="screws">
+                    <input type="checkbox" id="check-diffuserFins">
+                    <span>Enable Diffuser Fins (Sides + Top)</span>
+                </label>
+
+                <label class="checkbox-row" data-mode="screws">
+                    <input type="checkbox" id="check-showDiffuser">
+                    <span>Show Diffuser Cover Overlay</span>
+                </label>
+
+                <label class="checkbox-row" data-mode="screws">
                     <input type="checkbox" id="check-enableCornerWireBore" checked>
                     <span>Enable Bottom Wire Pass-Through</span>
                 </label>
@@ -219,6 +256,14 @@
                     </button>
                     <button class="btn-export pink" data-export="corner_stand" data-mode="screws">
                         <span>Corner Wire-Channel Stand STL</span>
+                        <span>&darr;</span>
+                    </button>
+                    <button class="btn-export" data-export="diffuser_cover" data-mode="screws">
+                        <span>Slide-On Diffuser Cover STL</span>
+                        <span>&darr;</span>
+                    </button>
+                    <button class="btn-export pink" data-export="esp32_stand" data-mode="screws">
+                        <span>ESP32 Base Stand STL</span>
                         <span>&darr;</span>
                     </button>
 

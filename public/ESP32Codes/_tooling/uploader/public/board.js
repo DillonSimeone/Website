@@ -92,6 +92,10 @@ const boardSetup = (() => {
         render();
       } else {
         if (input.checked && ['ledEnabled','oledEnabled','knobEnabled'].includes(k)) pinsOpen=true;
+        if (k==='localControl' && input.checked) {
+          if (!state.wifiSSID) state.wifiSSID='Dolphin';
+          if (state.wifiPass==null) state.wifiPass='alexander85';
+        }
         if (k==='audioReactive' && input.checked && !(state.micADC>=0 || state.micData>=0)) pinsOpen=true;
         save();
       }
@@ -163,7 +167,7 @@ const boardSetup = (() => {
 
   function hardware() {
     const row=node('div','setup-fields');
-    const max=model.ember?600:100;
+    const max=model.ember?1200:100;
     if (model.ember) {
       const layouts=Array.from({length:9},(_,i)=>[String(64*(i+1)),(i+1)+' × 8×8 · '+64*(i+1)+' px']);
       row.append(field('Layout',menu([['','Custom strip'],...layouts],String(state.count),v=>{
@@ -190,19 +194,23 @@ const boardSetup = (() => {
       const updatePower=()=>{
         const copies=1+Number(state.mirrorA>=0)+Number(state.mirrorB>=0);
         const white=state.count*3*state.brightness;
-        const amps=Math.min(9000,white)*.00005*copies;
+        const capped=state.powerCap!==false;
+        const amps=(capped?Math.min(9000,white):white)*.00005*copies;
         power.textContent='≈ '+amps.toFixed(2)+' A · '+(amps*5).toFixed(1)+' W';
-        power.title='5 V full white, Ember’s 9000-channel-sum cap per line, '+copies+' line(s). Excludes idle pixels and board. Uncapped model '+(white*.00005*copies).toFixed(2)+' A.';
+        power.title='5 V full white, '+(capped?'Ember 9000-channel-sum cap per line':'power cap disabled')+', '+copies+' line(s). Excludes idle pixels and board.';
       };
       updatePower();
-      row.append(label,fps,field('LED estimate · capped',power));
+      row.append(label,fps,field(state.powerCap===false?'LED estimate · uncapped':'LED estimate · capped',power));
     }
     if(demo) {panel.append(row);return;}
     const switches=node('div','switches');
     switches.append(toggle('Audio reactive','audioReactive'));
     if (model.ember) {
+      state.powerCap??=true;
       switches.append(toggle('Wi-Fi','wifiEnabled'),toggle('Web UI','portalEnabled',!state.wifiEnabled),
-        toggle('Captive portal','captive',!state.wifiEnabled||!state.portalEnabled));
+        toggle('Captive portal','captive',!state.wifiEnabled||!state.portalEnabled),
+        toggle('Local control','localControl',!state.wifiEnabled),
+        toggle('Power cap (450 mA)','powerCap'));
     }
     if (!model.ember) {
       state.ledEnabled??=state.pin>=0;
@@ -217,6 +225,19 @@ const boardSetup = (() => {
       ssid.oninput=()=>{state.apSSID=ssid.value.trim();};
       ssid.onchange=save;
       row.append(field('Wi-Fi access point name',ssid));
+    }
+    if (model.ember && state.wifiEnabled && state.localControl) {
+      const staSsid=node('input');
+      Object.assign(staSsid,{type:'text',maxLength:32,placeholder:'Dolphin',value:state.wifiSSID??'Dolphin'});
+      staSsid.setAttribute('aria-label','Local control Wi-Fi SSID');
+      staSsid.oninput=()=>{state.wifiSSID=staSsid.value;};
+      staSsid.onchange=save;
+      const staPass=node('input');
+      Object.assign(staPass,{type:'password',maxLength:63,placeholder:'Password',value:state.wifiPass??'alexander85'});
+      staPass.setAttribute('aria-label','Local control Wi-Fi password');
+      staPass.oninput=()=>{state.wifiPass=staPass.value;};
+      staPass.onchange=save;
+      row.append(field('Local Wi-Fi SSID',staSsid),field('Local Wi-Fi password',staPass));
     }
     panel.append(row,switches);
   }
