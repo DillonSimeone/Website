@@ -11,7 +11,7 @@ import winreg
 from govee_api import GoveeManager, GoveeDevice
 from pixelblaze_controller import PixelblazeManager, PixelblazeDevice
 from wled_controller import WLEDManager, WLEDDevice
-from esp32_now_controller import ESP32NowManager, ESP32NowDevice, PATTERNS as ESP32_PATTERNS
+from ember_controller import EmberManager, EmberDevice, EMBER_PATTERN_NAMES
 
 # Colors - Modern Dark Palette
 BG_DARK = "#181825"
@@ -763,10 +763,10 @@ class WLEDCard(tk.Frame):
 
 
 # ==============================================================================
-# ESP32-C3 FastLED Card (Groundwork for ESP-NOW)
+# Ember Controller Card (Local Wi-Fi HTTP API)
 # ==============================================================================
-class ESP32NowCard(tk.Frame):
-    def __init__(self, parent, dev: ESP32NowDevice, manager: ESP32NowManager, status_callback):
+class EmberCard(tk.Frame):
+    def __init__(self, parent, dev: EmberDevice, manager: EmberManager, status_callback):
         super().__init__(parent, bg=BG_CARD, bd=1, relief="solid", highlightbackground=BORDER_COLOR, highlightthickness=1)
         self.dev = dev
         self.manager = manager
@@ -784,22 +784,23 @@ class ESP32NowCard(tk.Frame):
         info_frame.pack(side="left", fill="y")
 
         name_label = tk.Label(
-            info_frame, 
-            text=self.dev.name, 
-            font=("Segoe UI", 10, "bold"), 
-            fg=TEXT_PRIMARY, 
+            info_frame,
+            text=self.dev.name,
+            font=("Segoe UI", 10, "bold"),
+            fg=TEXT_PRIMARY,
             bg=BG_CARD
         )
         name_label.pack(anchor="w")
 
-        sub_label = tk.Label(
-            info_frame, 
-            text="ESP32-C3 FastLED • ESP-NOW ⚡", 
-            font=("Segoe UI", 8), 
-            fg=ACCENT_PURPLE, 
+        px_info = f" ({self.dev.count} px)" if self.dev.count else ""
+        self.sub_label = tk.Label(
+            info_frame,
+            text=f"Ember • {self.dev.ip}{px_info}",
+            font=("Segoe UI", 8),
+            fg=ACCENT_PURPLE,
             bg=BG_CARD
         )
-        sub_label.pack(anchor="w")
+        self.sub_label.pack(anchor="w")
 
         self.power_btn = tk.Button(
             header,
@@ -824,18 +825,18 @@ class ESP32NowCard(tk.Frame):
         bright_header.pack(fill="x")
 
         tk.Label(
-            bright_header, 
-            text="Brightness", 
-            font=("Segoe UI", 8), 
-            fg=TEXT_SECONDARY, 
+            bright_header,
+            text="Brightness",
+            font=("Segoe UI", 8),
+            fg=TEXT_SECONDARY,
             bg=BG_CARD
         ).pack(side="left")
 
         self.bright_val_label = tk.Label(
-            bright_header, 
-            text=f"{self.dev.brightness}%", 
-            font=("Segoe UI", 8, "bold"), 
-            fg=ACCENT_YELLOW, 
+            bright_header,
+            text=f"{self.dev.brightness}%",
+            font=("Segoe UI", 8, "bold"),
+            fg=ACCENT_YELLOW,
             bg=BG_CARD
         )
         self.bright_val_label.pack(side="right")
@@ -851,60 +852,28 @@ class ESP32NowCard(tk.Frame):
         self.slider.pack(fill="x", pady=(2, 0))
         self.slider.bind("<ButtonRelease-1>", self._on_slider_release)
 
-        # Pattern Dropdown Row
-        pattern_frame = tk.Frame(self, bg=BG_CARD)
-        pattern_frame.pack(fill="x", pady=(3, 2))
-
-        tk.Label(
-            pattern_frame, 
-            text="FastLED Pattern:", 
-            font=("Segoe UI", 8, "bold"), 
-            fg=TEXT_SECONDARY, 
-            bg=BG_CARD
-        ).pack(anchor="w", pady=(0, 2))
-
-        self.pattern_combo = ttk.Combobox(
-            pattern_frame, 
-            values=ESP32_PATTERNS, 
-            state="readonly",
-            style="Dark.TCombobox"
-        )
-        self.pattern_combo.current(self.dev.active_pattern_idx)
-        self.pattern_combo.pack(fill="x")
-        self.pattern_combo.bind("<<ComboboxSelected>>", self._on_pattern_selected)
-        self.pattern_combo.bind("<MouseWheel>", self._on_combo_scroll)
-
-    def _on_combo_scroll(self, event):
-        if not ESP32_PATTERNS:
-            return "break"
-        curr_idx = self.pattern_combo.current()
-        if curr_idx < 0:
-            curr_idx = 0
-        step = -1 if event.delta > 0 else 1
-        new_idx = max(0, min(len(ESP32_PATTERNS) - 1, curr_idx + step))
-        if new_idx != curr_idx:
-            self.pattern_combo.current(new_idx)
-            self._on_pattern_selected()
-        return "break"
-
-        # Colors Row
+        # Quick Solid White + Color Swatches Row
         color_frame = tk.Frame(self, bg=BG_CARD)
         color_frame.pack(fill="x", pady=(3, 2))
 
-        tk.Label(
-            color_frame, 
-            text="Colors:", 
-            font=("Segoe UI", 8, "bold"), 
-            fg=TEXT_SECONDARY, 
-            bg=BG_CARD
-        ).pack(anchor="w", pady=(0, 2))
-
-        color_btn_row = tk.Frame(color_frame, bg=BG_CARD)
-        color_btn_row.pack(fill="x")
+        white_btn = tk.Button(
+            color_frame,
+            text="White Light",
+            font=("Segoe UI", 8, "bold"),
+            bg="#f5f5f5",
+            fg="#11111b",
+            activebackground="#ffffff",
+            bd=0,
+            padx=8,
+            pady=2,
+            cursor="hand2",
+            command=self._set_white
+        )
+        white_btn.pack(side="left", padx=(0, 6))
 
         for hex_col, r, g, b, cname in PRESET_COLORS:
             btn = tk.Button(
-                color_btn_row,
+                color_frame,
                 bg=hex_col,
                 activebackground=hex_col,
                 bd=0,
@@ -916,8 +885,8 @@ class ESP32NowCard(tk.Frame):
             btn.pack(side="left", padx=(0, 4))
 
         custom_btn = tk.Button(
-            color_btn_row,
-            text="🎨 Custom...",
+            color_frame,
+            text="Custom...",
             font=("Segoe UI", 8),
             bg=BORDER_COLOR,
             fg=TEXT_PRIMARY,
@@ -930,11 +899,141 @@ class ESP32NowCard(tk.Frame):
         )
         custom_btn.pack(side="left", padx=(4, 0))
 
+        # Pattern Dropdown Row
+        pattern_frame = tk.Frame(self, bg=BG_CARD)
+        pattern_frame.pack(fill="x", pady=(3, 2))
+
+        tk.Label(
+            pattern_frame,
+            text="Ember Pattern:",
+            font=("Segoe UI", 8, "bold"),
+            fg=TEXT_SECONDARY,
+            bg=BG_CARD
+        ).pack(anchor="w", pady=(0, 2))
+
+        combo_row = tk.Frame(pattern_frame, bg=BG_CARD)
+        combo_row.pack(fill="x")
+
+        tk.Button(
+            combo_row,
+            text="<",
+            font=("Segoe UI", 8, "bold"),
+            bg=BORDER_COLOR,
+            fg=TEXT_PRIMARY,
+            activebackground=BG_CARD_HOVER,
+            bd=0,
+            width=2,
+            cursor="hand2",
+            command=lambda: self._step_pattern(-1)
+        ).pack(side="left", padx=(0, 4))
+
+        self.pattern_combo = ttk.Combobox(
+            combo_row,
+            values=EMBER_PATTERN_NAMES,
+            state="readonly",
+            style="Dark.TCombobox"
+        )
+        if self.dev.active_pattern in EMBER_PATTERN_NAMES:
+            self.pattern_combo.set(self.dev.active_pattern)
+        else:
+            self.pattern_combo.current(0)
+        self.pattern_combo.pack(side="left", fill="x", expand=True)
+        self.pattern_combo.bind("<<ComboboxSelected>>", self._on_pattern_selected)
+        self.pattern_combo.bind("<MouseWheel>", self._on_combo_scroll)
+
+        tk.Button(
+            combo_row,
+            text=">",
+            font=("Segoe UI", 8, "bold"),
+            bg=BORDER_COLOR,
+            fg=TEXT_PRIMARY,
+            activebackground=BG_CARD_HOVER,
+            bd=0,
+            width=2,
+            cursor="hand2",
+            command=lambda: self._step_pattern(1)
+        ).pack(side="left", padx=(4, 0))
+
+        # Pixel Count Row
+        px_frame = tk.Frame(self, bg=BG_CARD)
+        px_frame.pack(fill="x", pady=(4, 1))
+
+        tk.Label(
+            px_frame,
+            text="Pixels (1-1200):",
+            font=("Segoe UI", 8),
+            fg=TEXT_SECONDARY,
+            bg=BG_CARD
+        ).pack(side="left")
+
+        self.px_var = tk.StringVar(value=str(self.dev.count or 30))
+        self.px_entry = tk.Entry(
+            px_frame,
+            textvariable=self.px_var,
+            width=6,
+            font=("Segoe UI", 8),
+            bg=BG_DARK,
+            fg=TEXT_PRIMARY,
+            insertbackground=TEXT_PRIMARY,
+            relief="flat",
+            highlightthickness=1,
+            highlightbackground=BORDER_COLOR,
+            highlightcolor=ACCENT_BLUE
+        )
+        self.px_entry.pack(side="left", padx=(6, 4))
+        self.px_entry.bind("<Return>", lambda e: self._apply_pixel_count())
+
+        tk.Button(
+            px_frame,
+            text="Set",
+            font=("Segoe UI", 8, "bold"),
+            bg=BORDER_COLOR,
+            fg=TEXT_PRIMARY,
+            activebackground=BG_CARD_HOVER,
+            bd=0,
+            padx=8,
+            pady=1,
+            cursor="hand2",
+            command=self._apply_pixel_count
+        ).pack(side="left")
+
+        self.power_cap_var = tk.BooleanVar(value=self.dev.power_cap)
+        tk.Checkbutton(
+            px_frame,
+            text="Power cap",
+            variable=self.power_cap_var,
+            command=self._toggle_power_cap,
+            bg=BG_CARD,
+            fg=TEXT_SECONDARY,
+            selectcolor=BG_DARK,
+            activebackground=BG_CARD,
+            activeforeground=TEXT_PRIMARY,
+            font=("Segoe UI", 8),
+            bd=0,
+            highlightthickness=0,
+            cursor="hand2"
+        ).pack(side="right")
+
+    def _step_pattern(self, step: int):
+        if not EMBER_PATTERN_NAMES:
+            return
+        curr_idx = self.pattern_combo.current()
+        if curr_idx < 0:
+            curr_idx = 0
+        new_idx = max(0, min(len(EMBER_PATTERN_NAMES) - 1, curr_idx + step))
+        if new_idx != curr_idx:
+            self.pattern_combo.current(new_idx)
+            self._on_pattern_selected()
+
+    def _on_combo_scroll(self, event):
+        self._step_pattern(-1 if event.delta > 0 else 1)
+        return "break"
+
     def _toggle_power(self):
         new_state = not self.dev.is_on
-        self.manager.set_power(self.dev.node_id, new_state)
+        self.manager.set_power(self.dev.ip, new_state)
         self.update_state_ui()
-        self.status_callback(f"ESP32-C3 FastLED {'ON' if new_state else 'OFF'}")
+        self.status_callback(f"Ember {self.dev.name}: {'ON' if new_state else 'OFF'}")
 
     def _on_slider_move(self, val):
         v = int(float(val))
@@ -942,42 +1041,77 @@ class ESP32NowCard(tk.Frame):
 
     def _on_slider_release(self, event=None):
         v = int(self.brightness_var.get())
-        self.manager.set_brightness(self.dev.node_id, v)
-        self.status_callback(f"ESP32-C3 brightness: {v}%")
+        self.manager.set_brightness(self.dev.ip, v)
+        self.status_callback(f"Ember {self.dev.name} brightness: {v}%")
         self.update_state_ui()
 
     def _on_pattern_selected(self, event=None):
-        idx = self.pattern_combo.current()
-        if idx >= 0:
-            self.manager.set_pattern(self.dev.node_id, idx)
-            self.status_callback(f"ESP32-C3 Pattern: {ESP32_PATTERNS[idx]}")
+        name = self.pattern_combo.get()
+        if name:
+            self.manager.set_pattern(self.dev.ip, name)
+            self.status_callback(f"Ember {self.dev.name}: {name}")
             self.dev.is_on = True
             self.update_state_ui()
 
+    def _set_white(self):
+        self.manager.set_white(self.dev.ip)
+        self.pattern_combo.set("White Light")
+        self.dev.is_on = True
+        self.update_state_ui()
+        self.status_callback(f"Ember {self.dev.name}: White Light")
+
     def _set_color(self, r, g, b, name):
-        self.manager.set_color(self.dev.node_id, r, g, b)
-        self.status_callback(f"ESP32-C3 Color: {name}")
-        self.pattern_combo.current(0)
+        self.manager.set_color(self.dev.ip, r, g, b)
+        self.status_callback(f"Ember {self.dev.name}: {name}")
         self.dev.is_on = True
         self.update_state_ui()
 
     def _pick_custom_color(self):
-        curr = (self.dev.r, self.dev.g, self.dev.b)
+        curr = self.dev.color_rgb
         color = colorchooser.askcolor(
             color=f"#{curr[0]:02x}{curr[1]:02x}{curr[2]:02x}",
-            title="Choose Color for ESP32-C3"
+            title=f"Choose Color for {self.dev.name}"
         )
         if color and color[0]:
             r, g, b = [int(c) for c in color[0]]
             self._set_color(r, g, b, f"#{r:02x}{g:02x}{b:02x}")
 
+    def _apply_pixel_count(self):
+        raw = self.px_var.get().strip()
+        if not raw.isdigit():
+            self.status_callback("Pixel count must be a number (1-1200)")
+            return
+        count = max(1, min(1200, int(raw)))
+        self.px_var.set(str(count))
+        self.manager.set_pixel_count(self.dev.ip, count)
+        self.update_state_ui()
+        self.status_callback(f"Ember {self.dev.name}: {count} pixels")
+
+    def _toggle_power_cap(self):
+        enabled = bool(self.power_cap_var.get())
+        self.manager.set_power_cap(self.dev.ip, enabled)
+        self.status_callback(f"Ember {self.dev.name} power cap: {'ON (450mA)' if enabled else 'OFF (uncapped)'}")
+
     def update_state_ui(self):
         self.brightness_var.set(self.dev.brightness)
         self.bright_val_label.configure(text=f"{self.dev.brightness}%")
+        self.power_cap_var.set(self.dev.power_cap)
+        px_info = f" ({self.dev.count} px)" if self.dev.count else ""
+        self.sub_label.configure(text=f"Ember • {self.dev.ip}{px_info}")
+        if self.dev.count and self.root_has_focus_elsewhere():
+            self.px_var.set(str(self.dev.count))
+        if self.dev.active_pattern in EMBER_PATTERN_NAMES:
+            self.pattern_combo.set(self.dev.active_pattern)
         if self.dev.is_on:
             self.power_btn.configure(text="ON", bg=ACCENT_GREEN, fg="#11111b")
         else:
             self.power_btn.configure(text="OFF", bg=BORDER_COLOR, fg=TEXT_SECONDARY)
+
+    def root_has_focus_elsewhere(self) -> bool:
+        try:
+            return self.focus_get() is not self.px_entry
+        except Exception:
+            return True
 
 
 # ==============================================================================
@@ -995,7 +1129,7 @@ class GoveeTrayApp:
         self.manager = GoveeManager()
         self.pixelblaze_mgr = PixelblazeManager(on_devices_changed=self._on_pixelblaze_changed)
         self.wled_mgr = WLEDManager(on_devices_changed=self._on_wled_changed)
-        self.esp32_mgr = ESP32NowManager()
+        self.ember_mgr = EmberManager(on_devices_changed=self._on_ember_changed)
 
         self.root = tk.Tk()
         self.root.title("Light Controls")
@@ -1061,7 +1195,7 @@ class GoveeTrayApp:
         self.govee_cards: Dict[str, DeviceCard] = {}
         self.pixelblaze_cards: Dict[str, PixelblazeCard] = {}
         self.wled_cards: Dict[str, WLEDCard] = {}
-        self.esp32_card = None
+        self.ember_cards: Dict[str, EmberCard] = {}
         self.tray_icon = None
 
         # Drag coordinates for custom title bar
@@ -1089,9 +1223,10 @@ class GoveeTrayApp:
         self.status_label.configure(text="Discovering devices on LAN...")
         threading.Thread(target=self._init_data, daemon=True).start()
 
-        # Start Pixelblaze and WLED discovery
+        # Start Pixelblaze, WLED, and Ember discovery
         self.pixelblaze_mgr.start_discovery()
         self.wled_mgr.start_discovery()
+        self.ember_mgr.start_discovery()
 
         # Initialize Tray
         self._setup_tray()
@@ -1198,7 +1333,7 @@ class GoveeTrayApp:
 
         self.subtitle_label = tk.Label(
             title_frame, 
-            text="Govee • Pixelblaze • WLED • ESP32", 
+            text="Govee • Pixelblaze • WLED • Ember", 
             font=("Segoe UI", 8), 
             fg=TEXT_MUTED, 
             bg=BG_DARK
@@ -1432,16 +1567,20 @@ class GoveeTrayApp:
         self.manager.refresh_devices()
         self.pixelblaze_mgr.refresh_all_devices()
         self.wled_mgr.refresh_all_devices()
+        self.ember_mgr.refresh_all_devices()
         def _update():
             govee_keys = set(self.manager.devices.keys())
             pb_keys = set(self.pixelblaze_mgr.devices.keys())
             wled_keys = set(self.wled_mgr.devices.keys())
+            ember_keys = set(self.ember_mgr.devices.keys())
             if (govee_keys == set(self.govee_cards.keys()) and 
                 pb_keys == set(self.pixelblaze_cards.keys()) and 
-                wled_keys == set(self.wled_cards.keys())):
+                wled_keys == set(self.wled_cards.keys()) and
+                ember_keys == set(self.ember_cards.keys())):
                 for card in self.govee_cards.values(): card.update_state_ui()
                 for card in self.pixelblaze_cards.values(): card.update_state_ui()
                 for card in self.wled_cards.values(): card.update_state_ui()
+                for card in self.ember_cards.values(): card.update_state_ui()
                 return
             self._render_all_sections()
         try:
@@ -1477,13 +1616,28 @@ class GoveeTrayApp:
         except Exception:
             pass
 
+    def _on_ember_changed(self):
+        def _update():
+            current_ips = set(self.ember_mgr.devices.keys())
+            existing_ips = set(self.ember_cards.keys())
+            if current_ips == existing_ips and existing_ips:
+                for card in self.ember_cards.values():
+                    card.update_state_ui()
+                return
+            self._render_all_sections()
+        try:
+            self.root.after(0, _update)
+        except Exception:
+            pass
+
     def _trigger_refresh(self):
-        self.set_status("Scanning for Govee, Pixelblaze, WLED...")
+        self.set_status("Scanning for Govee, Pixelblaze, WLED, Ember...")
         def _task():
             self.manager.scan_lan(timeout=1.0)
             self.manager.refresh_devices()
             self.pixelblaze_mgr.refresh_all_devices()
             self.wled_mgr.refresh_all_devices()
+            self.ember_mgr.refresh_all_devices()
             self.root.after(0, self._render_all_sections)
             self.root.after(0, lambda: self.set_status("Discovery & refresh complete!"))
         threading.Thread(target=_task, daemon=True).start()
@@ -1528,6 +1682,7 @@ class GoveeTrayApp:
         self.govee_cards.clear()
         self.pixelblaze_cards.clear()
         self.wled_cards.clear()
+        self.ember_cards.clear()
 
         # 1. Govee Lights Section
         self._create_section_header(self.devices_frame, "💡 GOVEE LIGHTS", self._prompt_add_govee_ip)
@@ -1568,16 +1723,24 @@ class GoveeTrayApp:
             tk.Label(ph, text="No WLED detected yet (mDNS / UDP sync)", font=("Segoe UI", 8), fg=TEXT_MUTED, bg=BG_CARD).pack(side="left")
             tk.Button(ph, text="+ Connect IP", font=("Segoe UI", 8), bg=BORDER_COLOR, fg=ACCENT_GREEN, bd=0, padx=8, pady=2, cursor="hand2", command=self._prompt_add_wled).pack(side="right")
 
-        # 4. Custom ESP32s (FastLED / ESP-NOW) Section
-        self._create_section_header(self.devices_frame, "⚡ CUSTOM ESP32-C3 (ESP-NOW)")
-        esp_dev = self.esp32_mgr.devices[0]
-        self.esp32_card = ESP32NowCard(self.devices_frame, esp_dev, self.esp32_mgr, self.set_status)
-        self.esp32_card.pack(fill="x", pady=(0, 6))
+        # 4. Ember Controllers Section
+        self._create_section_header(self.devices_frame, "EMBER CONTROLLERS", self._prompt_add_ember)
+        ember_devs = list(self.ember_mgr.devices.values())
+        if ember_devs:
+            for dev in ember_devs:
+                card = EmberCard(self.devices_frame, dev, self.ember_mgr, self.set_status)
+                card.pack(fill="x", pady=(0, 6))
+                self.ember_cards[dev.ip] = card
+        else:
+            ph = tk.Frame(self.devices_frame, bg=BG_CARD, bd=1, relief="solid", highlightbackground=BORDER_COLOR, highlightthickness=1, padx=10, pady=8)
+            ph.pack(fill="x", pady=(0, 6))
+            tk.Label(ph, text="No Ember detected yet (mDNS / LAN scan)", font=("Segoe UI", 8), fg=TEXT_MUTED, bg=BG_CARD).pack(side="left")
+            tk.Button(ph, text="+ Connect IP", font=("Segoe UI", 8), bg=BORDER_COLOR, fg=ACCENT_GREEN, bd=0, padx=8, pady=2, cursor="hand2", command=self._prompt_add_ember).pack(side="right")
 
         # Update Subtitle count
-        total = len(govee_devs) + len(pb_devs) + len(wled_devs) + 1
+        total = len(govee_devs) + len(pb_devs) + len(wled_devs) + len(ember_devs)
         self.subtitle_label.configure(
-            text=f"{total} Total • {len(govee_devs)} Govee • {len(pb_devs)} Pixelblaze • {len(wled_devs)} WLED • 1 ESP32"
+            text=f"{total} Total • {len(govee_devs)} Govee • {len(pb_devs)} Pixelblaze • {len(wled_devs)} WLED • {len(ember_devs)} Ember"
         )
         self.devices_frame.update_idletasks()
         self.canvas.configure(scrollregion=self.canvas.bbox("all"))
@@ -1656,6 +1819,16 @@ class GoveeTrayApp:
                 self.root.after(0, lambda: self.set_status(msg))
             threading.Thread(target=_add, daemon=True).start()
 
+    def _prompt_add_ember(self):
+        ip = simpledialog.askstring("Add Ember", "Enter Ember Controller IP:\n(e.g. 192.168.1.80)", parent=self.root)
+        if ip:
+            self.set_status(f"Connecting to Ember at {ip}...")
+            def _add():
+                success = self.ember_mgr.add_manual_ip(ip)
+                msg = f"Ember {ip}: {'Connected!' if success else 'Failed to reach'}"
+                self.root.after(0, lambda: self.set_status(msg))
+            threading.Thread(target=_add, daemon=True).start()
+
     def set_status(self, msg: str):
         self.root.after(0, lambda: self.status_label.configure(text=msg))
 
@@ -1665,14 +1838,12 @@ class GoveeTrayApp:
             self.pixelblaze_mgr.set_power(ip, True)
         for ip in self.wled_mgr.devices:
             self.wled_mgr.set_power(ip, True)
-        self.esp32_mgr.set_power(0, True)
+        for ip in self.ember_mgr.devices:
+            self.ember_mgr.set_power(ip, True)
 
-        for card in list(self.govee_cards.values()) + list(self.pixelblaze_cards.values()) + list(self.wled_cards.values()):
+        for card in list(self.govee_cards.values()) + list(self.pixelblaze_cards.values()) + list(self.wled_cards.values()) + list(self.ember_cards.values()):
             card.dev.is_on = True
             card.update_state_ui()
-        if self.esp32_card:
-            self.esp32_card.dev.is_on = True
-            self.esp32_card.update_state_ui()
         self.set_status("All lights turned ON")
         self._update_tray_icon()
 
@@ -1682,14 +1853,12 @@ class GoveeTrayApp:
             self.pixelblaze_mgr.set_power(ip, False)
         for ip in self.wled_mgr.devices:
             self.wled_mgr.set_power(ip, False)
-        self.esp32_mgr.set_power(0, False)
+        for ip in self.ember_mgr.devices:
+            self.ember_mgr.set_power(ip, False)
 
-        for card in list(self.govee_cards.values()) + list(self.pixelblaze_cards.values()) + list(self.wled_cards.values()):
+        for card in list(self.govee_cards.values()) + list(self.pixelblaze_cards.values()) + list(self.wled_cards.values()) + list(self.ember_cards.values()):
             card.dev.is_on = False
             card.update_state_ui()
-        if self.esp32_card:
-            self.esp32_card.dev.is_on = False
-            self.esp32_card.update_state_ui()
         self.set_status("All lights turned OFF")
         self._update_tray_icon()
 
@@ -1699,16 +1868,13 @@ class GoveeTrayApp:
             self.pixelblaze_mgr.set_brightness(ip, pct)
         for ip in self.wled_mgr.devices:
             self.wled_mgr.set_brightness(ip, pct)
-        self.esp32_mgr.set_brightness(0, pct)
+        for ip in self.ember_mgr.devices:
+            self.ember_mgr.set_brightness(ip, pct)
 
-        for card in list(self.govee_cards.values()) + list(self.pixelblaze_cards.values()) + list(self.wled_cards.values()):
+        for card in list(self.govee_cards.values()) + list(self.pixelblaze_cards.values()) + list(self.wled_cards.values()) + list(self.ember_cards.values()):
             card.dev.brightness = pct
             card.dev.is_on = True
             card.update_state_ui()
-        if self.esp32_card:
-            self.esp32_card.dev.brightness = pct
-            self.esp32_card.dev.is_on = True
-            self.esp32_card.update_state_ui()
         self.set_status(f"All lights brightness set to {pct}%")
         self._update_tray_icon()
 
@@ -1718,7 +1884,14 @@ class GoveeTrayApp:
             card.dev.color_temp_k = kelvin
             card.dev.is_on = True
             card.update_state_ui()
-        self.set_status(f"Govee lights set to True White ({kelvin}K)")
+        for ip in self.ember_mgr.devices:
+            self.ember_mgr.set_white(ip, pct=100)
+        for card in self.ember_cards.values():
+            card.dev.brightness = 100
+            card.dev.is_on = True
+            card.dev.active_pattern = "White Light"
+            card.update_state_ui()
+        self.set_status(f"Lights set to White ({kelvin}K / solid white)")
         self._update_tray_icon()
 
     def _do_show_window(self):
@@ -1751,7 +1924,7 @@ class GoveeTrayApp:
     def _update_tray_icon(self):
         if not self.tray_icon:
             return
-        any_on = any(d.is_on for d in self.manager.devices.values()) or any(d.is_on for d in self.pixelblaze_mgr.devices.values()) or any(d.is_on for d in self.wled_mgr.devices.values())
+        any_on = any(d.is_on for d in self.manager.devices.values()) or any(d.is_on for d in self.pixelblaze_mgr.devices.values()) or any(d.is_on for d in self.wled_mgr.devices.values()) or any(d.is_on for d in self.ember_mgr.devices.values())
         self.tray_icon.icon = create_bulb_icon(any_on)
 
     def _update_tray_menu(self):
@@ -1837,15 +2010,20 @@ class GoveeTrayApp:
             ]
             items.append(pystray.MenuItem(f"🌈 {dev.name}", pystray.Menu(*w_items)))
 
-        # ESP32-C3 FastLED Submenu
-        def make_esp_pat(idx): return lambda icon, item: self.esp32_mgr.set_pattern(0, idx)
-        def make_esp_bright(p): return lambda icon, item: self.esp32_mgr.set_brightness(0, p)
-        esp_items = [
-            pystray.MenuItem("Turn ON" if not self.esp32_mgr.devices[0].is_on else "Turn OFF", lambda icon, item: self.esp32_mgr.set_power(0, not self.esp32_mgr.devices[0].is_on)),
-            pystray.MenuItem("Brightness", pystray.Menu(*[pystray.MenuItem(f"{p}%", make_esp_bright(p)) for p in [100, 75, 50, 25, 10]])),
-            pystray.MenuItem("Patterns", pystray.Menu(*[pystray.MenuItem(pname, make_esp_pat(i)) for i, pname in enumerate(ESP32_PATTERNS)]))
-        ]
-        items.append(pystray.MenuItem("⚡ ESP32-C3 FastLED", pystray.Menu(*esp_items)))
+        # Ember Submenus
+        for ip, dev in self.ember_mgr.devices.items():
+            def make_ember_power(i, st): return lambda icon, item: self.ember_mgr.set_power(i, st)
+            def make_ember_bright(i, p): return lambda icon, item: self.ember_mgr.set_brightness(i, p)
+            def make_ember_pat(i, pname): return lambda icon, item: self.ember_mgr.set_pattern(i, pname)
+            def make_ember_white(i): return lambda icon, item: self.ember_mgr.set_white(i, 100)
+
+            ember_items = [
+                pystray.MenuItem("Turn ON" if not dev.is_on else "Turn OFF", make_ember_power(ip, not dev.is_on)),
+                pystray.MenuItem("White Light (100%)", make_ember_white(ip)),
+                pystray.MenuItem("Brightness", pystray.Menu(*[pystray.MenuItem(f"{p}%", make_ember_bright(ip, p)) for p in [100, 75, 50, 25, 10]])),
+                pystray.MenuItem("Patterns", pystray.Menu(*[pystray.MenuItem(pname, make_ember_pat(ip, pname)) for pname in EMBER_PATTERN_NAMES[:20]]))
+            ]
+            items.append(pystray.MenuItem(f"Ember: {dev.name}", pystray.Menu(*ember_items)))
 
         items.append(pystray.Menu.SEPARATOR)
         items.append(pystray.MenuItem("🔄 Refresh Devices", lambda icon, item: self._trigger_refresh()))
@@ -1857,6 +2035,7 @@ class GoveeTrayApp:
     def quit_app(self, icon=None, item=None):
         self.pixelblaze_mgr.close()
         self.wled_mgr.stop_discovery()
+        self.ember_mgr.stop_discovery()
         if self.tray_icon:
             self.tray_icon.stop()
         self.root.after(0, self.root.destroy)

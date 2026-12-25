@@ -716,6 +716,7 @@ mod shader_tests {
         for source in [
             crate::render::postfx::POST_SHADER,
             crate::render::diorama::DIORAMA_SHADER,
+            crate::render::terrain_mesh::TERRAIN_SHADER,
         ] {
             let module =
                 naga::front::wgsl::parse_str(source).unwrap_or_else(|e| panic!("{}", e.emit_to_string(source)));
@@ -798,7 +799,67 @@ fn gpu_roundtrip() {
         vel_life: [0.0, 0.0, 0.0, 1.0],
         rot_meta: [0.0; 4],
     };
-    for step in 0..40 {
+    let readback = device.create_buffer(&wgpu::BufferDescriptor {
+        label: Some("test book motion"),
+        size: swarm.books_buf.size(),
+        usage: wgpu::BufferUsages::COPY_DST | wgpu::BufferUsages::MAP_READ,
+        mapped_at_creation: false,
+    });
+    for step in 0..76 {
+        if step==55 {
+            // A full second on a deep pile must include travel after a single bite.
+            grid.reset_simulation(&queue,&world);
+            combat.reset(&queue);
+            swarm.reset(&queue);
+            params.active_combat=1;
+            params.tower_count=0;
+            params.dt=0.05;
+            book.color_flags=[0,BOOK_FLAG_ALIVE,3,0];
+            book.pos_yaw=[x,y,z,0.0];
+            book.vel_phase=[0.;4];
+            book.wet_flash_hp=[0.,0.,100.,1.];
+            swarm.spawn_batch(&queue,&[book]);
+            queue.write_buffer(&grid.ledger_buf,4,bytemuck::bytes_of(&swarm.spawn_cursor));
+            page.pos_scale=[x,y,z,40.];
+            queue.write_buffer(&grid.pages_buf,0,bytemuck::bytes_of(&page));
+        }
+        if step == 54 {
+            grid.reset_simulation(&queue, &world);
+            swarm.reset(&queue);
+            book.pos_yaw = [80.0, y, 80.0, 0.0];
+            let mut shoved = book;
+            shoved.color_flags[1] |= 1 << 20;
+            shoved.pos_yaw[0] += 3.0;
+            swarm.spawn_batch(&queue, &[book, shoved]);
+            queue.write_buffer(&grid.ledger_buf, 4, bytemuck::bytes_of(&swarm.spawn_cursor));
+        }
+        if step == 40 {
+            // Cross the middle of an extended thread, away from its needle.
+            grid.reset_simulation(&queue, &world);
+            combat.reset(&queue);
+            swarm.reset(&queue);
+            params.active_combat = 1;
+            params.tower_count = 1;
+            book.color_flags = [0, BOOK_FLAG_ALIVE, 3, 0];
+            book.pos_yaw = [x, y, z, 0.0];
+            book.wet_flash_hp = [0.0, 0.0, 100.0, 2.0];
+            book.vel_phase[0] = -4.0;
+            swarm.spawn_batch(&queue, &[book]);
+            queue.write_buffer(&grid.ledger_buf, 4, bytemuck::bytes_of(&swarm.spawn_cursor));
+            combat.upload_towers(&queue, &[GpuTower {
+                pos_range: [x - 1.5, y, z, 5.2],
+                stats: [34.0, 0.46, 8.0, 0.0],
+                ammo_aim: [5.0, 5.0, 0.0, 0.0],
+                flags: [2, 0, 0, 256],
+            }]);
+            let mut needle = PressNeedleState::default();
+            needle.pos_state = [x + 1.5, y, z, 2.0];
+            needle.dir_timer = [1.0, 0.0, 0.0, 0.5];
+            queue.write_buffer(&combat.needles_buf, 0, bytemuck::bytes_of(&needle));
+        }
+        if step == 41 {
+            params.tower_count = 0;
+        }
         if step == 3 || step == 7 {
             grid.reset_simulation(&queue, &world);
             combat.reset(&queue);
@@ -806,7 +867,7 @@ fn gpu_roundtrip() {
             params.dt = 0.05;
             params.active_combat = 1;
             if step == 3 {
-                // One eaten sheet returns two in addition to the five original sheets.
+                // One eaten sheet returns two in addition to the two original sheets.
                 book.pos_yaw[1] = y;
                 book.wet_flash_hp[2] = 100.0;
                 swarm.spawn_batch(&queue, &[book]);
@@ -853,6 +914,9 @@ fn gpu_roundtrip() {
             combat.dispatch_compute(&mut cp, params.tower_count);
             swarm.dispatch_step(&mut cp);
         }
+        if step == 40 || step == 54 || step==75 {
+            encoder.copy_buffer_to_buffer(&swarm.books_buf, 0, &readback, 0, readback.size());
+        }
         combat.copy_telemetry_to_staging(&mut encoder);
         queue.submit(Some(encoder.finish()));
         combat.poll_telemetry(&device);
@@ -865,12 +929,38 @@ fn gpu_roundtrip() {
             assert_eq!(tel.gold_delta, 240);
         }
         if step == 2 {
-            assert_eq!(tel.pages_active, 400);
+            assert_eq!(tel.pages_active, 160);
         }
         if step == 6 {
-            assert_eq!(tel.pages_active, 7);
+            assert_eq!(tel.pages_active, 4);
         }
-        if step >= 7 {
+        if step == 40 || step == 54 || step==75 {
+            let slice = readback.slice(..);
+            slice.map_async(wgpu::MapMode::Read, |result| result.unwrap());
+            device.poll(wgpu::Maintain::Wait);
+            {
+                let data = slice.get_mapped_range();
+                let live = bytemuck::cast_slice::<_, GpuBook>(&data).iter()
+                    .filter(|b| b.color_flags[1] & BOOK_FLAG_ALIVE != 0);
+                if step==75 {
+                    let b=live.into_iter().next().unwrap();
+                    assert_eq!((b.color_flags[3]>>8)&4095,1);
+                    assert!((b.pos_yaw[0]-x).hypot(b.pos_yaw[2]-z)>0.1);
+                }else if step == 40 {
+                    assert_eq!(tel.snared, 1);
+                    let v = live.into_iter().next().unwrap().vel_phase;
+                    assert!(v[0].hypot(v[2]) < 2.0, "thread failed to brake {v:?}");
+                } else {
+                    let flags: Vec<_> = live.map(|b| b.color_flags[1]).collect();
+                    assert_eq!(flags.len(), 2);
+                    assert_eq!(flags.iter().filter(|&&v| v & BOOK_FLAG_FALLING != 0).count(), 1);
+                    assert!(flags.iter().any(|&v| v & BOOK_FLAG_FALLING != 0 && v & (1 << 20) != 0));
+                }
+            }
+            readback.unmap();
+        }
+        if step == 52 { assert_eq!(tel.snared, 0); }
+        if (7..40).contains(&step) {
             let n = tel.harvest[0][1] + tel.harvest[1][1];
             assert_eq!(n, tel.pages_harvested_delta);
             if tel.kills_delta != 0 {

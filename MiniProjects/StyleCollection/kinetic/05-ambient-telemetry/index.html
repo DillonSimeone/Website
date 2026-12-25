@@ -1,41 +1,39 @@
-<!DOCTYPE html>
+<!doctype html>
 <html lang="en">
-<head>
-  <meta charset="UTF-8" />
-  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-  <title>05 - Ambient Telemetry | Kinetic Kit</title>
-  <link rel="stylesheet" href="../shared/kinetic-demo-ui.css" />
-  <link rel="stylesheet" href="./style.css" />
-</head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<link rel="icon" href="data:,">
+<title>The Hour Before Morning · K-05</title>
+<link rel="stylesheet" href="grove.css">
+<script type="importmap">
+{"imports":{"three":"https://cdn.jsdelivr.net/npm/three@0.180.0/build/three.webgpu.js","three/webgpu":"https://cdn.jsdelivr.net/npm/three@0.180.0/build/three.webgpu.js","three/tsl":"https://cdn.jsdelivr.net/npm/three@0.180.0/build/three.tsl.js"}}
+</script>
 <body>
-  <canvas id="world-canvas" aria-label="Interactive 3D spatial particle world"></canvas>
-
-  <header class="center-prompt">
-    <h1>Ambient Spatial Field</h1>
-    <p>Drag anywhere to orbit the 3D particle constellation, click to emit harmonic ripples, and monitor live frame physics below.</p>
-  </header>
-
-  <aside class="telemetry-strip" aria-label="Live physics telemetry">
-    <div class="tel-metric">
-      <span class="tel-label">FPS</span>
-      <strong id="tel-fps" class="tel-val">60.0</strong>
-    </div>
-    <div class="tel-metric">
-      <span class="tel-label">FRAME</span>
-      <strong id="tel-ms" class="tel-val">16.6ms</strong>
-    </div>
-    <canvas id="tel-spark" class="tel-spark" width="110" height="28" aria-hidden="true"></canvas>
-    <div class="tel-metric">
-      <span class="tel-label">NODES</span>
-      <strong id="tel-nodes" class="tel-val">120</strong>
-    </div>
-    <div class="tel-metric">
-      <span class="tel-label">YAW / PITCH</span>
-      <strong id="tel-angles" class="tel-val">0.0 / 0.0</strong>
-    </div>
-    <button type="button" id="audio-btn" class="tel-audio-btn">Drone: Off</button>
-  </aside>
-
-  <script type="module" src="./script.js"></script>
+<canvas id="view" aria-label="Summer woodland. Drag to look around."></canvas>
+<div id="loading">Growing the woodland…</div>
+<div id="overlay">
+<header><a href="../../index.html?tab=kinetic">← &nbsp; Collection</a><button id="edit">Live editor &nbsp; F2</button></header>
+<section id="title"><small>V &nbsp; / &nbsp; MIDSUMMER</small><h1>The Hour<br><i>Before Morning</i></h1>
+<button id="sky">✧ &nbsp; Follow the stars &nbsp; ↗</button></section>
+<footer>Drag to look &nbsp; · &nbsp; WASD to fly &nbsp; · &nbsp; H to hide</footer>
+<aside hidden>
+<h2>Field notes</h2>
+<p id="stats"></p>
+<p>Drag to look · WASD to fly · Q / E down / up<br>Shift to sprint · H hides the interface</p>
+<div id="tools-top"><button id="log" aria-pressed="false">Log FPS</button><button id="logs" disabled>JSON</button>
+<button id="river">River</button><button id="dive">Dive</button><button id="burrow">Burrow</button></div>
+<div id="settings"></div>
+<div id="tools"><button id="home">Clearing</button><button id="reset">Reset all</button>
+<button id="save">Save view</button><button id="restore">Recall</button>
+<button id="export">Export JSON</button><button id="night">✧ Stars</button></div>
+</aside>
+</div>
+<button id="back" hidden>↓ &nbsp; Return to dawn</button>
+<script type="module">
+import('./main.js').catch(err=>{
+ document.querySelector('#loading').textContent='Could not open the woodland. Check the Three.js CDN connection and GPU support. '+err.message
+ console.error(err)
+})
+</script>
 </body>
 </html>

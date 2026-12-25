@@ -1,6 +1,8 @@
 import { createAmbientTelemetry } from '../kit/ambient-telemetry.js';
 import { initKineticDemoUI } from '../shared/kinetic-demo-ui.js';
 
+window.addEventListener('pagehide', () => world.destroy(), { once: true });
+
 const fpsEl = document.getElementById('tel-fps');
 const msEl = document.getElementById('tel-ms');
 const nodesEl = document.getElementById('tel-nodes');
@@ -54,7 +56,8 @@ audioBtn.addEventListener('click', () => {
 });
 
 const ui = initKineticDemoUI({
-  title: '05 - Ambient Telemetry',
+  title: 'Constellation controls',
+  collapsedByDefault: true,
   controls: [
     { id: 'nodeCount', type: 'range', label: 'Node Density', min: 40, max: 220, step: 10, value: 120 },
     { id: 'driftSpeed', type: 'range', label: 'Drift Speed', min: 0, max: 1.5, step: 0.05, value: 0.28 },

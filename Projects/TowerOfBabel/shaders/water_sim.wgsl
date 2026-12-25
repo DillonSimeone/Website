@@ -67,7 +67,9 @@ fn compute_outflow(ix: i32, iz: i32, dim: i32, flow_rate: f32) -> vec4<f32> {
         return vec4<f32>(0.0);
     }
     let depth = water_in[idx].depth;
-    if (depth < 0.012) {
+    // Keep shallow puddles on land. Only the excess can run downhill.
+    let mobile=max(0.0,depth-0.045);
+    if (mobile <= 0.0) {
         return vec4<f32>(0.0);
     }
     let head = wc.height + depth;
@@ -133,7 +135,7 @@ fn compute_outflow(ix: i32, iz: i32, dim: i32, flow_rate: f32) -> vec4<f32> {
     if (sum_diff <= 0.001) {
         return vec4<f32>(0.0);
     }
-    let scale = min(depth * 0.82, sum_diff * flow_rate) / sum_diff;
+    let scale = min(mobile * 0.5, sum_diff * flow_rate) / sum_diff;
     return vec4<f32>(d_px, d_nx, d_pz, d_nz) * scale;
 }
 
@@ -160,8 +162,8 @@ fn step_water(@builtin(global_invocation_id) gid: vec3<u32>) {
         return;
     }
 
-    let dt = clamp(params.dt, 0.001, 0.05);
-    let flow_rate = clamp(dt * 2.64, 0.02, 0.22);
+    let dt = clamp(params.dt, 0.0, 0.10);
+    let flow_rate = min(dt * 2.35, 0.20);
 
     let self_in = water_in[idx];
     let self_out = compute_outflow(ix, iz, dim, flow_rate);
@@ -178,7 +180,7 @@ fn step_water(@builtin(global_invocation_id) gid: vec3<u32>) {
 
     // Spring emission (Ocean & Cascade Spring chunks)
     if (wc.spring_rate > 0.0) {
-        next_depth = min(next_depth + wc.spring_rate * dt, 0.95);
+        next_depth += min(max(0.0,0.95-next_depth),wc.spring_rate * dt);
     }
 
     // Gentle evaporation on dry land; permanent Water basins gently maintain pool floor
@@ -187,25 +189,25 @@ fn step_water(@builtin(global_invocation_id) gid: vec3<u32>) {
             next_depth = min(0.28, next_depth + 0.08 * dt);
         }
     } else {
-        next_depth = max(0.0, next_depth - 0.025 * dt);
+        next_depth = max(0.0, next_depth - 0.009 * dt);
     }
 
     next_depth = clamp(next_depth, 0.0, 1.8);
 
     // Net velocity flux
-    let fx = (self_out.x + in_from_nx - self_out.y - in_from_px) * 14.0;
-    let fz = (self_out.z + in_from_nz - self_out.w - in_from_pz) * 14.0;
-    let blend = clamp(dt * 6.0, 0.05, 0.45);
+    let fx = (self_out.x + in_from_nx - self_out.y - in_from_px) * (0.23/max(dt,0.001));
+    let fz = (self_out.z + in_from_nz - self_out.w - in_from_pz) * (0.23/max(dt,0.001));
+    let blend = clamp(dt * 6.0, 0.0, 0.45);
     var vx = mix(self_in.vx, fx, blend);
     var vz = mix(self_in.vz, fz, blend);
 
     // Cliff waterfall detection: water flowing off a cell_type == 0u cliff edge
     var waterfall = 0.0;
     let cliff_edge =
-        (is_empty_neighbor(ix + 1, iz, dim) && self_out.x > 0.0005) ||
-        (is_empty_neighbor(ix - 1, iz, dim) && self_out.y > 0.0005) ||
-        (is_empty_neighbor(ix, iz + 1, dim) && self_out.z > 0.0005) ||
-        (is_empty_neighbor(ix, iz - 1, dim) && self_out.w > 0.0005);
+        (is_empty_neighbor(ix + 1, iz, dim) && self_out.x > dt*0.025) ||
+        (is_empty_neighbor(ix - 1, iz, dim) && self_out.y > dt*0.025) ||
+        (is_empty_neighbor(ix, iz + 1, dim) && self_out.z > dt*0.025) ||
+        (is_empty_neighbor(ix, iz - 1, dim) && self_out.w > dt*0.025);
 
     if (cliff_edge && next_depth > 0.04) {
         waterfall = 1.0;

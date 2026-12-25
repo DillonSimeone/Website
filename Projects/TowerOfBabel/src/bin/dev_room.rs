@@ -51,6 +51,7 @@ struct TerrainUniforms {
     cam_pos: [f32; 4],
     rise_chunks: [[f32; 4]; 4],
     stains: [[f32;4];256],
+    counts:[u32;4],
 }
 
 #[repr(C)]
@@ -949,10 +950,12 @@ impl ApplicationHandler for DevApp {
                 time_pad: [0.0; 4],
                 cam_pos: [0.0; 4],
                 stains:[[0.0;4];256],
+                counts:[0;4],
                 rise_chunks: [[0.0; 4]; 4],
             }),
             usage: wgpu::BufferUsages::UNIFORM | wgpu::BufferUsages::COPY_DST,
         });
+        let ink_buf=babel_gpu::render::terrain_mesh::ink_buffer(&device);
         let terrain_bgl = device.create_bind_group_layout(&wgpu::BindGroupLayoutDescriptor {
             label: Some("dev_terrain_bgl"),
             entries: &[wgpu::BindGroupLayoutEntry {
@@ -964,7 +967,7 @@ impl ApplicationHandler for DevApp {
                     min_binding_size: None,
                 },
                 count: None,
-            }],
+            },babel_gpu::render::terrain_mesh::INK_LAYOUT,babel_gpu::render::terrain_mesh::SLAM_LAYOUT],
         });
         let terrain_bg = device.create_bind_group(&wgpu::BindGroupDescriptor {
             label: Some("dev_terrain_bg"),
@@ -972,7 +975,8 @@ impl ApplicationHandler for DevApp {
             entries: &[wgpu::BindGroupEntry {
                 binding: 0,
                 resource: terrain_ubuf.as_entire_binding(),
-            }],
+            },wgpu::BindGroupEntry{binding:1,resource:ink_buf.as_entire_binding()},
+            wgpu::BindGroupEntry{binding:2,resource:ink_buf.as_entire_binding()}],
         });
         let terrain_sm = device.create_shader_module(wgpu::ShaderModuleDescriptor {
             label: Some("dev_terrain_wgsl"),
@@ -1538,6 +1542,7 @@ build_world_terrain_mesh(&self.world, &[], &mut terrain_verts);
                     time_pad: [self.sim_time, 1.0, 0.3, 1.0],
                     cam_pos,
                     stains:[[0.0;4];256],
+                counts:[0;4],
                 rise_chunks: [[0.0; 4]; 4],
                 }));
                 gpu.shadow_map.update(&gpu.queue, [hx, gy, hz], 28.0);

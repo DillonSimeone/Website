@@ -46,7 +46,7 @@ test('mic off preserves wiring and playlist',()=>{
 });
 
 test('invalid assignments stop before upload',()=>{
-  for (const bad of [{pin:12},{micSel:22},{micWS:-1},{micADC:1},{count:601},
+  for (const bad of [{pin:12},{micSel:22},{micWS:-1},{micADC:1},{count:1201},
       {playlist:['missing']},{cycleSec:0},{pin:'6'},{mirrorA:7}]) assert.throws(()=>encode(bad));
   assert.throws(()=>setup.prepare(ember,'audio',c6));
   assert.equal(profiles.board(haxel,'c6BLU'),null);
@@ -199,4 +199,19 @@ test('Bass Sun follows rising and falling targets at a frame-independent rate', 
     assert.ok(follow(loud, silent, 10, .03) > .95);
     assert.ok(follow(loud, silent, 300, .03) < .03);
   }
+});
+
+test('localControl validates and emits Wi-Fi STA credentials', () => {
+  const s = encode({localControl: true, wifiSSID: 'Dolphin', wifiPass: 'alexander85'});
+  assert.equal(s.localControl, true);
+  assert.equal(s.ssid, 'Dolphin');
+  assert.equal(s.pass, 'alexander85');
+  assert.equal(encode({localControl: false}).localControl, false);
+  assert.equal(encode({localControl: false}).ssid, undefined);
+  assert.throws(() => encode({localControl: true, wifiSSID: ''}), /Wi-Fi network/);
+  assert.throws(() => encode({localControl: true, wifiEnabled: false, wifiSSID: 'Dolphin'}), /Enable Wi-Fi/);
+  assert.ok(setup.patterns().includes('White Light'));
+  assert.equal(encode({}).powerCap, true);
+  assert.equal(encode({powerCap: false, count: 1000}).powerCap, false);
+  assert.throws(() => encode({powerCap: 'off'}), /network switches/);
 });

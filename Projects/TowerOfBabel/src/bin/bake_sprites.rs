@@ -329,6 +329,14 @@ fn populate_tower(kind: usize, frame: usize, total_frames: usize, s: &mut Scene)
             push(&mut s.boxes, [0.0, 1.16, 0.0], [1.26, 0.12, 1.26], 0.0, 0.0, 0.0, 0.12, brass);
             push(&mut s.cyls, [0.0, 1.46, 0.0], [0.82, 0.44, 0.82], 0.0, 0.0, 0.0, 0.12, brass);
             push(&mut s.spheres, [0.0, 1.88, 0.0], [0.46, 0.46, 0.46], 0.0, 0.0, 0.0, 0.85, glow);
+            // Counter-rotating brass armillary around the launcher core.
+            for side in [-1.0, 1.0] {
+                push(&mut s.rings, [0.0, 1.96, 0.0], [1.39; 3], phase * side, side * 0.96, 0.0, 0.18, brass);
+                for z in [-0.55, 0.55] {
+                    push(&mut s.boxes, [side * 0.55, 0.59, z], [0.13, 1.14, 0.13], 0.0, 0.0, 0.0, 0.05, copper);
+                }
+            }
+            push(&mut s.boxes, [0.0, 0.31, 0.0], [1.2, 0.13, 1.2], 0.0, 0.0, 0.0, 0.08, brass);
             for ai in 0..6 {
                 let ang = phase + (ai as f32 / 6.0) * TAU;
                 let ox = ang.cos() * 0.94;
@@ -370,7 +378,14 @@ fn populate_tower(kind: usize, frame: usize, total_frames: usize, s: &mut Scene)
             push(&mut s.boxes, [-0.62, 1.15, 0.0], [0.26, 2.00, 0.30], 0.0, 0.0, 0.0, 0.0, iron);
             push(&mut s.boxes, [0.62, 1.15, 0.0], [0.26, 2.00, 0.30], 0.0, 0.0, 0.0, 0.0, iron);
             push(&mut s.boxes, [0.0, 2.12, 0.0], [1.58, 0.30, 0.48], 0.0, 0.0, 0.0, 0.0, iron);
+            for side in [-1.0, 1.0] {
+                for h in [1.13, 1.57] {
+                    push(&mut s.cyls, [side * 0.84, h, 0.28], [0.46, 0.08, 0.46], 0.0, 0.0, 0.0, 0.1, brass);
+                }
+                push(&mut s.spheres, [side * phase.cos() * 0.82, 2.62, -side * phase.sin() * 0.82], [0.26; 3], 0.0, 0.0, 0.0, 0.15, crimson);
+            }
             let slam = ((phase.sin() * 0.5 + 0.5).powf(3.0)) * 0.48;
+            push(&mut s.boxes, [0.0, 1.43 - slam, 0.0], [1.26, 0.09, 1.26], 0.0, 0.0, 0.0, 0.12, brass);
             push(&mut s.boxes, [0.0, 1.56 - slam, 0.0], [1.18, 0.28, 1.18], 0.0, 0.0, 0.0, 0.05, iron);
             push(&mut s.boxes, [0.0, 1.02, 0.0], [1.12, 0.14, 1.12], 0.0, 0.0, 0.0, 0.0, leather);
             push(&mut s.cyls, [0.0, 2.05, 0.0], [0.20, 1.25, 0.20], 0.0, 0.0, 0.0, 0.1, brass);
@@ -387,7 +402,16 @@ fn populate_tower(kind: usize, frame: usize, total_frames: usize, s: &mut Scene)
             push(&mut s.cyls, [0.0, 1.72, 0.0], [0.92, 0.16, 0.92], 0.0, 0.0, 0.0, 0.2, brass);
             let flick = (frame as f32 / (total_frames - 1) as f32 * TAU).sin() * 0.45;
             let q_pitch = 0.65 + flick;
-            // Shaft + nib pointing up-forward (+Z), feather vane behind
+            for i in 0..6 {
+                let a = i as f32 * TAU / 6.0;
+                push(&mut s.cyls, [0.58 * a.cos(), 1.02, 0.58 * a.sin()], [0.08, 0.94, 0.08], 0.0, 0.0, 0.0, 0.1, bronze);
+            }
+            for i in 0..5 {
+                let d = i as f32 * 0.12;
+                let w = [0.3, 0.46, 0.42, 0.32, 0.16][i];
+                push(&mut s.boxes, [0.0, 2.12 + flick * 0.2 + d * q_pitch.cos(), 0.2 + d * q_pitch.sin()],
+                    [w, 0.14, 0.12], 0.0, q_pitch, 0.16, 0.12, if i == 4 { brass } else { cream });
+            }
             push(&mut s.cyls, [0.0, 2.05 + flick * 0.2, 0.15], [0.08, 1.15, 0.08], 0.0, q_pitch, 0.0, 0.25, brass);
             push(&mut s.boxes, [0.0, 1.85 + flick * 0.15, -0.05], [0.04, 0.65, 0.24], 0.0, q_pitch, 0.0, 0.15, cream);
         }
@@ -828,9 +852,131 @@ impl Baker {
     }
 }
 
+// Three canopies and three fragments of the old library, eight azimuths each.
+fn bake_scenery(baker: &Baker) {
+    let mut atlas = image::RgbaImage::new(576, 768);
+    for variant in 0..6 {
+        let mut s = Scene::default();
+        let add = |bucket: &mut Vec<BakeInstance>, pos, size, roll, color| {
+            push(bucket, pos, size, 0.0, 0.0, roll, 0.0, hex_rgba(color));
+        };
+        if variant < 3 {
+            let bark = if variant == 0 {0xe4ca9c} else {0x624131};
+            add(&mut s.cyls, [0.0,1.12,0.0], [0.17,2.28,0.17], 0.0,bark);
+            if variant == 2 {
+                for i in 0..5 {
+                    let r = 1.87 - 0.32 * i as f32;
+                    add(&mut s.spheres, [0.0,1.02 + i as f32 * 0.47,0.0], [r,1.12,r],
+                        0.0,[0x1c413f,0x285652,0x337066,0x578959,0x8aa860][i]);
+                }
+            } else {
+                let palette = if variant == 0 {[0x677935,0x9bae37,0xbac445,0xe7ce61]}
+                    else {[0x235444,0x357550,0x699847,0xb2bf57]};
+                for side in [-1.0,1.0] {
+                    add(&mut s.cyls,[side * 0.29,1.53,0.0],[0.1,1.02,0.1],-side * 0.68,bark);
+                }
+                for i in 0..14 {
+                    let a = i as f32 * 2.4;
+                    let t = i as f32 / 13.0;
+                    let r = (1.0 - t) * 0.78;
+                    add(&mut s.spheres,[r*a.cos(),1.81+1.21*t,r*a.sin()],
+                        [0.98,0.95,0.86],a,palette[i*4/14]);
+                }
+            }
+        } else {
+            let stone = 0xb9af99;
+            let moss = 0x708042;
+            for side in [-1.0,1.0] {
+                let x = side * 0.56;
+                let h = if side < 0.0 || variant == 5 {1.62} else {0.42};
+                add(&mut s.boxes,[x,0.14,0.0],[0.82,0.28,0.86],0.0,stone);
+                add(&mut s.cyls,[x,0.26+h*0.5,0.0],[0.5,h,0.5],0.0,0xd6cfbc);
+                add(&mut s.boxes,[x,0.32+h,0.0],[0.68,0.16,0.72],0.0,stone);
+                add(&mut s.boxes,[x,0.43+h,0.04],[0.6,0.08,0.66],0.0,moss);
+            }
+            if variant == 5 {
+                add(&mut s.boxes,[0.0,2.18,0.0],[2.1,0.26,0.76],0.0,stone);
+            } else if variant == 4 {
+                add(&mut s.cyls,[0.3,0.26,0.62],[0.48,1.21,0.48],1.57,stone);
+            }
+        }
+        for angle in 0..8 {
+            let (vp,cam) = build_ortho_vp([0.0,1.67,0.0],angle as f32 * TAU / 8.0,0.58,2.1);
+            let tile = image::RgbaImage::from_raw(96,96,baker.render_tile(192,vp,cam,[0.0;4],&s)).unwrap();
+            image::imageops::replace(&mut atlas,&tile,variant*96,angle*96);
+        }
+    }
+    atlas.save("assets/atlas_scenery.png").expect("save scenery");
+}
+
+// Five sockets by eight verse families. Bake only the visible side of the
+// lower fittings so the moving weapon remains visible through the framework.
+fn bake_fittings(baker: &Baker) {
+    let mut atlas = image::RgbaImage::new(24*96,16*96);
+    for slot in 0..5 {
+        for (family, color) in [0xff5826,0x55ddff,0xbac5d9,0xffc431,0xaa72ff,0x60d798,0x119aff,0xc5ec38].into_iter().enumerate() {
+            let tile_id = slot * 8 + family;
+            let enamel=hex_rgba(color);
+            let gold=hex_rgba(0xffcf6b);
+            let iron=hex_rgba(0x39233a);
+            for angle in 0..8 {
+                let yaw=angle as f32*TAU/8.0;
+                let mut s=Scene::default();
+                let n=[5,2,4,7,3,4,6,5][family];
+                for k in 0..n {
+                    let a=TAU*(k as f32+0.5)/n as f32;
+                    let (x,z)=a.sin_cos();
+                    let front=(a-yaw).cos();
+                    let h=[0.56,0.72,0.35,0.44,0.68,0.63,0.45,0.32][family];
+                    let lean=[0.42,0.27,0.0,-0.45,-0.28,0.0,0.58,0.14][family];
+                    let (radius,y,w,b)=match slot {
+                        0 => (0.91,0.24,0.38,h*0.78),
+                        1 => (0.88,1.07,0.26,h+0.24),
+                        2 => (0.64,2.59,0.23,h),
+                        3 => (1.25,1.64,0.17,h+0.23),
+                        _ => (0.36,3.15,0.14,h*0.47),
+                    };
+                    if slot<2 && front < -0.18 {continue;}
+                    let p=[radius*x,y,radius*z];
+                    push(&mut s.boxes,p,[w+0.08,b,0.27],a,lean,0.0,0.0,iron);
+                    let mut tip=[x*(radius+lean*b*0.46),y+b*0.43,z*(radius+lean*b*0.46)];
+                    push(&mut s.boxes,p,[w,b*0.74,0.31],a,lean,0.0,0.24,enamel);
+                    push(&mut s.boxes,tip,[w+0.10,0.09,0.33],a,lean,0.0,0.18,gold);
+                    tip[1]+=0.12;
+                    match family {
+                        2 | 5 => push(&mut s.boxes,tip,[w,0.21,w],a,0.0,0.0,0.1,enamel),
+                        6 | 7 => push(&mut s.spheres,tip,[w;3],a,0.0,0.0,0.34,enamel),
+                        _ => push(&mut s.boxes,tip,[w*0.7,w*0.7,0.16],a,0.0,0.785,0.42,enamel),
+                    }
+                }
+                if slot==2 || slot==4 {
+                    push(&mut s.rings,[0.0,if slot==2 {2.36}else{3.08},0.0],
+                        [if slot==2 {1.42}else{0.91};3],0.0,0.0,0.0,0.25,gold);
+                }
+                let (vp,cam)=build_ortho_vp([0.0,1.35,0.0],yaw,0.58,1.95);
+                let tile=image::RgbaImage::from_raw(96,96,baker.render_tile(192,vp,cam,[0.0;4],&s)).unwrap();
+                image::imageops::replace(&mut atlas,&tile,(tile_id%24*96) as i64,(tile_id/24*8+angle) as i64*96);
+            }
+        }
+    }
+    atlas.save("assets/atlas_fittings.png").expect("save fittings");
+}
+
 fn main() {
     std::fs::create_dir_all(Path::new("assets")).expect("create assets dir");
     let baker = Baker::new();
+    if std::env::args().any(|arg| arg == "--fittings-only") {
+        bake_fittings(&baker);
+        return;
+    }
+    if std::env::args().any(|arg| arg == "--scenery-only") {
+        bake_scenery(&baker);
+        return;
+    }
+    if !std::env::args().any(|arg| arg == "--towers-only") {
+        bake_scenery(&baker);
+        bake_fittings(&baker);
+    }
 
     // 1. Bake Towers & Modular Great Book Texture2DArray Atlas (9 layers: 2304 x 6912)
     // Each 2304x768 layer = 24 cols (frames 0..23) x 8 rows (azimuth angles 0..7) @ 96x96
@@ -869,6 +1015,11 @@ fn main() {
                 }
             }
         }
+    }
+    if std::env::args().any(|arg| arg == "--towers-only") {
+        image::save_buffer("target/atlas_towers.png", &towers_img, layer_tw, layer_th * 9, image::ColorType::Rgba8)
+            .expect("save tower preview");
+        return;
     }
     image::save_buffer("assets/atlas_towers.png", &towers_img, layer_tw, layer_th * 9, image::ColorType::Rgba8)
         .expect("save atlas_towers.png");

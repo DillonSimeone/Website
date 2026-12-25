@@ -9,6 +9,8 @@ import {
     buildMiterTile,
     buildCotterPin,
     buildCornerStand,
+    buildDiffuserCover,
+    buildEsp32BaseStand,
     buildGhostMatrixPcb
 } from './geometry.js';
 import { updateSceneMesh } from './viewport.js';
@@ -92,6 +94,9 @@ export function rebuildActiveGeometry() {
     const matFrame = new THREE.MeshStandardMaterial({ color: 0x00d8f0, roughness: 0.35, metalness: 0.08, wireframe: params.wireframe });
     const matAccent = new THREE.MeshStandardMaterial({ color: 0xff2a7a, roughness: 0.38, metalness: 0.08, wireframe: params.wireframe });
     const matStand = new THREE.MeshStandardMaterial({ color: 0x8b5cf6, roughness: 0.42, metalness: 0.12, wireframe: params.wireframe });
+    const matDiffuser = new THREE.MeshStandardMaterial({
+        color: 0xf8fafc, roughness: 0.45, metalness: 0.0, transparent: true, opacity: 0.36, depthWrite: false, wireframe: params.wireframe
+    });
     const matGhostPcb = new THREE.MeshStandardMaterial({
         color: 0x10b981, roughness: 0.25, metalness: 0.1, transparent: true, opacity: 0.48, wireframe: params.wireframe
     });
@@ -226,6 +231,50 @@ export function rebuildActiveGeometry() {
         const mCube = buildHypercubeFrame(M, params);
         items.push({ geometry: manifoldToThreeGeometry(mCube), material: matFrame, edgeColor: 0x002633, position: new THREE.Vector3(0, 0, 0) });
         mCube.delete();
+    } else if (preset === 'diffuser_only') {
+        const ledOuterHalf = half + params.pcbThickness + 1.4;
+        const innerHalf = ledOuterHalf + Math.max(0.6, params.diffuserGap);
+        const wall = Math.max(0.4, params.diffuserWall);
+        const outerHeight = ledOuterHalf + innerHalf + wall;
+        const mDiff = buildDiffuserCover(M, params);
+        const qRightSideUp = new THREE.Quaternion().setFromEuler(new THREE.Euler(Math.PI, 0, 0));
+        items.push({ geometry: manifoldToThreeGeometry(mDiff), material: matDiffuser, edgeColor: 0x94a3b8, edgeOpacity: 0.55, position: new THREE.Vector3(0, 0, outerHeight), quaternion: qRightSideUp });
+        mDiff.delete();
+    } else if (preset === 'esp32_stand_only') {
+        const mStand = buildEsp32BaseStand(M, params);
+        items.push({ geometry: manifoldToThreeGeometry(mStand), material: matStand, edgeColor: 0x1a0938, position: new THREE.Vector3(0, 0, 0) });
+        mStand.delete();
+    } else if (preset === 'assembly_base') {
+        const mStand = buildEsp32BaseStand(M, params);
+        items.push({ geometry: manifoldToThreeGeometry(mStand), material: matStand, edgeColor: 0x1a0938, position: new THREE.Vector3(0, 0, 0) });
+        mStand.delete();
+
+        const deckZ = 3.0 + params.espBayDepth;
+        const cubeSeatZ = deckZ - 4.0;
+        const ledOffset = params.pcbThickness + 1.4;
+        const cubeCenterZ = cubeSeatZ + ledOffset + half + explode * 0.4;
+
+        const mCube = buildHypercubeFrame(M, params);
+        items.push({ geometry: manifoldToThreeGeometry(mCube), material: matFrame, edgeColor: 0x002633, position: new THREE.Vector3(0, 0, cubeCenterZ - half) });
+        mCube.delete();
+
+        if (params.showGhostPcbs) {
+            const mPcb = buildGhostMatrixPcb(M, params);
+            addSixGhostPanels(items, manifoldToThreeGeometry(mPcb), matGhostPcb, params, explode, new THREE.Quaternion(), new THREE.Vector3(0, 0, cubeCenterZ));
+            mPcb.delete();
+        }
+        if (params.showDiffuser) {
+            const ledOuterHalf = half + ledOffset;
+            const innerHalf = ledOuterHalf + Math.max(0.6, params.diffuserGap);
+            const wall = Math.max(0.4, params.diffuserWall);
+            const diffGrooveFloorZ = deckZ - 5.0;
+            const outerHeight = ledOuterHalf + innerHalf + wall;
+            const mDiff = buildDiffuserCover(M, params);
+            const qFlip = new THREE.Quaternion().setFromEuler(new THREE.Euler(Math.PI, 0, 0));
+            const slideZ = diffGrooveFloorZ + outerHeight + explode * 1.4;
+            items.push({ geometry: manifoldToThreeGeometry(mDiff), material: matDiffuser, edgeColor: 0x94a3b8, edgeOpacity: 0.5, position: new THREE.Vector3(0, 0, slideZ), quaternion: qFlip });
+            mDiff.delete();
+        }
     } else if (preset === 'stand_only') {
         const mStand = buildCornerStand(M, params);
         items.push({ geometry: manifoldToThreeGeometry(mStand), material: matStand, edgeColor: 0x1a0938, position: new THREE.Vector3(0, 0, 0) });
@@ -247,6 +296,16 @@ export function rebuildActiveGeometry() {
             addSixGhostPanels(items, manifoldToThreeGeometry(mPcb), matGhostPcb, params, explode, new THREE.Quaternion(), new THREE.Vector3(0, 0, half + liftZ));
             mPcb.delete();
         }
+        if (params.showDiffuser) {
+            const ledOuterHalf = half + params.pcbThickness + 1.4;
+            const innerHalf = ledOuterHalf + Math.max(0.6, params.diffuserGap);
+            const wall = Math.max(0.4, params.diffuserWall);
+            const mDiff = buildDiffuserCover(M, params);
+            const qFlip = new THREE.Quaternion().setFromEuler(new THREE.Euler(Math.PI, 0, 0));
+            const slideZ = half + liftZ + innerHalf + wall + explode * 1.4;
+            items.push({ geometry: manifoldToThreeGeometry(mDiff), material: matDiffuser, edgeColor: 0x94a3b8, edgeOpacity: 0.5, position: new THREE.Vector3(0, 0, slideZ), quaternion: qFlip });
+            mDiff.delete();
+        }
     } else {
         const mStand = buildCornerStand(M, params);
         items.push({ geometry: manifoldToThreeGeometry(mStand), material: matStand, edgeColor: 0x1a0938, position: new THREE.Vector3(0, 0, 0) });
@@ -263,6 +322,16 @@ export function rebuildActiveGeometry() {
             const mPcb = buildGhostMatrixPcb(M, params);
             addSixGhostPanels(items, manifoldToThreeGeometry(mPcb), matGhostPcb, params, explode, qTilt, cubeCenterPos);
             mPcb.delete();
+        }
+        if (params.showDiffuser) {
+            const ledOuterHalf = half + params.pcbThickness + 1.4;
+            const innerHalf = ledOuterHalf + Math.max(0.6, params.diffuserGap);
+            const wall = Math.max(0.4, params.diffuserWall);
+            const mDiff = buildDiffuserCover(M, params);
+            const qFlip = new THREE.Quaternion().setFromEuler(new THREE.Euler(Math.PI, 0, 0)).premultiply(qTilt);
+            const localOffset = new THREE.Vector3(0, 0, innerHalf + wall + explode * 1.4).applyQuaternion(qTilt);
+            items.push({ geometry: manifoldToThreeGeometry(mDiff), material: matDiffuser, edgeColor: 0x94a3b8, edgeOpacity: 0.5, position: cubeCenterPos.clone().add(localOffset), quaternion: qFlip });
+            mDiff.delete();
         }
     }
 
@@ -336,6 +405,9 @@ export function initUI() {
     bindSlider('input-tileThickness', 'tileThickness', 'val-tileThickness');
     bindSlider('input-crossBeamWidth', 'crossBeamWidth', 'val-crossBeamWidth');
     bindSlider('input-pinClearance', 'pinClearance', 'val-pinClearance');
+    bindSlider('input-diffuserGap', 'diffuserGap', 'val-diffuserGap');
+    bindSlider('input-diffuserWall', 'diffuserWall', 'val-diffuserWall');
+    bindSlider('input-diffuserFinClearance', 'diffuserFinClearance', 'val-diffuserFinClearance');
     bindSlider('input-explodedView', 'explodedView', 'val-explodedView');
 
     const bindCheckbox = (id, paramKey) => {
@@ -348,6 +420,8 @@ export function initUI() {
     };
 
     bindCheckbox('check-showGhostPcbs', 'showGhostPcbs');
+    bindCheckbox('check-diffuserFins', 'diffuserFins');
+    bindCheckbox('check-showDiffuser', 'showDiffuser');
     bindCheckbox('check-enableCornerWireBore', 'enableCornerWireBore');
     bindCheckbox('check-wireframe', 'wireframe');
 

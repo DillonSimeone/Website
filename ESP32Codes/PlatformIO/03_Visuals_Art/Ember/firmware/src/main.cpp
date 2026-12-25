@@ -97,6 +97,8 @@ struct Settings {
 #endif
     bool  autoCycle        = true;  // Curated ambient showcase cycling
     bool wifiEnabled = true, portalEnabled = true, captive = true;
+    bool localControl = false;
+    bool powerCap = true;
     int   cycleSeconds     = 5;     // Configurable showcase interval
 } settings;
 static Settings g_stagedSettings;
@@ -108,7 +110,7 @@ static AsyncUDP        g_dnsUdp;
 static IPAddress       g_apIp(192, 168, 4, 1);
 static bool            g_dnsStarted = false;
 static bool            g_apMode = false;
-static constexpr int   MAX_PIXELS = 600;
+static constexpr int   MAX_PIXELS = 1200;
 static CRGB            leds[MAX_PIXELS];
 static volatile int    g_clearTailTo = 0; // Previous pixelCount when shrinking live
 volatile float  g_fps = 0.0f;
@@ -1466,10 +1468,12 @@ static void showStrip(bool forceSend = false, int countOverride = -1) {
     bool allBlack = (rawSum == 0 || scale == 0);
     if (!allBlack) {
         // Safe power cap for 100 pixels (~450mA USB budget) to prevent 5V rail brownouts
-        constexpr uint32_t kMaxChannelSum = 9000UL;
-        uint32_t scaledSum = (rawSum * scale) >> 8;
-        if (scaledSum > kMaxChannelSum) {
-            scale = (kMaxChannelSum << 8) / rawSum;
+        if (settings.powerCap) {
+            constexpr uint32_t kMaxChannelSum = 9000UL;
+            uint32_t scaledSum = (rawSum * scale) >> 8;
+            if (scaledSum > kMaxChannelSum) {
+                scale = (kMaxChannelSum << 8) / rawSum;
+            }
         }
 
         uint32_t outSum = 0;
@@ -1495,7 +1499,6 @@ static void showStrip(bool forceSend = false, int countOverride = -1) {
         g_stripIsBlack = false;
     }
 
-    if (g_fsMu) xSemaphoreTake(g_fsMu, portMAX_DELAY);
     if (g_rmtAdcMu) xSemaphoreTake(g_rmtAdcMu, portMAX_DELAY);
     if (!g_otaInProgress) {
 #ifdef EMBER_C6
@@ -1507,7 +1510,6 @@ static void showStrip(bool forceSend = false, int countOverride = -1) {
         delayMicroseconds(60);
     }
     if (g_rmtAdcMu) xSemaphoreGive(g_rmtAdcMu);
-    if (g_fsMu) xSemaphoreGive(g_fsMu);
 }
 
 static void initFastLED() {
@@ -1756,7 +1758,9 @@ static void renderTask(void*) {
             previousWrites=ledFrames;
             activeUs=0;
             if (Serial.availableForWrite() >= 64) {
-                Serial.printf("ledFPS=%.1f activeFPS=%.1f\n",writes*1000.f/(afterMs-lastFpsTick),activeFps);
+                Serial.printf("ledFPS=%.1f activeFPS=%.1f pixels=%d bright=%d cap=%d\n",
+                              writes*1000.f/(afterMs-lastFpsTick), activeFps,
+                              n, settings.brightness, settings.powerCap ? 1 : 0);
                 if(showSun) Serial.printf("Bass Sun threshold=%d peak=%d ramp=%d fill=%.2f\n",tune.threshold,tune.peak,tune.ramp,sunPower);
                 Serial.printf("cpu=%uMHz heap=%u minHeap=%u uptime=%lus\n",ESP.getCpuFreqMHz(),ESP.getFreeHeap(),ESP.getMinFreeHeap(),(unsigned long)(afterMs/1000));
                 Serial.printf("stat: fps=%.1f mad=%.3f rawADC=%d env=%.2f waves=%lu hz=%.0f\n",
@@ -1779,7 +1783,7 @@ static void renderTask(void*) {
         deadline += 8333;
         const int64_t spare = deadline - esp_timer_get_time();
         if (spare >= 1000) vTaskDelay(pdMS_TO_TICKS(spare / 1000));
-        else if (!g_rmtInited || g_stripIsBlack || n < 100) vTaskDelay(1);
+        else vTaskDelay(pdMS_TO_TICKS(n >= 400 ? 2 : 1));
     }
 }
 
@@ -1826,6 +1830,8 @@ static void loadSettings() {
                 settings.wifiEnabled = doc["wifiEnabled"] | true;
                 settings.portalEnabled = settings.wifiEnabled && (doc["portalEnabled"] | true);
                 settings.captive = settings.portalEnabled && (doc["captive"] | true);
+                settings.localControl = doc["localControl"] | false;
+                settings.powerCap = doc["powerCap"] | true;
                 settings.autoCycle        = doc["autoCycle"]  | settings.autoCycle;
                 int startup = findShowcaseIndexByName(doc["startup"] | "");
                 if (startup >= 0) bootPattern = startup;
@@ -1846,7 +1852,7 @@ static void loadSettings() {
 
     // Clamp loaded values to valid runtime ranges in case settings.json was edited or corrupted.
     if (!validPin(settings.pixelPin)) settings.pixelPin = 5;
-    settings.pixelCount       = constrain(settings.pixelCount, 1, 600);
+    settings.pixelCount       = constrain(settings.pixelCount, 1, MAX_PIXELS);
     settings.brightness       = constrain(settings.brightness, 0, 255);
     settings.apSSID[sizeof(settings.apSSID)-1]       = '\0';
     settings.micSource        = constrain(settings.micSource, 0, 2);
@@ -1909,6 +1915,8 @@ static void saveSettingsStruct(const Settings& s) {
     doc["wifiEnabled"] = s.wifiEnabled;
     doc["portalEnabled"] = s.portalEnabled;
     doc["captive"] = s.captive;
+    doc["localControl"] = s.localControl;
+    doc["powerCap"] = s.powerCap;
     for (int idx : playlist) {
         doc["playlist"].add(kShowcasePatterns[idx].name);
         doc["durations"].add(durationSec[idx]);
@@ -2392,6 +2400,7 @@ static void onWsEvent(AsyncWebSocket*, AsyncWebSocketClient* client,
         g_lastCycleMs = millis();
         if (g_stateMu) xSemaphoreGive(g_stateMu);
         if (ok) markActiveDirty();
+        Serial.printf("[net] live name=\"%s\" ok=%d\n", curName.c_str(), ok ? 1 : 0);
 
         JsonDocument resp;
         resp["type"]    = "compile";
@@ -2916,10 +2925,24 @@ static void setupWiFi() {
             Serial.printf("Attempt %d...\n", attempt);
             WiFi.begin(settings.wifiSSID, settings.wifiPass);
             unsigned long start = millis();
-            while (WiFi.status() != WL_CONNECTED && (millis() - start < 4000)) delay(250);
+            while (WiFi.status() != WL_CONNECTED && (millis() - start < 7000)) delay(100);
             if (WiFi.status() == WL_CONNECTED) {
                 Serial.print("STA "); Serial.println(WiFi.localIP());
                 return;
+            }
+            if (attempt == 1) {
+                int n = WiFi.scanNetworks(false, false);
+                Serial.printf("WiFi scan: %d AP(s) found\n", n);
+                bool targetSeen = false;
+                for (int i = 0; i < n; i++) {
+                    String s = WiFi.SSID(i);
+                    Serial.printf("  [%d] %s (rssi=%d, ch=%d)\n", i + 1, s.c_str(), WiFi.RSSI(i), WiFi.channel(i));
+                    if (s == settings.wifiSSID) targetSeen = true;
+                }
+                if (!targetSeen) {
+                    Serial.printf("Target SSID '%s' not seen in 2.4GHz scan.\n", settings.wifiSSID);
+                }
+                WiFi.scanDelete();
             }
         }
         Serial.println("Connection failed. Falling back to AP mode.");
@@ -3021,13 +3044,22 @@ static void startPortal() {
     });
     server.on("/api/discover", HTTP_GET, [](AsyncWebServerRequest* r) {
         JsonDocument doc;
-        doc["device"]   = "ember";
-        doc["hostname"] = settings.hostname;
-        doc["ip"]       = g_apMode ? WiFi.softAPIP().toString() : WiFi.localIP().toString();
+        doc["device"]       = "ember";
+        doc["hostname"]     = settings.hostname;
+        doc["ip"]           = g_apMode ? WiFi.softAPIP().toString() : WiFi.localIP().toString();
+        doc["apMode"]       = g_apMode;
+        doc["localControl"] = settings.localControl;
+        doc["powerCap"]     = settings.powerCap;
+        doc["bright"]       = settings.brightness;
+        doc["count"]        = settings.pixelCount;
+        if (g_stateMu) xSemaphoreTake(g_stateMu, portMAX_DELAY);
+        doc["name"]         = g_currentName;
+        if (g_stateMu) xSemaphoreGive(g_stateMu);
         String out;
         serializeJson(doc, out);
         AsyncWebServerResponse* resp = r->beginResponse(200, "application/json", out);
         resp->addHeader("Access-Control-Allow-Origin", "*");
+        resp->addHeader("Cache-Control", "no-store");
         r->send(resp);
     });
     server.on("/api/discover", HTTP_OPTIONS, [](AsyncWebServerRequest* r) {
@@ -3053,6 +3085,8 @@ static void startPortal() {
         doc["code"]  = g_currentSource;
         doc["error"] = g_lastError;
         if (g_stateMu) xSemaphoreGive(g_stateMu);
+        doc["bright"] = settings.brightness;
+        doc["count"]  = settings.pixelCount;
         String out;
         serializeJson(doc, out);
         AsyncWebServerResponse* resp = r->beginResponse(200, "application/json", out);
@@ -3112,6 +3146,7 @@ static void startPortal() {
         g_lastCycleMs = millis();
         if (g_stateMu) xSemaphoreGive(g_stateMu);
         if (ok) markActiveDirty();
+        Serial.printf("[net] live name=\"%s\" ok=%d\n", curName.c_str(), ok ? 1 : 0);
         JsonDocument doc;
         doc["ok"]    = ok;
         doc["name"]  = curName;
@@ -3125,27 +3160,44 @@ static void startPortal() {
     });
     server.on("/api/set", HTTP_ANY, [](AsyncWebServerRequest* r) {
         if (r->hasParam("bright")) {
+            int prevB = settings.brightness;
             settings.brightness = constrain(r->getParam("bright")->value().toInt(), 0, 255);
             markSettingsDirty();
             g_broadcastStatus = true;
+            Serial.printf("[net] /api/set bright=%d (was %d)\n", settings.brightness, prevB);
         }
         if (r->hasParam("count")) {
             int n = constrain(r->getParam("count")->value().toInt(), 1, MAX_PIXELS);
-            if (g_stateMu) xSemaphoreTake(g_stateMu, portMAX_DELAY);
+            bool changed = false;
             int prevN = settings.pixelCount;
+            bool locked = (!g_stateMu) || (xSemaphoreTake(g_stateMu, pdMS_TO_TICKS(50)) == pdTRUE);
+            prevN = settings.pixelCount;
             if (n != prevN) {
                 settings.pixelCount = n;
                 if (g_stagedReboot) g_stagedSettings.pixelCount = n;
                 if (n < prevN && prevN > g_clearTailTo) g_clearTailTo = prevN;
+                changed = true;
+            }
+            if (locked && g_stateMu) xSemaphoreGive(g_stateMu);
+            if (changed) {
                 markSettingsDirty();
                 g_broadcastStatus = true;
+                Serial.printf("[net] /api/set count=%d (was %d, max=%d)\n", n, prevN, MAX_PIXELS);
             }
-            if (g_stateMu) xSemaphoreGive(g_stateMu);
+        }
+        if (r->hasParam("powerCap")) {
+            String v = r->getParam("powerCap")->value();
+            bool prevCap = settings.powerCap;
+            settings.powerCap = (v == "1" || v == "true");
+            markSettingsDirty();
+            g_broadcastStatus = true;
+            Serial.printf("[net] /api/set powerCap=%d (was %d)\n", settings.powerCap ? 1 : 0, prevCap ? 1 : 0);
         }
         JsonDocument doc;
-        doc["ok"]     = true;
-        doc["bright"] = settings.brightness;
-        doc["count"]  = settings.pixelCount;
+        doc["ok"]       = true;
+        doc["bright"]   = settings.brightness;
+        doc["count"]    = settings.pixelCount;
+        doc["powerCap"] = settings.powerCap;
         String out;
         serializeJson(doc, out);
         AsyncWebServerResponse* resp = r->beginResponse(200, "application/json", out);
@@ -3418,7 +3470,7 @@ void loop() {
         g_forceSensorPush = false;
         if (settings.portalEnabled) pushSensors(forcePush);
 
-        if (g_settingsDirty && (int32_t)(millis() - g_settingsChangedAtMs) >= 1200) {
+        if (g_settingsDirty && (int32_t)(millis() - g_settingsChangedAtMs) >= 250) {
             flushSettingsIfDirty();
         }
         if (g_activeDirty && (int32_t)(millis() - g_activeChangedAtMs) >= 3500) {

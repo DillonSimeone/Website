@@ -4,7 +4,7 @@ use crate::gpu::types::{
     GpuTower, STORY_FLAG_ANTI_AIR, STORY_FLAG_EXPLODE, STORY_FLAG_GLUE, STORY_FLAG_IGNITE,
     STORY_FLAG_WATER,
 };
-use crate::sim::stories::{compile_tower_stories, StoryFragment, StoryMods};
+use crate::sim::stories::{compile_tower_stories, StoryArchId, StoryFragment, StoryMods, Verses};
 use crate::sim::world::{BiomeSpec, World};
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -216,7 +216,7 @@ pub fn compute_tower_stats(
     }
 }
 
-pub const PAGES_PER_BOUND_STORY: u32 = 70;
+pub const PAGES_PER_BOUND_STORY: u32 = 36;
 
 pub struct Tower {
     pub gpu_slot: usize,
@@ -232,6 +232,9 @@ pub struct Tower {
     pub tier: u8,
     pub spent: u32,
     pub sell_value: u32,
+    pub written: bool,
+    pub ink_source: [f32; 3],
+    pub charge_ticks: u8,
     pub story_slots: crate::sim::stories::Verses,
     pub stats: ComputedTowerStats,
     pub target_mode: TargetMode,
@@ -243,8 +246,82 @@ pub struct Tower {
 }
 
 impl Tower {
+    pub fn blank(&self) -> bool {
+        self.written && self.story_slots[0].is_none()
+    }
+
+    pub fn accepts(&self, slot: usize, v: StoryFragment, tier: u32) -> bool {
+        use crate::sim::stories::{fits, is_story_compatible};
+        if !fits(&self.story_slots, slot, v) || (slot > 0 && self.story_slots[slot - 1].is_none()) {
+            return false;
+        }
+        if self.written && slot == 0 {
+            let spec = opening_spec(v.arch_id);
+            return v.uid == 0
+                && tier >= spec.unlock_tier
+                && self.story_slots[0].is_none_or(|old| old.arch_id != v.arch_id)
+                && self.story_slots[1..]
+                    .iter()
+                    .flatten()
+                    .all(|st| is_story_compatible(st.arch_id, spec.id));
+        }
+        v.uid != 0 && is_story_compatible(v.arch_id, self.type_id)
+    }
+
+    pub fn echo(&self, towers: &[Tower], slots: &Verses) -> Option<usize> {
+        let mechanism = slots[1]?.arch_id;
+        towers
+            .iter()
+            .enumerate()
+            .filter(|(_, other)| {
+                other.id != self.id
+                    && !other.sold
+                    && other.story_slots[0].is_some_and(|v| v.arch_id == mechanism)
+                    && (self.wx - other.wx).hypot(self.wz - other.wz) <= 7.0
+            })
+            .min_by_key(|(_, other)| {
+                (
+                    other.charge_ticks == 0,
+                    (self.gx - other.gx).pow(2) + (self.gz - other.gz).pow(2),
+                    other.id,
+                )
+            })
+            .map(|(i, _)| i)
+    }
+
+    // A pump may lend its active charge to a linked attack. Read only the
+    // partner's own reservoir so chains cannot amplify or sustain themselves.
+    pub fn echo_bonus(&self, towers: &[Tower], slots: &Verses) -> Option<f32> {
+        let partner = &towers[self.echo(towers, slots)?];
+        Some(if partner.charge_ticks > 0 { 1.45 } else { 1.25 })
+    }
+
+    pub fn pump_radius(&self) -> i32 {
+        use crate::sim::stories::{blueprint, siphon, Blueprint};
+        if blueprint(&self.story_slots) == Some(Blueprint::Watchtower) {
+            10
+        } else if self.type_id == TowerTypeId::Inkwell || siphon(&self.story_slots) {
+            5
+        } else {
+            0
+        }
+    }
+
+    pub fn can_pump(&self) -> bool {
+        self.pump_radius() > 0
+    }
+
+    pub fn ink_bonus(&self) -> f32 {
+        use crate::sim::stories::{blueprint, Blueprint};
+        if blueprint(&self.story_slots) == Some(Blueprint::Furnace) {
+            0.8
+        } else {
+            0.4
+        }
+    }
+
     pub fn to_gpu_tower(&self) -> GpuTower {
-        let mut sflags = if self.hold_harvest {64u32} else {0u32};
+        let mut sflags = if self.hold_harvest { 64u32 } else { 0u32 };
         if self.stats.anti_air {
             sflags |= STORY_FLAG_ANTI_AIR;
         }
@@ -278,7 +355,12 @@ impl Tower {
         GpuTower {
             pos_range: [self.wx, self.wy, self.wz, self.stats.range],
             stats: [
-                self.stats.damage,
+                self.stats.damage
+                    * if self.charge_ticks > 0 && self.can_pump() {
+                        1.0 + self.ink_bonus()
+                    } else {
+                        1.0
+                    },
                 self.stats.fire_rate,
                 self.stats.knockback,
                 0.0,
@@ -290,13 +372,52 @@ impl Tower {
                 self.stats.compiled.aoe_radius,
             ],
             flags: [
-                type_u32,
+                if self.blank() { 255 } else { type_u32 },
                 mode_u32,
                 sflags,
                 (self.id << 8) | self.stats.compiled.extra_shots.min(255),
             ],
         }
     }
+}
+
+pub const FOUNDATION_COST: u32 = 20;
+
+pub fn opening(id: StoryArchId) -> (TowerTypeId, &'static str, &'static str) {
+    use StoryArchId::*;
+    use TowerTypeId::*;
+    match id {
+        LeadBookmark => (Catalog, "Lead", "Spin bookmarks"),
+        SwellingEmber => (Catalog, "Ember", "Exploding bookmarks"),
+        MonolithVerse => (Bookshelf, "Spire", "Ram a crowd back"),
+        AbyssalMargin => (Press, "Abyss", "Sew pages and slam"),
+        DelugePsalm => (Inkwell, "Deluge", "Siphon ink and flood"),
+        FeverishScribe => (Lamp, "Fever", "Focus a beam"),
+        StickyAppendix => (Glue, "Sticky", "Trap a group in glue"),
+        TwinFootnote => (Relay, "Twin", "Warp and reload"),
+    }
+}
+
+pub fn opening_spec(id: StoryArchId) -> TowerSpec {
+    let mut spec = tower_spec(opening(id).0);
+    if id == StoryArchId::SwellingEmber {
+        spec.name = "Cinder Mortar";
+        spec.role = "Exploding bookmarks";
+        spec.cost = 95;
+    }
+    spec
+}
+
+pub fn first_verse(id: StoryArchId, biome: BiomeSpec) -> StoryFragment {
+    // Opening lines come from the permanent alphabet, never the finite shelf.
+    let mut v =
+        crate::sim::stories::roll_verse(&mut 0, &mut crate::sim::rng::Mulberry32::new(41), id);
+    v.cost = ((opening_spec(id).cost as f32 * biome.build_cost_mult).round() as u32)
+        .saturating_sub(FOUNDATION_COST);
+    if id != StoryArchId::SwellingEmber {
+        v.mods = StoryMods::default();
+    }
+    v
 }
 
 pub struct TowerManager {
@@ -326,6 +447,14 @@ impl TowerManager {
         (spec.cost as f32 * biome.build_cost_mult).round() as u32
     }
 
+    pub fn foundation(&mut self, world: &mut World, gx: i32, gz: i32) -> Option<u32> {
+        let id = self.place_tower(world, TowerTypeId::Catalog, gx, gz, Some(FOUNDATION_COST))?;
+        let t = self.towers.last_mut()?;
+        t.written = true;
+        Self::refresh_stats(t, world);
+        Some(id)
+    }
+
     pub fn place_tower(
         &mut self,
         world: &mut World,
@@ -334,7 +463,9 @@ impl TowerManager {
         gz: i32,
         actual_cost: Option<u32>,
     ) -> Option<u32> {
-        if !world.can_build_at_cell(gx, gz) || world.great_book.tier < tower_spec(type_id).unlock_tier {
+        if !world.can_build_at_cell(gx, gz)
+            || world.great_book.tier < tower_spec(type_id).unlock_tier
+        {
             return None;
         }
         let gpu_slot = (0..crate::gpu::types::MAX_GPU_TOWERS as usize)
@@ -345,7 +476,7 @@ impl TowerManager {
         let tier = world.get_elevation_tier_at_cell(gx, gz);
         let biome = world.get_biome_at_cell(gx, gz);
         let is_nexus = world.get_cell(gx, gz).is_some_and(|c| c.is_nexus);
-        let story_slots = [None;5];
+        let story_slots = [None; 5];
         let mut stats = compute_tower_stats(spec, tier, biome, &story_slots);
         if is_nexus {
             stats.range *= 1.15;
@@ -370,6 +501,9 @@ impl TowerManager {
             tier,
             spent,
             sell_value: (spent as f32 * 0.72).round() as u32,
+            written: false,
+            ink_source: [0.; 3],
+            charge_ticks: 0,
             story_slots,
             stats,
             target_mode: TargetMode::First,
@@ -395,7 +529,12 @@ impl TowerManager {
         if slot_idx < simulated.len() {
             simulated[slot_idx] = candidate;
         }
-        let mut after = compute_tower_stats(t.spec, t.tier, t.biome, &simulated);
+        let spec = if t.written {
+            opening_spec(simulated[0]?.arch_id)
+        } else {
+            t.spec
+        };
+        let mut after = compute_tower_stats(spec, t.tier, t.biome, &simulated);
         if world.get_cell(t.gx, t.gz).is_some_and(|c| c.is_nexus) {
             after.range *= 1.15;
             after.fire_rate *= 1.15;
@@ -411,10 +550,17 @@ impl TowerManager {
         story: StoryFragment,
     ) -> Option<StoryFragment> {
         let t = self.towers.get_mut(tower_idx)?;
-        if !crate::sim::stories::is_story_compatible(story.arch_id, t.type_id)
-            || !crate::sim::stories::fits(&t.story_slots, slot_idx, story)
-        {
+        if !t.accepts(slot_idx, story, world.great_book.tier) {
             return None;
+        }
+        if t.written && slot_idx == 0 {
+            // Changing weapons must discard the old magazine, needle and telemetry.
+            t.id = self.next_id;
+            self.next_id += 1;
+            t.bind_progress = 0;
+            t.hold_harvest = false;
+            t.charge_ticks = 0;
+            t.rise_anim = 0.73;
         }
         let replaced = t.story_slots[slot_idx];
         if let Some(old) = replaced {
@@ -428,8 +574,14 @@ impl TowerManager {
     }
 
     pub fn move_verse(&mut self, world: &World, index: usize, slot: usize) {
-        let Some(t) = self.towers.get_mut(index) else { return };
-        if slot == 0 || slot >= t.story_slots.len() {
+        let Some(t) = self.towers.get_mut(index) else {
+            return;
+        };
+        if slot == 0
+            || (t.written && slot == 1)
+            || slot >= t.story_slots.len()
+            || t.story_slots[slot].is_none()
+        {
             return;
         }
         t.story_slots.swap(slot, slot - 1);
@@ -437,9 +589,14 @@ impl TowerManager {
         self.dirty = true;
     }
 
-    pub fn erase_story(&mut self, world: &World, tower_idx: usize, slot_idx: usize) -> Option<StoryFragment> {
+    pub fn erase_story(
+        &mut self,
+        world: &World,
+        tower_idx: usize,
+        slot_idx: usize,
+    ) -> Option<StoryFragment> {
         let t = self.towers.get_mut(tower_idx)?;
-        if slot_idx >= t.story_slots.len() {
+        if (slot_idx == 0 && t.written) || slot_idx >= t.story_slots.len() {
             return None;
         }
         let removed = t.story_slots[slot_idx].take()?;
@@ -464,6 +621,25 @@ impl TowerManager {
     fn refresh_stats(t: &mut Tower, world: &World) {
         t.tier = world.get_elevation_tier_at_cell(t.gx, t.gz);
         t.biome = world.get_biome_at_cell(t.gx, t.gz);
+        if t.written {
+            t.spec = if let Some(v) = t.story_slots[0] {
+                opening_spec(v.arch_id)
+            } else {
+                TowerSpec {
+                    name: "Empty foundation",
+                    role: "Choose an opening verse",
+                    range: 0.,
+                    damage: 0.,
+                    max_ammo: 0,
+                    cost: FOUNDATION_COST,
+                    ..tower_spec(TowerTypeId::Catalog)
+                }
+            };
+            t.type_id = t.spec.id;
+        }
+        if !t.can_pump() {
+            t.charge_ticks = 0;
+        }
         t.stats = compute_tower_stats(t.spec, t.tier, t.biome, &t.story_slots);
         if world.get_cell(t.gx, t.gz).is_some_and(|c| c.is_nexus) {
             t.stats.range *= 1.15;
@@ -490,8 +666,16 @@ impl TowerManager {
                     out.push(empty);
                 }
                 let mut config = t.to_gpu_tower();
-                if self.towers.iter().any(|r| r.spec.is_relay && (r.wx-t.wx).hypot(r.wz-t.wz)<=r.stats.range) {
+                if self
+                    .towers
+                    .iter()
+                    .any(|r| r.spec.is_relay && (r.wx - t.wx).hypot(r.wz - t.wz) <= r.stats.range)
+                {
                     config.flags[2] |= 32;
+                }
+                if let Some(mult) = t.echo_bonus(&self.towers, &t.story_slots) {
+                    config.stats[0] *= mult;
+                    config.stats[2] *= 1.20;
                 }
                 out[t.gpu_slot] = config;
             }
@@ -505,6 +689,63 @@ mod tests {
     use crate::sim::rng::Mulberry32;
 
     #[test]
+    fn blank_to_linked_weapon_and_back() {
+        use crate::sim::stories::{roll_verse, StoryArchId::*};
+        let mut rng = Mulberry32::new(1);
+        let mut world = World::new(1337, &mut rng);
+        let mut manager = TowerManager::new();
+        let sites: Vec<_> = world
+            .cells
+            .keys()
+            .copied()
+            .filter(|&(x, z)| world.can_build_at_cell(x, z))
+            .collect();
+        let (a, b) = sites
+            .iter()
+            .copied()
+            .find_map(|a| {
+                sites
+                    .iter()
+                    .copied()
+                    .find(|b| a != *b && (a.0 - b.0).abs() + (a.1 - b.1).abs() <= 3)
+                    .map(|b| (a, b))
+            })
+            .unwrap();
+        for (x, z) in [a, b] {
+            manager.foundation(&mut world, x, z).unwrap();
+        }
+        let blank = &manager.towers[0];
+        assert_eq!(blank.to_gpu_tower().flags[0], 255);
+        assert!(!blank.accepts(0, first_verse(TwinFootnote, blank.biome), 1));
+        assert!(!blank.accepts(1, roll_verse(&mut 1, &mut rng, DelugePsalm), 1));
+        let uid = blank.id;
+        for (idx, id) in [LeadBookmark, DelugePsalm].into_iter().enumerate() {
+            manager.inscribe_story(&world, idx, 0, first_verse(id, manager.towers[idx].biome));
+        }
+        assert_ne!(manager.towers[0].id, uid);
+        assert_eq!(manager.towers[0].to_gpu_tower().flags[0], 0);
+        assert!(manager.erase_story(&world, 0, 0).is_none());
+        manager.inscribe_story(&world, 0, 1, roll_verse(&mut 1, &mut rng, DelugePsalm));
+        let mut gpu = Vec::new();
+        manager.collect_gpu_towers(&mut gpu);
+        let dmg = manager.towers[0].stats.damage;
+        assert_eq!(gpu[0].stats[0], dmg * 1.25);
+        manager.towers[1].charge_ticks = 3;
+        manager.collect_gpu_towers(&mut gpu);
+        assert_eq!(gpu[0].stats[0], dmg * 1.45);
+        manager.sell_tower(&mut world, 1);
+        manager.collect_gpu_towers(&mut gpu);
+        assert_eq!(gpu[0].stats[0], dmg);
+        let press = first_verse(AbyssalMargin, manager.towers[0].biome);
+        manager.inscribe_story(&world, 0, 0, press);
+        assert_eq!(manager.towers[0].to_gpu_tower().flags[0], 2);
+        assert_eq!(
+            manager.towers[0].story_slots[1].unwrap().arch_id,
+            DelugePsalm
+        );
+    }
+
+    #[test]
     fn selling_another_tower_preserves_press_slot_and_generation() {
         let mut world = World::new(1337, &mut Mulberry32::new(1));
         let mut manager = TowerManager::new();
@@ -516,7 +757,9 @@ mod tests {
             .take(2)
             .collect();
         for &(x, z) in &sites {
-            manager.place_tower(&mut world, TowerTypeId::Press, x, z, None).unwrap();
+            manager
+                .place_tower(&mut world, TowerTypeId::Press, x, z, None)
+                .unwrap();
         }
         let original = manager.towers[0].id;
         let keep = manager.towers[1].id;

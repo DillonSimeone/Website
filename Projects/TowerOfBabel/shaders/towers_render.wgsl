@@ -42,7 +42,7 @@ fn vs_main(
     @location(0) quad_uv: vec2<f32>,
 ) -> VsOut {
     let inst = instances[inst_idx];
-    let kind = min(inst.info.x, 8u);
+    let kind = min(inst.info.x, 11u);
     let gpu_idx = inst.info.y;
 
     var orbit=vec4<f32>(0.0);
@@ -88,9 +88,12 @@ fn vs_main(
 
     let fold=ease*1.54;
     let hinge=up*cos(fold)+cross(right,up)*sin(fold);
-    let wp=center+right*(quad_uv.x*scale)+hinge*(quad_uv.y*scale)
+    var wp=center+right*(quad_uv.x*scale)+hinge*(quad_uv.y*scale)
         + up*(sin(rise*3.14159)*0.28);
 
+    if (kind == 9u && inst.anim.z < 3.0) {
+        wp.x += 0.07 * sin(u.time_pad.x * 1.9 + center.z) * smoothstep(-0.25, 0.4, quad_uv.y);
+    }
     let cam_yaw = atan2(to_cam_vec.x, to_cam_vec.z);
     let norm_yaw = fract(cam_yaw / 6.283185 + 2.0);
     let angle_idx = u32(round(norm_yaw * 8.0)) % 8u;
@@ -110,12 +113,18 @@ fn vs_main(
         // Story Relay fast astrolabe rings
         frame_f = fract(t * 0.90 + inst.anim.z) * 24.0;
     }
+    if (kind >= 9u) { frame_f = inst.anim.z; }
     let frame = u32(frame_f) % 24u;
 
     let u_cell = (f32(frame) + (quad_uv.x + 0.5)) / 24.0;
     let v_cell = (f32(angle_idx) + (0.5 - quad_uv.y)) / 8.0;
 
     var out: VsOut;
+    if(kind>=10u){
+        let socket=(inst.info.w>>1u)&7u;
+        wp+=to_cam*(0.012*f32(socket));
+        if(socket==5u){wp+=up*(0.08*sin(u.time_pad.x*3.0));}
+    }
     out.clip_pos = u.view_proj * vec4<f32>(wp, 1.0);
     out.atlas_uv = vec2<f32>(u_cell, v_cell);
     out.local_uv = quad_uv;
@@ -157,6 +166,7 @@ fn fs_main(in: VsOut) -> @location(0) vec4<f32> {
     }
 
     var col = texel.rgb;
+    if(in.kind>=10u && (in.flags&16u)!=0u){col+=vec3<f32>(0.06,0.012,0.10)*(1.0+sin(u.time_pad.x*6.0));}
     if((mods&30u)!=0u){ col+=gold*max(0.0,col.r-0.3)*0.55; }
     if(in.kind==2u){col+=gold*in.anim.y*0.44;}
     if (selected) {

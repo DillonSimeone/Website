@@ -63,7 +63,7 @@ const BoardProfiles = (() => {
       if (!Number.isInteger(v) || v<min || v>max) throw Error(key+' must be '+min+'–'+max);
       return v;
     }
-    const count = integer('count',1,ember?600:100);
+    const count = integer('count',1,ember?1200:100);
     const apSSID=input.apSSID??'';
     if (typeof apSSID!=='string' || /[\x00-\x1f]/.test(apSSID) || new TextEncoder().encode(apSSID).length>32)
       throw Error('Access point name must fit in 32 UTF-8 bytes');
@@ -89,11 +89,22 @@ const BoardProfiles = (() => {
         (playlist.length && playlist[0]!==startup)) throw Error('Choose a pattern or a playlist starting with it');
     const {volumeBrightness=true}=input;
     if (typeof volumeBrightness!=='boolean') throw Error('Invalid volume mapping');
-    const {durations=playlist.map(()=>0),wifiEnabled=true,portalEnabled=true,captive=true}=input;
+    const {durations=playlist.map(()=>0),wifiEnabled=true,portalEnabled=true,captive=true,localControl=false,powerCap=true}=input;
     if (!Array.isArray(durations) || durations.length!==playlist.length ||
         durations.some(v=>v!==0 && (!Number.isInteger(v)||v<5||v>600)))
       throw Error('Set each duration to 5–600 seconds');
-    if (![wifiEnabled,portalEnabled,captive].every(v=>typeof v==='boolean')) throw Error('Invalid network switches');
+    if (![wifiEnabled,portalEnabled,captive,localControl,powerCap].every(v=>typeof v==='boolean')) throw Error('Invalid network switches');
+    const wifiSSID = typeof input.wifiSSID === 'string' ? input.wifiSSID : '';
+    const wifiPass = typeof input.wifiPass === 'string' ? input.wifiPass : '';
+    if (localControl) {
+      if (!wifiEnabled) throw Error('Enable Wi-Fi to use Local control');
+      const ssidLen = new TextEncoder().encode(wifiSSID).length;
+      const passLen = new TextEncoder().encode(wifiPass).length;
+      if (!wifiSSID || /[\x00-\x1f]/.test(wifiSSID) || ssidLen > 32)
+        throw Error('Wi-Fi network name must be 1-32 UTF-8 bytes');
+      if (/[\x00-\x1f]/.test(wifiPass) || passLen > 63)
+        throw Error('Wi-Fi password must fit in 63 UTF-8 bytes');
+    }
     const {cpuMHz=160,statsMs=1000,usbCdc=true}=input;
     if (![80,160].includes(cpuMHz)||![500,1000,2000,5000].includes(statsMs)||typeof usbCdc!=='boolean')
       throw Error('Invalid advanced settings');
@@ -106,8 +117,9 @@ const BoardProfiles = (() => {
           patternOptions.some(([,min,max],i)=>!Number.isInteger(values[i])||values[i]<min||values[i]>max))
         throw Error('Invalid pattern settings for '+name);
     }
+    const network = localControl ? {localControl:true,ssid:wifiSSID,pass:wifiPass} : {localControl:false};
     return {'settings.json':{...config,cpuMHz,statsMs,usbCdc,tunes,count,durations,wifiEnabled,portalEnabled:wifiEnabled&&portalEnabled,
-      captive:wifiEnabled&&portalEnabled&&captive,micSrc:enabled?(i2s?1:2):0,brightness:integer('brightness',1,255),
+      captive:wifiEnabled&&portalEnabled&&captive,powerCap,...network,micSrc:enabled?(i2s?1:2):0,brightness:integer('brightness',1,255),
       ...Object.fromEntries(ringOptions.map(([k,,lo,hi,d])=>[k,input[k]==null?d:integer(k,lo,hi)])),
       apSSID,volumeBrightness,rippleThreshold:input.rippleThreshold==null?1250:integer('rippleThreshold',100,15000),
       startup,playlist,autoCycle:playlist.length>1,cycleSec:integer('cycleSec',5,600),gateEn:false}};

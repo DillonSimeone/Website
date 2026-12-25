@@ -68,6 +68,19 @@ html, body {
   box-shadow: 0 16px 40px rgba(0, 0, 0, 0.45);
 }
 
+.kui-back-pill { display: none !important }
+.center-prompt {
+  top: 12vh;
+  border: none;
+  background: transparent;
+  backdrop-filter: none;
+}
+.center-prompt h1 { font: italic 32px Georgia,serif; color: #fff6dc }
+.center-prompt p { letter-spacing: .07em; color: #dce1eb }
+@media (max-width: 1050px) {
+  .telemetry-strip { bottom: 86px }
+}
+
 .tel-metric {
   display: flex;
   flex-direction: column;

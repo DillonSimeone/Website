@@ -2,7 +2,7 @@
   "toggles": {
     "wifi_sentinel": true,
     "usb_tether": true,
-    "energy_daemon": true,
+    "energy_daemon": false,
     "audio_haptics": false,
     "token_tracker": true
   },

@@ -34,7 +34,7 @@ const PROJ_KIND_GLUE: u32 = 3u;
 const PROJ_KIND_SHOVE_PULSE: u32 = 4u;
 const PROJ_KIND_BEAM_PULSE: u32 = 5u;
 const PROJ_KIND_EXPLODE_PULSE: u32 = 6u;
-const PROJ_KIND_SHOCKWAVE: u32 = 7u;
+
 
 struct SimParams {
     dt: f32,
@@ -388,12 +388,8 @@ fn step_towers(@builtin(global_invocation_id) gid: vec3<u32>) {
             }
         }
 
-        let shock_slot = alloc_proj_slot();
-        projectiles[shock_slot] = GpuProjectile(
-            vec4<f32>(wx, wy + 0.65, wz, 0.42),
-            vec4<f32>(cone_r, 0.0, 0.0, 0.0),
-            vec4<u32>(PROJ_KIND_SHOCKWAVE, 0u, story_flags, 0u)
-        );
+        // A ram needs no aim after firing. The terrain vertex shader reads this timestamp.
+        t.ammo_aim.z=sim.time;
 
         if ((story_flags & STORY_FLAG_EXPLODE) != 0u) {
             let ex_r = max(t.ammo_aim.w, 2.8);
@@ -666,16 +662,6 @@ fn step_projectiles(@builtin(global_invocation_id) gid: vec3<u32>) {
             }
             p.proj_meta.w = 1u;
         }
-        p.pos_life.w -= dt;
-        if (p.pos_life.w <= 0.0) {
-            p.proj_meta.x = PROJ_KIND_DEAD;
-        }
-        projectiles[pid] = p;
-        return;
-    }
-
-    // Expanding gravity shockwave ring from Oak Bookshelf slam
-    if (kind == PROJ_KIND_SHOCKWAVE) {
         p.pos_life.w -= dt;
         if (p.pos_life.w <= 0.0) {
             p.proj_meta.x = PROJ_KIND_DEAD;

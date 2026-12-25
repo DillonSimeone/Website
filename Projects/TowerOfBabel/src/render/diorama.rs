@@ -4,7 +4,7 @@
 use bytemuck::{Pod, Zeroable};
 use crate::sim::rng::Mulberry32;
 use crate::sim::stories::StoryFragment;
-use crate::sim::towers::{compute_height_boost, tower_spec, Tower, TowerTypeId};
+use crate::sim::towers::{Tower, TowerTypeId};
 use crate::sim::world::{
     chunk_template, rotate_local, BiomeId, CellType, DraftChoice, FrontierSlot, World, CELL_SIZE,
     CHUNK_CELLS, CHUNK_SIZE, DIRS,
@@ -106,6 +106,7 @@ pub struct SpawnOrb {
 struct PaperBurst { origin:[f32;3], age:f32, sheets:usize }
 
 pub struct VfxSystem {
+    pub falls:Vec<[f32;4]>,
     pub stains:[[f32;4];256],
     bursts: Vec<PaperBurst>,
     clusters: [(f32,u32,[f32;3]);256],
@@ -122,6 +123,7 @@ pub struct VfxSystem {
 impl VfxSystem {
     pub fn new(seed: u32) -> Self {
         Self {
+            falls:Vec::new(),
             stains:[[0.0;4];256],
             bursts: Vec::new(),
             clusters: [(-2.0,0,[0.0;3]);256],
@@ -373,9 +375,18 @@ pub fn push_inst(
 }
 
 pub fn build_static_decor(world: &World, out: &mut SceneBuckets, max: usize) {
+    build_map_decor(world, out, max, None, &[]);
+}
+
+pub fn build_map_decor(
+    world: &World, out: &mut SceneBuckets, max: usize,
+    mut sprites: Option<&mut Vec<super::towers_2d::Tower2DInstance>>,
+    skip: &[(i32, i32)],
+) {
     out.clear();
 
     for ch in world.chunks.values() {
+        if skip.contains(&(ch.cx, ch.cz)) { continue; }
         let seed = ((ch.cx as u32).wrapping_mul(73_856_093))
             ^ ((ch.cz as u32).wrapping_mul(19_349_663))
             ^ world.seed;
@@ -401,6 +412,24 @@ pub fn build_static_decor(world: &World, out: &mut SceneBuckets, max: usize) {
                 let pz = wz + sz;
                 let py = world.get_height_at(px, pz);
 
+                if let Some(props) = sprites.as_deref_mut() {
+                    let ruin = ch.biome == BiomeId::Ruins && r < 0.13;
+                    if ruin || (ch.biome != BiomeId::Lava && r < 0.105) {
+                        let variant = match ch.biome {
+                            BiomeId::Ruins => 3 + (gx.unsigned_abs()*7 + gz.unsigned_abs()*13) % 3,
+                            BiomeId::Mountains => 2,
+                            BiomeId::Ocean => 1,
+                            _ => u32::from(r < 0.033),
+                        };
+                        let scale = if ruin {3.6 + h_roll} else {3.1 + h_roll * 1.05};
+                        props.push(super::towers_2d::Tower2DInstance {
+                            pos_scale: [px, py - 0.09, pz, scale],
+                            anim: [0.0, 0.0, variant as f32, 1.0],
+                            meta: [9, 0, 0, 0],
+                        });
+                        continue;
+                    }
+                }
                 if ch.biome == BiomeId::Ruins && r < 0.13 {
                     let marble = hex_rgba(0xd6cfc2, 1.0);
                     let aged = hex_rgba(0xb5aea0, 1.0);
@@ -521,6 +550,24 @@ pub fn gather_dynamic_instances(
 ) {
     out.clear();
 
+    for &[x,y,z,flow] in &vfx.falls {
+        let width=0.14+flow.min(1.0)*0.42;
+        let len=8.0+y;
+        push_inst(&mut out.cyls,max,[x,y-len*0.5,z],[width,len,width],0.,0.,0.,0.,hex_rgba(0x170924,1.));
+        let phase=(time*1.7+x+z).rem_euclid(1.0);
+        push_inst(&mut out.spheres,max,[x,y-len*phase*phase,z],[width*1.16,0.67,width*1.16],0.,0.,0.,0.15,hex_rgba(0x532566,1.));
+    }
+    for t in towers.iter().filter(|t|!t.sold && t.charge_ticks>0){
+        let [x,y,z]=t.ink_source;
+        for j in 0..6 {
+            let p=(time*1.35-j as f32*0.069).rem_euclid(1.0);
+            let a=p*6.28;
+            let pos=[x+(t.wx-x)*p+0.45*a.sin(),y+(t.wy+1.1-y)*p+5.0*p*(1.0-p),z+(t.wz-z)*p+0.45*a.cos()];
+            let color=if j==0 {0xcf8aff} else {0x381251};
+            push_inst(&mut out.spheres,max,pos,[0.23-j as f32*0.022;3],0.,0.,0.,0.3,hex_rgba(color,1.));
+        }
+    }
+
     // 1. The Great Book Citadel (embedded cleanly into circular concentric terraced mound!)
     let hx = world.heart_x;
     let hz = world.heart_z;
@@ -615,19 +662,10 @@ pub fn gather_dynamic_instances(
             }
             push_inst(&mut out.rings,max,mouth,[0.85,0.07,0.85],time,1.2,0.0,0.6,brass);
         }
-        for (idx, st) in t.story_slots.iter().enumerate() {
-            if let Some(story) = st {
-                let tint=hex_rgba(story.color_hex,1.0);
-                let angle=time*0.82+t.id as f32;
-                match idx {
-                    0=>push_inst(&mut out.rings,max,[t.wx,t.wy+0.48,t.wz],[1.12,0.09,1.12],angle,0.0,0.0,0.42,tint),
-                    1=>for sign in [-1.0,1.0] {
-                        push_styled_inst(&mut out.cyls,max,[t.wx+sign*0.84,t.wy+0.94,t.wz],[0.18,1.04,0.18],angle,0.0,0.0,0.24,5.0,tint);
-                    },
-                    2=>push_inst(&mut out.cones,max,[t.wx,t.wy+3.32,t.wz],[0.48,0.56,0.48],angle,0.0,0.0,0.56,tint),
-                    3=>push_inst(&mut out.boxes,max,[t.wx+angle.cos(),t.wy+1.72,t.wz+angle.sin()],[0.34,0.42,0.08],-angle,0.18,0.0,0.4,tint),
-                    _=>push_inst(&mut out.spheres,max,[t.wx,t.wy+0.62,t.wz+0.84],[0.30,0.30,0.18],0.0,0.0,0.0,0.85,tint),
-                }
+        if t.blank(){
+            push_inst(&mut out.boxes,max,[t.wx,t.wy+0.43,t.wz],[1.12,0.08,1.28],0.12,0.,0.,0.12,page_col);
+            for k in 0..3{
+                push_inst(&mut out.boxes,max,[t.wx,t.wy+0.48,t.wz-0.26+k as f32*0.24],[0.77,0.03,0.06],0.12,0.,0.,0.,dark_oak_t);
             }
         }
 
@@ -900,25 +938,29 @@ pub fn gather_dynamic_instances(
     }
 
     // 6. Build Placement Ghost + 3D Range Ring
-    if let Some((gx, gz, tid, can_build)) = hover_build {
+    if let Some((gx, gz, _tid, can_build)) = hover_build {
         let (wx, wz) = World::cell_to_world(gx, gz);
         let wy = world.get_height_at(wx, wz);
         let col = if can_build { hex_rgba(0x5ac489, 0.80) } else { hex_rgba(0xe0524c, 0.80) };
         push_inst(&mut out.boxes, max, [wx, wy + 0.14, wz], [1.75, 0.22, 1.75], 0.0, 0.0, 0.0, 0.45, col);
-        let spec = tower_spec(tid);
-        let boost = compute_height_boost(world.get_elevation_tier_at_cell(gx, gz));
-        let r = spec.range * boost.range_mult;
-        let ring_col = if can_build { hex_rgba(0xf2cf83, 0.75) } else { hex_rgba(0xe0524c, 0.75) };
-        push_inst(&mut out.rings, max, [wx, wy + 0.18, wz], [r, 0.12, r], 0.0, 0.0, 0.0, 0.7, ring_col);
     } else if let Some(t_idx) = selected_tower_idx {
         if let Some(t) = towers.get(t_idx) {
+            if let Some(idx)=t.echo(towers,&t.story_slots) {
+                let other=&towers[idx];
+                for k in 0..14 {
+                    let p=(time*0.5+k as f32/14.).fract();
+                    let pos=[t.wx+(other.wx-t.wx)*p,t.wy+1.0+(other.wy-t.wy)*p+4.*p*(1.-p),t.wz+(other.wz-t.wz)*p];
+                    push_inst(&mut out.boxes,max,pos,[0.11;3],time,0.,0.,0.7,hex_rgba(if other.charge_ticks>0{0xd494ff}else{0x70ffd6},1.));
+                }
+            }
             let r = preview_range.unwrap_or(t.stats.range);
+            if r<=0.0{return;}
             let ring_col = if r >= t.stats.range - 0.01 {
                 hex_rgba(0xf2cf83, 0.85)
             } else {
                 hex_rgba(0xe0524c, 0.85)
             };
-            push_inst(&mut out.rings, max, [t.wx, t.wy + 0.18, t.wz], [r, 0.12, r], 0.0, 0.0, 0.0, 0.7, ring_col);
+            push_styled_inst(&mut out.rings, max, [t.wx, t.wy + 0.18, t.wz], [r, 0.12, r], 0.0, 0.0, 0.0, 0.7, 7.0, ring_col);
         }
     }
 }
@@ -1394,7 +1436,12 @@ fn vs_main(
     @location(4) inst_rot_xz: vec4<f32>,
     @location(5) inst_col: vec4<f32>,
 ) -> VsOut {
-    let scaled = pos * inst_scale_yaw.xyz;
+    var scaled = pos * inst_scale_yaw.xyz;
+    // Keep the targeting line a constant world width at every attack radius.
+    if (inst_rot_xz.w == 7.0) {
+        let rim = normalize(pos.xz) * (inst_scale_yaw.x + length(pos.xz) - 0.96);
+        scaled = vec3<f32>(rim.x, scaled.y, rim.y);
+    }
     let pitched = rot_x(scaled, inst_rot_xz.x);
     let rolled = rot_z(pitched, inst_rot_xz.y);
     let rotated = rot_y(rolled, inst_scale_yaw.w);
@@ -1534,6 +1581,8 @@ fn fs_main(in: VsOut) -> @location(0) vec4<f32> {
                 }
             }
         }
+    } else if (in.style_id == 7.0) {
+        if (fract(atan2(in.local_pos.z, in.local_pos.x) * 10.185916) < 0.18) {discard;}
     } else if (in.style_id > 5.5) {
         let shimmer = 0.5 + 0.5 * sin(u.time_pad.x * 3.6 + in.local_pos.y * 12.0);
         base = mix(base, vec3<f32>(0.72, 0.94, 1.0), fres * 0.65 + shimmer * 0.12);
