@@ -32,13 +32,73 @@ pub struct NoiseFixture {
     pub samples_16k: Vec<f32>,
 }
 
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum MicDistance {
+    Near,
+    Mid,
+    Far,
+}
+
+impl MicDistance {
+    pub fn label(self) -> &'static str {
+        match self {
+            Self::Near => "near",
+            Self::Mid => "mid (1.5m)",
+            Self::Far => "far (3.5m)",
+        }
+    }
+
+    pub fn short_label(self) -> &'static str {
+        match self {
+            Self::Near => "near",
+            Self::Mid => "mid",
+            Self::Far => "far",
+        }
+    }
+}
+
+/// Applies lightweight acoustic distance simulation (gain drop, air-absorption low-pass,
+/// and early room reflections) to clean speech before mixing with background noise.
+pub fn simulate_mic_distance(speech: &[f32], dist: MicDistance) -> Vec<f32> {
+    if dist == MicDistance::Near || speech.is_empty() {
+        return speech.to_vec();
+    }
+    let (gain, lp_alpha, taps): (f32, f32, &[(usize, f32)]) = match dist {
+        MicDistance::Near => unreachable!(),
+        // ~1.5 m across a table: gentle HF rolloff + two short desk/wall reflections
+        MicDistance::Mid => (0.48, 0.22, &[(288, 0.16), (832, 0.08)]),
+        // ~3.5 m across a room: lower level + stronger HF rolloff + multi-tap reverb tail
+        MicDistance::Far => (
+            0.24,
+            0.40,
+            &[(368, 0.22), (896, 0.16), (1680, 0.11), (2816, 0.07)],
+        ),
+    };
+    let mut out = vec![0.0f32; speech.len()];
+    let mut lp = 0.0f32;
+    for i in 0..speech.len() {
+        let dry = speech[i];
+        lp = lp * lp_alpha + dry * (1.0 - lp_alpha);
+        let mut s = lp;
+        for &(delay, coeff) in taps {
+            if i >= delay {
+                s += speech[i - delay] * coeff;
+            }
+        }
+        out[i] = (s * gain).clamp(-0.98, 0.98);
+    }
+    out
+}
+
 #[derive(Clone, Debug)]
 pub struct BenchResult {
     pub engine: String,
+    pub provider: String,
     pub denoise_label: String,
     pub fixture: String,
     pub noise: String,
     pub snr_label: String,
+    pub distance_label: String,
     pub wer_pct: f32,
     pub cer_pct: f32,
     pub first_text_ms: f32,
@@ -235,7 +295,7 @@ fn speech_active_span(samples: &[f32]) -> (usize, usize) {
     }
 }
 
-/// Runs a single streaming benchmark trial, tracking WER, CER, latency, flicker, and GPU timing.
+/// Runs a single streaming benchmark trial at [`MicDistance::Near`].
 #[allow(clippy::too_many_arguments)]
 pub fn run_streaming_trial<'d, 's>(
     engine_label: &str,
@@ -244,6 +304,43 @@ pub fn run_streaming_trial<'d, 's>(
     fixture: &SpeechFixture,
     noise: Option<&NoiseFixture>,
     snr_db: Option<f32>,
+    realtime_paced: bool,
+    vad: &mut dyn VadModel,
+    denoiser: Option<&mut (dyn DenoiserModel + 'd)>,
+    asr: &mut dyn AsrModel,
+    speaker: Option<&mut (dyn SpeakerIdModel + 's)>,
+    llm: Option<&LlmPolisher>,
+) -> Result<BenchResult, String> {
+    run_streaming_trial_with_distance(
+        engine_label,
+        "",
+        denoise_label,
+        denoise_mode,
+        fixture,
+        noise,
+        snr_db,
+        MicDistance::Near,
+        realtime_paced,
+        vad,
+        denoiser,
+        asr,
+        speaker,
+        llm,
+    )
+}
+
+/// Runs a single streaming benchmark trial with simulated mic distance, tracking WER, CER,
+/// latency, flicker, speaker count, and inference timing.
+#[allow(clippy::too_many_arguments)]
+pub fn run_streaming_trial_with_distance<'d, 's>(
+    engine_label: &str,
+    provider_label: &str,
+    denoise_label: &str,
+    denoise_mode: DenoiseMode,
+    fixture: &SpeechFixture,
+    noise: Option<&NoiseFixture>,
+    snr_db: Option<f32>,
+    distance: MicDistance,
     realtime_paced: bool,
     vad: &mut dyn VadModel,
     mut denoiser: Option<&mut (dyn DenoiserModel + 'd)>,
@@ -259,9 +356,10 @@ pub fn run_streaming_trial<'d, 's>(
         s.reset();
     }
 
+    let dist_speech = simulate_mic_distance(&fixture.samples_16k, distance);
     let noise_samples: &[f32] = noise.map(|n| n.samples_16k.as_slice()).unwrap_or(&[]);
-    let (mixed_pcm, lead_samples) = mix_at_snr_db(&fixture.samples_16k, noise_samples, snr_db);
-    let (sp_start, sp_end) = speech_active_span(&fixture.samples_16k);
+    let (mixed_pcm, lead_samples) = mix_at_snr_db(&dist_speech, noise_samples, snr_db);
+    let (sp_start, sp_end) = speech_active_span(&dist_speech);
     let speech_onset_ms = ((lead_samples + sp_start) as f32 / AUDIO_SAMPLE_RATE as f32) * 1000.0;
     let speech_dur_ms = ((sp_end - sp_start).max(1600) as f32 / AUDIO_SAMPLE_RATE as f32) * 1000.0;
 
@@ -448,6 +546,7 @@ pub fn run_streaming_trial<'d, 's>(
 
     Ok(BenchResult {
         engine: engine_label.to_string(),
+        provider: provider_label.to_string(),
         denoise_label: denoise_label.to_string(),
         fixture: fixture.name.clone(),
         noise: noise.map(|n| n.name.clone()).unwrap_or_else(|| "clean".to_string()),
@@ -455,6 +554,7 @@ pub fn run_streaming_trial<'d, 's>(
             None => "clean".to_string(),
             Some(db) => format!("{db:+.0}dB"),
         },
+        distance_label: distance.short_label().to_string(),
         wer_pct,
         cer_pct,
         first_text_ms: first_text_latency_ms.unwrap_or(0.0),

@@ -1,6 +1,7 @@
 //! Shared library crate for `speech-bridge` GUI and `speech-bench` WAV+noise CLI benchmark.
 
 pub mod bench;
+pub mod bench_report;
 pub mod denoise;
 pub mod icon;
 pub mod icon_gen;

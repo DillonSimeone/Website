@@ -474,7 +474,6 @@ fn stt_worker(
                 };
                 if let Err(err) = init_res {
                     events.push(SttEvent::Error(err));
-                    events.push(SttEvent::Stopped);
                     continue;
                 }
                 if denoise_mode == DenoiseMode::Strong {
@@ -501,6 +500,7 @@ fn stt_worker(
 
                 match outcome {
                     SessionExit::Stop => events.push(SttEvent::Stopped),
+                    SessionExit::Error => {}
                     SessionExit::Switch(next) => {
                         pending_cmd = Some(SttCommand::Start(next));
                     }
@@ -516,6 +516,7 @@ fn stt_worker(
 
 enum SessionExit {
     Stop,
+    Error,
     Switch(SttBackend),
     Shutdown,
 }
@@ -662,7 +663,7 @@ fn run_neural_streaming_session(
                     decoder.push_chunk(&chunk, vad, denoiser, asr, speaker, &mut out_events)
                 {
                     events.push(SttEvent::Error(err));
-                    return SessionExit::Stop;
+                    return SessionExit::Error;
                 }
                 meter.speech_activity.mark_speech(decoder.is_instant_speech());
 
