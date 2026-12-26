@@ -1772,13 +1772,6 @@
     });
   }
 
-  wireZipButton("sbBtnZip", "sbZipStatus", "SpeechBridge.zip", [
-    { url: "../../Glue/RUST/speech-bridge/speech-bridge.exe", zipPath: "speech-bridge/speech-bridge.exe" },
-    { url: "../../Glue/RUST/speech-bridge/Setup.bat", zipPath: "speech-bridge/Setup.bat" },
-    { url: "../../Glue/RUST/speech-bridge/setup.ps1", zipPath: "speech-bridge/setup.ps1" },
-    { url: "../../Glue/RUST/speech-bridge/hotwords.txt", zipPath: "speech-bridge/hotwords.txt" },
-  ]);
-
   wireZipButton("vcBtnZip", "vcZipStatus", "RustyVoiceCloner.zip", [
     { url: "../../Glue/RUST/RustyVoiceCloner/RustyVoiceCloner.exe", zipPath: "RustyVoiceCloner/RustyVoiceCloner.exe" },
     { url: "../../Glue/RUST/RustyVoiceCloner/openvoice_worker/Setup.bat", zipPath: "RustyVoiceCloner/openvoice_worker/Setup.bat" },

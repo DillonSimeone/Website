@@ -73,6 +73,8 @@ tools/
 *.exe
 *.zip
 **/target/
+!public/Projects/speechToText/downloads/speech-bridge.exe
+!public/Projects/speechToText/downloads/SpeechBridge.zip
 
 # Agent MD files (local only)
 **/task.md

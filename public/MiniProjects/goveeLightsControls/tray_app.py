@@ -1014,6 +1014,34 @@ class EmberCard(tk.Frame):
             cursor="hand2"
         ).pack(side="right")
 
+        # Power Guard / Brownout Status Row
+        pwr_frame = tk.Frame(self, bg=BG_CARD)
+        pwr_frame.pack(fill="x", pady=(2, 0))
+
+        self.pwr_status_label = tk.Label(
+            pwr_frame,
+            text="",
+            font=("Segoe UI", 7),
+            fg=TEXT_MUTED,
+            bg=BG_CARD
+        )
+        self.pwr_status_label.pack(side="left")
+
+        self.pwr_reset_btn = tk.Button(
+            pwr_frame,
+            text="Reset cap",
+            font=("Segoe UI", 7),
+            bg=BORDER_COLOR,
+            fg=TEXT_PRIMARY,
+            activebackground=BG_CARD_HOVER,
+            bd=0,
+            padx=6,
+            pady=1,
+            cursor="hand2",
+            command=self._reset_power_limit
+        )
+        self._update_power_guard_ui()
+
     def _step_pattern(self, step: int):
         if not EMBER_PATTERN_NAMES:
             return
@@ -1092,10 +1120,39 @@ class EmberCard(tk.Frame):
         self.manager.set_power_cap(self.dev.ip, enabled)
         self.status_callback(f"Ember {self.dev.name} power cap: {'ON (450mA)' if enabled else 'OFF (uncapped)'}")
 
+    def _reset_power_limit(self):
+        self.manager.reset_power_limit(self.dev.ip)
+        self._update_power_guard_ui()
+        self.status_callback(f"Ember {self.dev.name}: learned power limit reset to 100%")
+
+    def _update_power_guard_ui(self):
+        parts = []
+        if not self.dev.is_online:
+            parts.append("Offline")
+        if self.dev.max_bright_pct < 100:
+            parts.append(f"Safe max: {self.dev.max_bright_pct}%")
+        else:
+            parts.append("Safe max: 100%")
+        if self.dev.brownouts > 0:
+            s = "s" if self.dev.brownouts != 1 else ""
+            parts.append(f"{self.dev.brownouts} brownout{s}")
+        if self.dev.reset_reason:
+            parts.append(f"last: {self.dev.reset_reason}")
+        warn = (not self.dev.is_online) or (self.dev.max_bright_pct < 100) or (self.dev.brownouts > 0)
+        self.pwr_status_label.configure(
+            text=" | ".join(parts),
+            fg=ACCENT_YELLOW if warn else TEXT_MUTED
+        )
+        if self.dev.max_bright_pct < 100 or self.dev.brownouts > 0:
+            self.pwr_reset_btn.pack(side="right")
+        else:
+            self.pwr_reset_btn.pack_forget()
+
     def update_state_ui(self):
         self.brightness_var.set(self.dev.brightness)
         self.bright_val_label.configure(text=f"{self.dev.brightness}%")
         self.power_cap_var.set(self.dev.power_cap)
+        self._update_power_guard_ui()
         px_info = f" ({self.dev.count} px)" if self.dev.count else ""
         self.sub_label.configure(text=f"Ember • {self.dev.ip}{px_info}")
         if self.dev.count and self.root_has_focus_elsewhere():
