@@ -5,8 +5,12 @@
 use std::path::PathBuf;
 
 use speech_bridge::bench::{
-    decode_wav_to_16k_mono, load_or_generate_fixtures, run_streaming_trial, BenchResult,
-    NoiseFixture, SpeechFixture,
+    decode_wav_to_16k_mono, load_or_generate_fixtures, run_streaming_trial,
+    run_streaming_trial_with_distance, BenchResult, MicDistance, NoiseFixture, SpeechFixture,
+};
+use speech_bridge::bench_report::{
+    collect_system_info, pick_best_threshold, render_html_report, run_speaker_sweep,
+    summarize_combos, write_best_launcher,
 };
 use speech_bridge::denoise::LegacySnrVad;
 use speech_bridge::llm_polish::LlmPolisher;
@@ -31,6 +35,9 @@ struct Args {
     render_cycle: Option<(PathBuf, String)>,
     render_vibe_demo: Option<PathBuf>,
     sanity: bool,
+    suite: Option<String>,
+    report_html: Option<PathBuf>,
+    write_best: Option<PathBuf>,
 }
 
 fn parse_args() -> Args {
@@ -49,6 +56,9 @@ fn parse_args() -> Args {
         render_cycle: None,
         render_vibe_demo: None,
         sanity: false,
+        suite: None,
+        report_html: None,
+        write_best: None,
     };
 
     let mut it = std::env::args().skip(1);
@@ -57,6 +67,21 @@ fn parse_args() -> Args {
             "--test-loopback" => args.test_loopback = true,
             "--test-gap" => args.test_gap = true,
             "--sanity" => args.sanity = true,
+            "--suite" => {
+                if let Some(v) = it.next() {
+                    args.suite = Some(v.to_ascii_lowercase());
+                }
+            }
+            "--report-html" => {
+                if let Some(v) = it.next() {
+                    args.report_html = Some(PathBuf::from(v));
+                }
+            }
+            "--write-best" => {
+                if let Some(v) = it.next() {
+                    args.write_best = Some(PathBuf::from(v));
+                }
+            }
             "--render-vibe-demo" => {
                 if let Some(out) = it.next() {
                     args.render_vibe_demo = Some(PathBuf::from(out));
@@ -136,6 +161,9 @@ fn print_help() {
     println!("  --show-hyp          Print full hypothesis text for every trial");
     println!("  --test-loopback     Run live 2-way VB-Cable virtual mic & System Loopback audio test");
     println!("  --sanity            Run end-to-end I/O sanity suite (Audio I/O, TTS, WordTracker, EchoGate, VAD, Parakeet)");
+    println!("  --suite <MODE>      Report suite: fast (default with --report-html) or exhaustive");
+    println!("  --report-html <F>   Write standalone offline HTML diagnostic report to <F>");
+    println!("  --write-best <BAT>  Write launcher .bat applying winning settings (default: speech-bridge-best.bat)");
 }
 
 fn run_loopback_diagnostic() {
@@ -696,6 +724,14 @@ fn main() {
         );
     }
 
+    let report_mode = args.report_html.is_some() || args.suite.is_some();
+    let suite_mode = args
+        .suite
+        .clone()
+        .unwrap_or_else(|| if report_mode { "fast".to_string() } else { "cli".to_string() });
+    let exhaustive = suite_mode == "exhaustive";
+
+    let mut warnings: Vec<String> = Vec::new();
     let sherpa_rt = match SherpaRuntime::load() {
         Ok(rt) => {
             println!("[OK] Loaded sherpa-onnx CUDA/ONNX runtime");
@@ -703,6 +739,7 @@ fn main() {
         }
         Err(e) => {
             println!("[WARN] sherpa-onnx runtime unavailable: {e}");
+            warnings.push(format!("sherpa-onnx runtime unavailable: {e}"));
             None
         }
     };
@@ -723,7 +760,9 @@ fn main() {
     let mut speaker_tracker = sherpa_rt
         .as_ref()
         .and_then(|rt| WeSpeakerTracker::load(rt.clone()).ok());
-    let llm_polisher = if engine_enabled(&args, "llm") || engine_enabled(&args, "max") {
+    let run_optional_addons = (report_mode && args.engines.is_empty())
+        || args.engines.iter().any(|e| e == "llm" || e == "max");
+    let llm_polisher = if run_optional_addons {
         match LlmPolisher::spawn() {
             Ok(p) => {
                 println!("[OK] Loaded Local LLM Polisher: {}", p.label());
@@ -731,6 +770,9 @@ fn main() {
             }
             Err(e) => {
                 println!("[WARN] Local LLM Polisher unavailable: {e}");
+                if report_mode {
+                    warnings.push(format!("Local LLM Polisher unavailable (optional): {e}"));
+                }
                 None
             }
         }
@@ -748,20 +790,40 @@ fn main() {
         llm_polisher.is_some()
     );
 
-    let mut all_results: Vec<BenchResult> = Vec::new();
+    let comp_status: Vec<(String, String)> = vec![
+        ("Silero VAD v5".into(), if silero_vad.is_some() { "OK".into() } else { "missing/failed (using legacy SNR VAD)".into() }),
+        ("GTCRN Denoiser".into(), if gtcrn_denoiser.is_some() { "OK".into() } else { "missing/failed".into() }),
+        ("DPDFNet8 Denoiser".into(), if dpdf_denoiser.is_some() { "OK".into() } else { "missing/failed".into() }),
+        ("VoxLock Denoiser".into(), if voxlock_denoiser.is_some() { "OK".into() } else { "missing/failed".into() }),
+        ("WeSpeaker CAM++".into(), if speaker_tracker.is_some() { "OK".into() } else { "missing/failed".into() }),
+        ("Qwen2.5-1.5B LLM".into(), if llm_polisher.is_some() { "OK".into() } else { "missing/unavailable".into() }),
+    ];
 
-    // 1. Legacy Whisper base.en CPU baseline (with legacy SNR VAD & no neural denoiser)
-    if engine_enabled(&args, "legacy") {
+    let mut all_results: Vec<BenchResult> = Vec::new();
+    let distances: Vec<MicDistance> = if exhaustive {
+        vec![MicDistance::Near, MicDistance::Mid, MicDistance::Far]
+    } else if report_mode {
+        vec![MicDistance::Near, MicDistance::Mid, MicDistance::Far]
+    } else {
+        vec![MicDistance::Near]
+    };
+
+    // 1. Legacy Whisper base.en CPU baseline (exhaustive or explicit --engines legacy)
+    if (exhaustive && args.engines.is_empty()) || (!report_mode && engine_enabled(&args, "legacy")) || (report_mode && args.engines.iter().any(|e| e == "legacy")) {
         match WhisperServerAsr::spawn(WhisperVariant::LegacyBaseCpu) {
             Ok(mut asr) => {
                 println!("\n--- Running Engine: {} (Baseline) ---", asr.model_name());
                 run_matrix(
                     &args,
                     "Legacy Whisper CPU",
+                    "CPU",
                     "None (SNR-VAD)",
                     DenoiseMode::Off,
                     &speech_fixtures,
                     &noise_fixtures,
+                    &distances,
+                    report_mode && !exhaustive,
+                    false,
                     &mut legacy_vad,
                     None,
                     &mut asr,
@@ -770,134 +832,193 @@ fn main() {
                     &mut all_results,
                 );
             }
-            Err(e) => println!("[SKIP] Legacy Whisper CPU: {e}"),
-        }
-    }
-
-    // 2. NVIDIA Parakeet TDT 0.6B v2 FP16 on RTX 3050 CUDA
-    if engine_enabled(&args, "parakeet") || engine_enabled(&args, "voxlock") || engine_enabled(&args, "llm") || engine_enabled(&args, "max") {
-        if let Some(ref rt) = sherpa_rt {
-            match ParakeetAsr::load(rt.clone(), true) {
-                Ok(mut asr) => {
-                    let eng_name = asr.model_name().to_string();
-                    println!("\n--- Running Engine: {eng_name} ---");
-
-                    let vad: &mut dyn VadModel = match silero_vad {
-                        Some(ref mut s) => s,
-                        None => &mut legacy_vad,
-                    };
-
-                    if engine_enabled(&args, "parakeet") {
-                        run_matrix(
-                            &args,
-                            &eng_name,
-                            "OFF",
-                            DenoiseMode::Off,
-                            &speech_fixtures,
-                            &noise_fixtures,
-                            vad,
-                            None,
-                            &mut asr,
-                            speaker_tracker.as_mut().map(|s| s as &mut dyn SpeakerIdModel),
-                            None,
-                            &mut all_results,
-                        );
-                        if let Some(ref mut g) = gtcrn_denoiser {
-                            run_matrix(
-                                &args,
-                                &eng_name,
-                                "GTCRN",
-                                DenoiseMode::Balanced,
-                                &speech_fixtures,
-                                &noise_fixtures,
-                                vad,
-                                Some(g as &mut dyn DenoiserModel),
-                                &mut asr,
-                                speaker_tracker.as_mut().map(|s| s as &mut dyn SpeakerIdModel),
-                                None,
-                                &mut all_results,
-                            );
-                        }
-                        if let Some(ref mut d) = dpdf_denoiser {
-                            run_matrix(
-                                &args,
-                                &eng_name,
-                                "DPDF8",
-                                DenoiseMode::Strong,
-                                &speech_fixtures,
-                                &noise_fixtures,
-                                vad,
-                                Some(d as &mut dyn DenoiserModel),
-                                &mut asr,
-                                speaker_tracker.as_mut().map(|s| s as &mut dyn SpeakerIdModel),
-                                None,
-                                &mut all_results,
-                            );
-                        }
-                    }
-
-                    // 2e. VoxLock Target-Speaker Isolation
-                    if (engine_enabled(&args, "voxlock") || engine_enabled(&args, "max"))
-                        && voxlock_denoiser.is_some()
-                    {
-                        if let Some(ref mut v) = voxlock_denoiser {
-                            run_matrix(
-                                &args,
-                                &eng_name,
-                                "VOXLOCK",
-                                DenoiseMode::VoxLock,
-                                &speech_fixtures,
-                                &noise_fixtures,
-                                vad,
-                                Some(v as &mut dyn DenoiserModel),
-                                &mut asr,
-                                speaker_tracker.as_mut().map(|s| s as &mut dyn SpeakerIdModel),
-                                None,
-                                &mut all_results,
-                            );
-                        }
-                    }
-
-                    // 2f. Parakeet + Local Qwen2.5-1.5B CUDA LLM Polish
-                    if let Some(ref polisher) = llm_polisher {
-                        run_matrix(
-                            &args,
-                            &format!("{eng_name}+LLM"),
-                            "OFF+QWEN1.5B",
-                            DenoiseMode::Off,
-                            &speech_fixtures,
-                            &noise_fixtures,
-                            vad,
-                            None,
-                            &mut asr,
-                            speaker_tracker.as_mut().map(|s| s as &mut dyn SpeakerIdModel),
-                            Some(polisher),
-                            &mut all_results,
-                        );
-                        if let Some(ref mut g) = gtcrn_denoiser {
-                            run_matrix(
-                                &args,
-                                &format!("{eng_name}+LLM"),
-                                "GTCRN+QWEN1.5B",
-                                DenoiseMode::Balanced,
-                                &speech_fixtures,
-                                &noise_fixtures,
-                                vad,
-                                Some(g as &mut dyn DenoiserModel),
-                                &mut asr,
-                                speaker_tracker.as_mut().map(|s| s as &mut dyn SpeakerIdModel),
-                                Some(polisher),
-                                &mut all_results,
-                            );
-                        }
-                    }
+            Err(e) => {
+                println!("[SKIP] Legacy Whisper CPU: {e}");
+                if report_mode {
+                    warnings.push(format!("Legacy Whisper CPU skipped: {e}"));
                 }
-                Err(e) => println!("[SKIP] Parakeet GPU: {e}"),
             }
         }
     }
 
-    // 3. Distil-Whisper Large-v3.5 EN on RTX 3050 CUDA
+    // 2. NVIDIA Parakeet TDT 0.6B v2 (in report mode: test CUDA AND CPU head-to-head!)
+    if report_mode || engine_enabled(&args, "parakeet") || engine_enabled(&args, "voxlock") || engine_enabled(&args, "llm") || engine_enabled(&args, "max") {
+        if let Some(ref rt) = sherpa_rt {
+            let modes_to_run: Vec<bool> = if report_mode {
+                if speech_bridge::sherpa_ffi::prefer_cuda() {
+                    vec![true, false]
+                } else {
+                    vec![false]
+                }
+            } else {
+                vec![true]
+            };
+
+            for want_cuda in modes_to_run {
+                match ParakeetAsr::load(rt.clone(), want_cuda) {
+                    Ok(mut asr) => {
+                        let prov_label = asr.provider().to_uppercase();
+                        let eng_name = asr.model_name().to_string();
+                        if report_mode && want_cuda && prov_label != "CUDA" {
+                            warnings.push("Parakeet CUDA failed to initialize and fell back to CPU.".to_string());
+                            // Avoid duplicating an identical CPU run when CUDA fell back to CPU.
+                            continue;
+                        }
+                        println!("\n--- Running Engine: {eng_name} ---");
+
+                        let vad: &mut dyn VadModel = match silero_vad {
+                            Some(ref mut s) => s,
+                            None => &mut legacy_vad,
+                        };
+
+                        let is_fast_cpu = report_mode && !exhaustive && prov_label == "CPU";
+
+                        if engine_enabled(&args, "parakeet") {
+                            run_matrix(
+                                &args,
+                                &eng_name,
+                                &prov_label,
+                                "OFF",
+                                DenoiseMode::Off,
+                                &speech_fixtures,
+                                &noise_fixtures,
+                                &distances,
+                                report_mode && !exhaustive,
+                                is_fast_cpu,
+                                vad,
+                                None,
+                                &mut asr,
+                                speaker_tracker.as_mut().map(|s| s as &mut dyn SpeakerIdModel),
+                                None,
+                                &mut all_results,
+                            );
+                            if let Some(ref mut g) = gtcrn_denoiser {
+                                run_matrix(
+                                    &args,
+                                    &eng_name,
+                                    &prov_label,
+                                    "GTCRN",
+                                    DenoiseMode::Balanced,
+                                    &speech_fixtures,
+                                    &noise_fixtures,
+                                    &distances,
+                                    report_mode && !exhaustive,
+                                    is_fast_cpu,
+                                    vad,
+                                    Some(g as &mut dyn DenoiserModel),
+                                    &mut asr,
+                                    speaker_tracker.as_mut().map(|s| s as &mut dyn SpeakerIdModel),
+                                    None,
+                                    &mut all_results,
+                                );
+                            }
+                            if !is_fast_cpu {
+                                if let Some(ref mut d) = dpdf_denoiser {
+                                    run_matrix(
+                                        &args,
+                                        &eng_name,
+                                        &prov_label,
+                                        "DPDF8",
+                                        DenoiseMode::Strong,
+                                        &speech_fixtures,
+                                        &noise_fixtures,
+                                        &distances,
+                                        report_mode && !exhaustive,
+                                        false,
+                                        vad,
+                                        Some(d as &mut dyn DenoiserModel),
+                                        &mut asr,
+                                        speaker_tracker.as_mut().map(|s| s as &mut dyn SpeakerIdModel),
+                                        None,
+                                        &mut all_results,
+                                    );
+                                }
+                            }
+                        }
+
+                        // 2e. VoxLock Target-Speaker Isolation
+                        if !is_fast_cpu
+                            && ((report_mode && args.engines.is_empty())
+                                || engine_enabled(&args, "voxlock")
+                                || engine_enabled(&args, "max"))
+                            && voxlock_denoiser.is_some()
+                        {
+                            if let Some(ref mut v) = voxlock_denoiser {
+                                run_matrix(
+                                    &args,
+                                    &eng_name,
+                                    &prov_label,
+                                    "VOXLOCK",
+                                    DenoiseMode::VoxLock,
+                                    &speech_fixtures,
+                                    &noise_fixtures,
+                                    &distances,
+                                    report_mode && !exhaustive,
+                                    false,
+                                    vad,
+                                    Some(v as &mut dyn DenoiserModel),
+                                    &mut asr,
+                                    speaker_tracker.as_mut().map(|s| s as &mut dyn SpeakerIdModel),
+                                    None,
+                                    &mut all_results,
+                                );
+                            }
+                        }
+
+                        // 2f. Parakeet + Local Qwen2.5-1.5B CUDA LLM Polish
+                        if let Some(ref polisher) = llm_polisher {
+                            if !report_mode || exhaustive || prov_label == "CUDA" {
+                                run_matrix(
+                                    &args,
+                                    &format!("{eng_name}+LLM"),
+                                    &prov_label,
+                                    "OFF+QWEN1.5B",
+                                    DenoiseMode::Off,
+                                    &speech_fixtures,
+                                    &noise_fixtures,
+                                    &distances,
+                                    report_mode && !exhaustive,
+                                    false,
+                                    vad,
+                                    None,
+                                    &mut asr,
+                                    speaker_tracker.as_mut().map(|s| s as &mut dyn SpeakerIdModel),
+                                    Some(polisher),
+                                    &mut all_results,
+                                );
+                                if let Some(ref mut g) = gtcrn_denoiser {
+                                    run_matrix(
+                                        &args,
+                                        &format!("{eng_name}+LLM"),
+                                        &prov_label,
+                                        "GTCRN+QWEN1.5B",
+                                        DenoiseMode::Balanced,
+                                        &speech_fixtures,
+                                        &noise_fixtures,
+                                        &distances,
+                                        report_mode && !exhaustive,
+                                        false,
+                                        vad,
+                                        Some(g as &mut dyn DenoiserModel),
+                                        &mut asr,
+                                        speaker_tracker.as_mut().map(|s| s as &mut dyn SpeakerIdModel),
+                                        Some(polisher),
+                                        &mut all_results,
+                                    );
+                                }
+                            }
+                        }
+                    }
+                    Err(e) => {
+                        println!("[SKIP] Parakeet (prefer_cuda={want_cuda}): {e}");
+                        warnings.push(format!("Parakeet (prefer_cuda={want_cuda}) failed to load: {e}"));
+                    }
+                }
+            }
+        }
+    }
+
+    // 3. Distil-Whisper Large-v3.5 EN on CUDA
     if engine_enabled(&args, "distil") {
         match WhisperServerAsr::spawn(WhisperVariant::DistilLargeV35Gpu) {
             Ok(mut asr) => {
@@ -910,10 +1031,14 @@ fn main() {
                 run_matrix(
                     &args,
                     &eng_name,
+                    "CUDA",
                     "OFF",
                     DenoiseMode::Off,
                     &speech_fixtures,
                     &noise_fixtures,
+                    &distances,
+                    report_mode && !exhaustive,
+                    false,
                     vad,
                     None,
                     &mut asr,
@@ -925,10 +1050,14 @@ fn main() {
                     run_matrix(
                         &args,
                         &eng_name,
+                        "CUDA",
                         "DPDF8",
                         DenoiseMode::Strong,
                         &speech_fixtures,
                         &noise_fixtures,
+                        &distances,
+                        report_mode && !exhaustive,
+                        false,
                         vad,
                         Some(d as &mut dyn DenoiserModel),
                         &mut asr,
@@ -938,21 +1067,92 @@ fn main() {
                     );
                 }
             }
-            Err(e) => println!("[SKIP] Distil-Whisper GPU: {e}"),
+            Err(e) => {
+                println!("[SKIP] Distil-Whisper GPU: {e}");
+                if report_mode {
+                    warnings.push(format!("Distil-Whisper GPU skipped (optional): {e}"));
+                }
+            }
         }
     }
 
     print_summary_table(&all_results, args.show_hyp);
+
+    if let Some(ref html_path) = args.report_html {
+        println!("\n--- Running Speaker Separation Threshold Sweep ---");
+        let speaker_rows = if let Some(ref mut spk) = speaker_tracker {
+            let vad: &mut dyn VadModel = match silero_vad {
+                Some(ref mut s) => s,
+                None => &mut legacy_vad,
+            };
+            let rows = run_speaker_sweep(spk, vad, &speech_fixtures);
+            for row in &rows {
+                println!(
+                    "  threshold={:.2} | single={}/{} ({} turns) | group={}/{} ({} turns) | err={:.1}",
+                    row.threshold,
+                    row.single_detected,
+                    row.single_expected,
+                    row.single_turns,
+                    row.group_detected,
+                    row.group_expected,
+                    row.group_turns,
+                    row.score
+                );
+            }
+            rows
+        } else {
+            println!("  [SKIP] WeSpeaker CAM++ unavailable.");
+            Vec::new()
+        };
+
+        let combos = summarize_combos(&all_results);
+        let best_spk = pick_best_threshold(&speaker_rows);
+        let best_bat = args.write_best.clone().unwrap_or_else(|| {
+            html_path
+                .parent()
+                .filter(|p| !p.as_os_str().is_empty())
+                .map(|p| p.join("speech-bridge-best.bat"))
+                .unwrap_or_else(|| PathBuf::from("speech-bridge-best.bat"))
+        });
+        let best_bat_name = best_bat
+            .file_name()
+            .and_then(|s| s.to_str())
+            .unwrap_or("speech-bridge-best.bat")
+            .to_string();
+
+        if let Err(e) = write_best_launcher(&best_bat, combos.first(), best_spk) {
+            eprintln!("[WARN] Failed writing {}: {e}", best_bat.display());
+        } else {
+            println!("[OK] Wrote recommended launcher: {}", best_bat.display());
+        }
+
+        let sys_info = collect_system_info(&suite_mode, comp_status, warnings);
+        let html = render_html_report(&all_results, &combos, &speaker_rows, &sys_info, &best_bat_name);
+        if let Some(parent) = html_path.parent().filter(|p| !p.as_os_str().is_empty()) {
+            let _ = std::fs::create_dir_all(parent);
+        }
+        match std::fs::write(html_path, html) {
+            Ok(_) => println!("[OK] Wrote standalone HTML report: {}", html_path.display()),
+            Err(e) => {
+                eprintln!("[ERROR] Failed writing HTML report {}: {e}", html_path.display());
+                std::process::exit(1);
+            }
+        }
+    }
 }
 
 #[allow(clippy::too_many_arguments)]
 fn run_matrix<'d, 's>(
     args: &Args,
     engine_label: &str,
+    provider_label: &str,
     denoise_label: &str,
     denoise_mode: DenoiseMode,
     speech: &[SpeechFixture],
     noises: &[NoiseFixture],
+    distances: &[MicDistance],
+    fast_sample: bool,
+    cpu_probe_only: bool,
     vad: &mut dyn VadModel,
     mut denoiser: Option<&mut (dyn DenoiserModel + 'd)>,
     asr: &mut dyn AsrModel,
@@ -960,50 +1160,74 @@ fn run_matrix<'d, 's>(
     llm: Option<&LlmPolisher>,
     out: &mut Vec<BenchResult>,
 ) {
-    for sp in speech {
-        for &snr in &args.snrs {
-            if snr.is_none() {
-                match run_streaming_trial(
-                    engine_label,
-                    denoise_label,
-                    denoise_mode,
-                    sp,
-                    None,
-                    None,
-                    args.realtime,
-                    vad,
-                    denoiser.as_deref_mut(),
-                    asr,
-                    speaker.as_deref_mut(),
-                    llm,
-                ) {
-                    Ok(r) => {
-                        print_row(&r);
-                        out.push(r);
-                    }
-                    Err(e) => eprintln!("Trial error: {e}"),
+    let mut run_one = |sp: &SpeechFixture, nz: Option<&NoiseFixture>, snr: Option<f32>, dist: MicDistance| {
+        match run_streaming_trial_with_distance(
+            engine_label,
+            provider_label,
+            denoise_label,
+            denoise_mode,
+            sp,
+            nz,
+            snr,
+            dist,
+            args.realtime,
+            vad,
+            denoiser.as_deref_mut(),
+            asr,
+            speaker.as_deref_mut(),
+            llm,
+        ) {
+            Ok(r) => {
+                print_row(&r);
+                out.push(r);
+            }
+            Err(e) => eprintln!("Trial error: {e}"),
+        }
+    };
+
+    if cpu_probe_only {
+        // Quick CPU sanity/speed check for fast report mode (avoids 10x slower full matrix on CPU).
+        if let Some(sp) = speech.first() {
+            run_one(sp, None, None, MicDistance::Near);
+            if let Some(nz) = noises.first() {
+                run_one(sp, Some(nz), Some(5.0), MicDistance::Near);
+            }
+            run_one(sp, None, None, MicDistance::Far);
+        }
+        return;
+    }
+
+    if fast_sample {
+        // Fast suite keeps runtime reasonable while covering every SNR and all 3 mic distances.
+        let primary_nz = noises.first();
+        for sp in speech {
+            for &snr in &args.snrs {
+                if snr.is_none() {
+                    run_one(sp, None, None, MicDistance::Near);
+                } else if let Some(nz) = primary_nz {
+                    run_one(sp, Some(nz), snr, MicDistance::Near);
                 }
-            } else {
-                for nz in noises {
-                    match run_streaming_trial(
-                        engine_label,
-                        denoise_label,
-                        denoise_mode,
-                        sp,
-                        Some(nz),
-                        snr,
-                        args.realtime,
-                        vad,
-                        denoiser.as_deref_mut(),
-                        asr,
-                        speaker.as_deref_mut(),
-                        llm,
-                    ) {
-                        Ok(r) => {
-                            print_row(&r);
-                            out.push(r);
-                        }
-                        Err(e) => eprintln!("Trial error: {e}"),
+            }
+            if sp.expected_speakers <= 1 {
+                run_one(sp, None, None, MicDistance::Mid);
+                run_one(sp, None, None, MicDistance::Far);
+                if let Some(nz) = primary_nz {
+                    run_one(sp, Some(nz), Some(5.0), MicDistance::Mid);
+                    run_one(sp, Some(nz), Some(0.0), MicDistance::Far);
+                }
+            }
+        }
+        return;
+    }
+
+    for sp in speech {
+        for &dist in distances {
+            for &snr in &args.snrs {
+                if snr.is_none() {
+                    run_one(sp, None, None, dist);
+                } else {
+                    for nz in noises {
+                        run_one(sp, Some(nz), snr, dist);
                     }
                 }
             }
@@ -1013,16 +1237,16 @@ fn run_matrix<'d, 's>(
 
 fn print_row(r: &BenchResult) {
     println!(
-        "  {:<24} | {:<14} | {:<14} | {:<12} | {:>5} | WER {:>5.1}% | 1st {:>4.0}ms | Lock {:>4.0}ms | Flk {:>4.1}% | Inf {:>4.0}ms | SPK {}",
+        "  {:<24} | {:<4} | {:<12} | {:<14} | {:<10} | {:>5} | {:<4} | WER {:>5.1}% | 1st {:>4.0}ms | Inf {:>4.0}ms | SPK {}",
         truncate(&r.engine, 24),
-        truncate(&r.denoise_label, 14),
+        truncate(&r.provider, 4),
+        truncate(&r.denoise_label, 12),
         truncate(&r.fixture, 14),
-        truncate(&r.noise, 12),
+        truncate(&r.noise, 10),
         r.snr_label,
+        r.distance_label,
         r.wer_pct,
         r.first_text_ms,
-        r.word_lock_ms,
-        r.flicker_pct,
         r.avg_infer_ms,
         r.speakers_detected
     );

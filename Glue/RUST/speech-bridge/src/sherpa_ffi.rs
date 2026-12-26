@@ -1421,9 +1421,21 @@ impl WeSpeakerTracker {
                 .ok()
                 .and_then(|value| value.parse::<f32>().ok())
                 .filter(|value| (0.0..=1.0).contains(value))
-                .unwrap_or(0.82),
+                .unwrap_or(0.40),
             max_speakers: 12,
         })
+    }
+
+    pub fn cosine_threshold(&self) -> f32 {
+        self.cosine_threshold
+    }
+
+    pub fn set_cosine_threshold(&mut self, t: f32) {
+        self.cosine_threshold = t.clamp(0.0, 1.0);
+    }
+
+    pub fn extract_embedding(&self, samples_16k: &[f32]) -> Option<Vec<f32>> {
+        self.compute_embedding(samples_16k)
     }
 
     fn compute_embedding(&self, samples_16k: &[f32]) -> Option<Vec<f32>> {

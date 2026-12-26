@@ -1,0 +1,116 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Speech Bridge // Architecture &amp; Rust Ownership Audit</title>
+  <meta name="description" content="Why Speech Bridge was built in pure Rust instead of Python/PyTorch/Electron, plus the zero-allocation borrow-checker ownership audit across src/." />
+  <link rel="stylesheet" href="./style.css" />
+</head>
+<body>
+  <nav class="top-nav" aria-label="Primary navigation">
+    <div class="top-nav-inner">
+      <div class="brand">
+        <span class="brand-dot" aria-hidden="true"></span>
+        <span>SPEECH_BRIDGE // ARCHITECTURE NOTES</span>
+      </div>
+      <div class="nav-links">
+        <a href="./index.html">&larr; Back to Speech Bridge</a>
+        <a href="./index.html#setup">3-Click Setup</a>
+        <a href="./index.html#benchmarks">Benchmarks</a>
+        <a href="./LLM.txt">LLM.txt</a>
+        <a href="../../index.html">&larr; Portfolio</a>
+      </div>
+    </div>
+  </nav>
+
+  <main class="container">
+    <header class="hero">
+      <div class="eyebrow">Engineering Deep Dive · Pure Rust + Zero-Allocation Audio</div>
+      <h1>Why Pure Rust Over Python <span>(And Zero-Allocation Audit)</span></h1>
+      <p class="hero-lead">
+        Companion engineering notes for <a class="ref-link" href="./index.html">Speech Bridge</a>:
+        why we skipped Python/PyTorch/Electron for a native Win32 binary, and the hot-path ownership audit
+        that removed borrow-checker appeasement allocations.
+      </p>
+    </header>
+
+    <section id="rust-vs-python">
+      <div class="sec-tag">// 01 :: ENGINEERING ARCHITECTURE</div>
+      <h2>Why We Chose Pure Rust Over Python (And Eliminated Borrow-Checker Debt)</h2>
+      <p class="sec-intro">
+        Most AI speech demos are built in Python with PyTorch, Conda environments, and Electron frontends.
+        For a daily accessibility tool that has to open instantly in a noisy coffee shop and run for hours on laptop
+        battery without glitching, native <a class="ref-link" href="https://www.rust-lang.org/" target="_blank" rel="noopener noreferrer">Rust</a> wins decisively.
+      </p>
+
+      <div class="two-col">
+        <div class="panel">
+          <h3>Pure Rust + Native Win32 + Dynamic CUDA FFI</h3>
+          <ul>
+            <li><strong>~630-730 KB Executable:</strong> Compiles to a single tiny native Win32 binary with zero browser/Electron overhead and instant cold launch.</li>
+            <li><strong>Zero Python Version Hell:</strong> Dynamically loads prebuilt C-API shared libraries (<code>sherpa-onnx-c-api.dll</code>) via Win32 <code>LoadLibraryW</code>, working cleanly even on machines with Python 3.14 where PyTorch wheels often break.</li>
+            <li><strong>Deterministic Real-Time Audio:</strong> No Garbage Collector pauses mid-sentence. Fixed <code>[i16; 512]</code> stack arrays cross the WASAPI audio thread with zero heap allocations.</li>
+            <li><strong>100% Shared Live &amp; Benchmark Code:</strong> Both the GUI (<code>speech-bridge.exe</code>) and WAV+noise CLI tester (<code>speech-bench.exe</code>) link the exact same Rust <code>StreamDecoder</code> library.</li>
+          </ul>
+        </div>
+
+        <div class="panel python">
+          <h3>Typical Python / PyTorch / Electron Stack</h3>
+          <ul>
+            <li><strong>3 to 5 GB Environment Sprawl:</strong> Requires pinned Python 3.11/3.12 virtualenvs, pip/Conda dependency trees, and fragile wheel compilation on Windows.</li>
+            <li><strong>Slow Startup &amp; Heavy Idle RAM:</strong> Importing PyTorch + Electron routinely eats 800 MB to 1.5 GB RAM and 5 to 12 seconds before the window even appears.</li>
+            <li><strong>GC &amp; GIL Audio Jitter:</strong> Python's Global Interpreter Lock and garbage collector can stall real-time 32 ms microphone callbacks unless pushed into C extensions anyway.</li>
+            <li><strong>Drift Between Prototype &amp; App:</strong> Often leads to separate Python test scripts that behave slightly differently from the production desktop UI.</li>
+          </ul>
+        </div>
+      </div>
+
+      <h3 style="margin-top:28px; font-family:var(--mono); color:var(--cyan); font-size:1.05rem;">
+        Zero-Allocation Ownership Audit (Eliminating Borrow-Checker Appeasement)
+      </h3>
+      <p style="color:var(--text-soft); margin:6px 0 0; max-width:860px;">
+        AI-assisted Rust code often slips in subtle <code>.clone()</code> and <code>.to_vec()</code> calls to appease the
+        borrow checker. We audited every file in <code>src/</code> (verified <strong>0</strong> uses of
+        <code>Rc&lt;RefCell&gt;</code>, <code>Box::leak</code>, or <code>static mut</code>) and removed all 4 real hot-path allocations:
+      </p>
+
+      <div class="audit-list">
+        <div class="audit-item">
+          <div class="tag">01 · src/meter.rs (Real-Time Audio Thread)</div>
+          <div class="fix">
+            Replaced <code>SyncSender&lt;Vec&lt;i16&gt;&gt;</code> + <code>chunk.to_vec()</code> every 32 ms inside the WASAPI callback
+            with stack-allocated <strong><code>[i16; 512]</code> Copy frames</strong> (0 heap allocations in OS audio callbacks).
+          </div>
+        </div>
+        <div class="audit-item">
+          <div class="tag">02 · src/stream_decoder.rs (ASR Buffer)</div>
+          <div class="fix">
+            Replaced per-decode <code>Vec&lt;f32&gt;</code> clones (~640 KB x 3/sec) with a single reusable
+            <strong><code>asr_scratch: Vec&lt;f32&gt;</code></strong> filled in place + <code>copy_within</code> overlap trims.
+          </div>
+        </div>
+        <div class="audit-item">
+          <div class="tag">03 · src/stream_decoder.rs (Idle Pre-Roll)</div>
+          <div class="fix">
+            Replaced <code>VecDeque&lt;Vec&lt;f32&gt;&gt;</code> + idle <code>hp_f32.clone()</code> with fixed
+            <strong><code>[f32; 512]</code> stack rings</strong> and in-place <code>enhance_stream_chunk_into()</code>.
+          </div>
+        </div>
+        <div class="audit-item">
+          <div class="tag">04 · src/ui.rs (30 Hz Meter Repaints)</div>
+          <div class="fix">
+            Eliminated <code>active_mic_name.clone()</code> on every 30 Hz meter paint tick by formatting directly into a
+            reusable <strong><code>health_buf: String</code></strong> under the short lock.
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <footer>
+      <span><a class="ref-link" href="./index.html">&larr; Return to Speech Bridge Main Page</a></span>
+      <span>100% OFFLINE · PURE RUST · PORTABLE CUDA</span>
+    </footer>
+  </main>
+</body>
+</html>

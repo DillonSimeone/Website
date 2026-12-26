@@ -20,7 +20,7 @@
         <a href="#pipeline">How It Works</a>
         <a href="#benchmarks">Benchmarks</a>
         <a href="#glossary">Plain-English Glossary</a>
-        <a href="#rust-vs-python">Why Rust?</a>
+        <a href="./architecture.html">Why Rust?</a>
         <a href="#diy-mic">DIY Mic!</a>
         <a href="#voice-cloner">Voice Cloner</a>
         <a href="#going-beyond">Going Beyond</a>
@@ -98,16 +98,21 @@
           <div class="setup-badge">CLICK 01 · GET THE FOLDER</div>
           <h3>Download Speech Bridge</h3>
           <p>
-            Bundle <code>speech-bridge.exe</code>, <code>Setup.bat</code>, <code>setup.ps1</code>, and <code>hotwords.txt</code> into a single ZIP (Windows 10/11 64-bit; NVIDIA GPU recommended, CPU fallback supported).
+            Bundle <code>speech-bridge.exe</code>, <code>speech-bench.exe</code>, <code>Setup.bat</code>, <code>setup.ps1</code>, <code>Benchmark.bat</code>, and <code>hotwords.txt</code> into a single ZIP (Windows 10/11 64-bit; NVIDIA GPU recommended, CPU fallback supported; <code>Setup.bat</code> pins <code>sherpa-onnx v2.0.1</code> and auto-selects INT8 on RTX 40-series GPUs).
           </p>
           <div style="margin-top:10px; display:flex; flex-direction:column; gap:8px;">
             <a id="sbBtnZip" class="dp-btn dp-play" href="./downloads/SpeechBridge.zip" download="SpeechBridge.zip" style="text-align:center; text-decoration:none;">Download SpeechBridge.zip</a>
             <div style="font-family:var(--mono); font-size:11.5px; color:var(--muted); line-height:1.6;">
               Direct files:
               <a class="ref-link" href="./downloads/speech-bridge.exe" download>speech-bridge.exe</a> ·
+              <a class="ref-link" href="./downloads/speech-bench.exe" download>speech-bench.exe</a> ·
               <a class="ref-link" href="./downloads/Setup.bat" download>Setup.bat</a> ·
               <a class="ref-link" href="./downloads/setup.ps1" download>setup.ps1</a> ·
+              <a class="ref-link" href="./downloads/Benchmark.bat" download>Benchmark.bat</a> ·
               <a class="ref-link" href="./downloads/hotwords.txt" download>hotwords.txt</a>
+            </div>
+            <div style="font-family:var(--mono); font-size:11px; color:var(--muted); line-height:1.5;">
+              Having trouble or slow captions? Drop <code>Benchmark.bat</code> + <code>speech-bench.exe</code> in your Speech Bridge folder and run it to generate a shareable <code>benchmark_report.html</code> and <code>speech-bridge-best.bat</code>.
             </div>
           </div>
         </div>
@@ -116,7 +121,10 @@
           <div class="setup-badge">CLICK 02 · RUN SETUP.BAT</div>
           <h3>Auto-Fetch Models &amp; GPU DLLs</h3>
           <p>
-            Double-click <strong><code>Setup.bat</code></strong>. It automatically downloads and verifies the portable <a class="ref-link" href="https://github.com/k2-fsa/sherpa-onnx" target="_blank" rel="noopener noreferrer">sherpa-onnx</a> CUDA runtime, NVIDIA CUDA 12 / cuDNN 9 DLLs, neural models, and <a class="ref-link" href="https://github.com/ggml-org/llama.cpp" target="_blank" rel="noopener noreferrer">llama.cpp</a> into local folders, then creates a Desktop shortcut.
+            Double-click <strong><code>Setup.bat</code></strong>. It automatically downloads and verifies the pinned <a class="ref-link" href="https://github.com/k2-fsa/sherpa-onnx" target="_blank" rel="noopener noreferrer">sherpa-onnx</a> <code>v2.0.1</code> CUDA runtime, NVIDIA CUDA 12 / cuDNN 9 DLLs, neural models (auto-selecting INT8 on RTX 40-series GPUs), and <a class="ref-link" href="https://github.com/ggml-org/llama.cpp" target="_blank" rel="noopener noreferrer">llama.cpp</a> into local folders, then creates a Desktop shortcut.
+          </p>
+          <p style="margin-top:8px; font-size:0.9rem; color:var(--text-soft);">
+            <strong>Optional Tuning:</strong> Run <strong><code>Benchmark.bat</code></strong> to test CUDA vs CPU, denoisers, simulated mic distances, and speaker thresholds on your machine. It generates a shareable <code>benchmark_report.html</code> and a ready-to-use <code>speech-bridge-best.bat</code> launcher with the best settings found.
           </p>
         </div>
 
@@ -536,77 +544,15 @@
       </div>
     </section>
 
-    <!-- WHY RUST OVER PYTHON + BORROW CHECKER AUDIT -->
+    <!-- ENGINEERING NOTES LINK -->
     <section id="rust-vs-python">
       <div class="sec-tag">// 05 :: ENGINEERING ARCHITECTURE</div>
-      <h2>Why We Chose Pure Rust Over Python (And Eliminated Borrow-Checker Debt)</h2>
+      <h2>Built in Pure Rust</h2>
       <p class="sec-intro">
-        Most AI speech demos are built in Python with PyTorch, Conda environments, and Electron frontends.
-        For a daily accessibility tool that has to open instantly in a noisy coffee shop and run for hours on laptop
-        battery without glitching, native <a class="ref-link" href="https://www.rust-lang.org/" target="_blank" rel="noopener noreferrer">Rust</a> wins decisively.
+        Curious why Speech Bridge skips Python/PyTorch/Electron and how we removed hot-path borrow-checker allocations?
+        Read the separate <a class="ref-link" href="./architecture.html">Architecture &amp; Zero-Allocation Rust Audit</a>
+        (also indexed in <a class="ref-link" href="./LLM.txt">LLM.txt</a>).
       </p>
-
-      <div class="two-col">
-        <div class="panel">
-          <h3>✓ Pure Rust + Native Win32 + Dynamic CUDA FFI</h3>
-          <ul>
-            <li><strong>630 KB Executable:</strong> Compiles to a single tiny native Win32 binary with zero browser/Electron overhead and instant cold launch.</li>
-            <li><strong>Zero Python Version Hell:</strong> Dynamically loads prebuilt C-API shared libraries (<code>sherpa-onnx-c-api.dll</code>) via Win32 <code>LoadLibraryW</code>, working cleanly even on machines with Python 3.14 where PyTorch wheels often break.</li>
-            <li><strong>Deterministic Real-Time Audio:</strong> No Garbage Collector pauses mid-sentence. Fixed <code>[i16; 512]</code> stack arrays cross the WASAPI audio thread with zero heap allocations.</li>
-            <li><strong>100% Shared Live &amp; Benchmark Code:</strong> Both the GUI (<code>speech-bridge.exe</code>) and WAV+noise CLI tester (<code>speech-bench.exe</code>) link the exact same Rust <code>StreamDecoder</code> library.</li>
-          </ul>
-        </div>
-
-        <div class="panel python">
-          <h3>✕ Typical Python / PyTorch / Electron Stack</h3>
-          <ul>
-            <li><strong>3 to 5 GB Environment Sprawl:</strong> Requires pinned Python 3.11/3.12 virtualenvs, pip/Conda dependency trees, and fragile wheel compilation on Windows.</li>
-            <li><strong>Slow Startup &amp; Heavy Idle RAM:</strong> Importing PyTorch + Electron routinely eats 800 MB to 1.5 GB RAM and 5 to 12 seconds before the window even appears.</li>
-            <li><strong>GC &amp; GIL Audio Jitter:</strong> Python's Global Interpreter Lock and garbage collector can stall real-time 32 ms microphone callbacks unless pushed into C extensions anyway.</li>
-            <li><strong>Drift Between Prototype &amp; App:</strong> Often leads to separate Python test scripts that behave slightly differently from the production desktop UI.</li>
-          </ul>
-        </div>
-      </div>
-
-      <h3 style="margin-top:28px; font-family:var(--mono); color:var(--cyan); font-size:1.05rem;">
-        Zero-Allocation Ownership Audit (Eliminating Borrow-Checker Appeasement)
-      </h3>
-      <p style="color:var(--text-soft); margin:6px 0 0; max-width:860px;">
-        AI-assisted Rust code often slips in subtle <code>.clone()</code> and <code>.to_vec()</code> calls to appease the
-        borrow checker. We audited every file in <code>src/</code> (verified <strong>0</strong> uses of
-        <code>Rc&lt;RefCell&gt;</code>, <code>Box::leak</code>, or <code>static mut</code>) and removed all 4 real hot-path allocations:
-      </p>
-
-      <div class="audit-list">
-        <div class="audit-item">
-          <div class="tag">01 · src/meter.rs (Real-Time Audio Thread)</div>
-          <div class="fix">
-            Replaced <code>SyncSender&lt;Vec&lt;i16&gt;&gt;</code> + <code>chunk.to_vec()</code> every 32 ms inside the WASAPI callback
-            with stack-allocated <strong><code>[i16; 512]</code> Copy frames</strong> (0 heap allocations in OS audio callbacks).
-          </div>
-        </div>
-        <div class="audit-item">
-          <div class="tag">02 · src/stream_decoder.rs (ASR Buffer)</div>
-          <div class="fix">
-            Replaced per-decode <code>Vec&lt;f32&gt;</code> clones (~640 KB x 3/sec) with a single reusable
-            <strong><code>asr_scratch: Vec&lt;f32&gt;</code></strong> filled in place + <code>copy_within</code> overlap trims.
-          </div>
-        </div>
-        <div class="audit-item">
-          <div class="tag">03 · src/stream_decoder.rs (Idle Pre-Roll)</div>
-          <div class="fix">
-            Replaced <code>VecDeque&lt;Vec&lt;f32&gt;&gt;</code> + idle <code>hp_f32.clone()</code> with fixed
-            <strong><code>[f32; 512]</code> stack rings</strong> and in-place <code>enhance_stream_chunk_into()</code>.
-          </div>
-        </div>
-        <div class="audit-item">
-          <div class="tag">04 · src/ui.rs (30 Hz Meter Repaints)</div>
-          <div class="fix">
-            Eliminated <code>active_mic_name.clone()</code> on every 30 Hz meter paint tick by formatting directly into a
-            reusable <strong><code>health_buf: String</code></strong> under the short lock.
-          </div>
-        </div>
-      </div>
     </section>
 
     <!-- DIY MIC -->

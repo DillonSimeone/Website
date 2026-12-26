@@ -31,23 +31,35 @@ Write-Host "`n[1/7] Downloading Portable CUDA Speech Runtime (sherpa-onnx + NVID
 $SherpaLib = Join-Path $Root "runtime\sherpa-cuda\lib"
 New-Item -ItemType Directory -Force -Path $SherpaLib | Out-Null
 
-if (-not (Test-Path (Join-Path $SherpaLib "sherpa-onnx-c-api.dll"))) {
-    Write-Host "  [GET ] Latest sherpa-onnx CUDA 12 / cuDNN 9 Windows runtime..." -ForegroundColor Cyan
-    $sRels = Invoke-RestMethod "https://api.github.com/repos/k2-fsa/sherpa-onnx/releases?per_page=15"
-    $sAsset = $null
-    foreach ($r in $sRels) {
-        $hit = $r.assets | Where-Object { $_.name -like "*cuda-12*cudnn-9*win-x64*cuda*.tar.bz2" } | Select-Object -First 1
-        if ($hit) {
-            $sAsset = $hit
-            Write-Host "  [INFO] Selected sherpa-onnx release $($r.tag_name) ($($hit.name))" -ForegroundColor DarkGray
-            break
+$SherpaVersion = "v2.0.1"
+$SherpaAssetName = "sherpa-onnx-v2.0.1-cuda-12.x-cudnn-9.x-onnxruntime1.28.2-win-x64-cuda.tar.bz2"
+$SherpaExpectedDllSize = 4294656
+$SherpaUrl = "https://github.com/k2-fsa/sherpa-onnx/releases/download/$SherpaVersion/$SherpaAssetName"
+$SherpaStamp = Join-Path $SherpaLib ".sherpa_version"
+$SherpaDll = Join-Path $SherpaLib "sherpa-onnx-c-api.dll"
+
+$NeedSherpa = $true
+if (Test-Path $SherpaDll) {
+    $curSize = (Get-Item $SherpaDll).Length
+    $curStamp = if (Test-Path $SherpaStamp) { (Get-Content $SherpaStamp -Raw).Trim() } else { "" }
+    if ($curStamp -eq $SherpaVersion -or $curSize -eq $SherpaExpectedDllSize) {
+        $NeedSherpa = $false
+        if ($curStamp -ne $SherpaVersion) {
+            Set-Content -Path $SherpaStamp -Value $SherpaVersion -NoNewline
         }
+        Write-Host "  [SKIP] sherpa-onnx-c-api.dll $SherpaVersion (verified)" -ForegroundColor DarkGray
+    } else {
+        Write-Host "  [WARN] Found wrong/mismatched sherpa-onnx-c-api.dll ($curSize bytes, stamp='$curStamp'). Replacing with pinned $SherpaVersion..." -ForegroundColor Yellow
     }
-    if (-not $sAsset) {
-        throw "Could not find a sherpa-onnx CUDA 12 / cuDNN 9 win-x64 release asset on GitHub."
+}
+
+if ($NeedSherpa) {
+    if (-not (Get-Command tar.exe -ErrorAction SilentlyContinue)) {
+        throw "Windows tar.exe was not found on PATH (required to extract $SherpaAssetName)."
     }
+    Write-Host "  [INFO] Pinned sherpa-onnx release $SherpaVersion ($SherpaAssetName)" -ForegroundColor DarkGray
     $sherpaTar = Join-Path $Tmp "sherpa-onnx-cuda.tar.bz2"
-    Get-ResumableFile $sAsset.browser_download_url $sherpaTar "sherpa-onnx CUDA 12 / cuDNN 9 runtime"
+    Get-ResumableFile $SherpaUrl $sherpaTar "sherpa-onnx $SherpaVersion CUDA 12 / cuDNN 9 runtime" 1000000
     $extractDir = Join-Path $Tmp "sherpa_extract"
     if (Test-Path $extractDir) { Remove-Item -Recurse -Force $extractDir }
     New-Item -ItemType Directory -Force -Path $extractDir | Out-Null
@@ -56,11 +68,10 @@ if (-not (Test-Path (Join-Path $SherpaLib "sherpa-onnx-c-api.dll"))) {
         throw "Failed to extract $sherpaTar"
     }
     Get-ChildItem -Path $extractDir -Recurse -Filter "*.dll" | Copy-Item -Destination $SherpaLib -Force
-    if (-not (Test-Path (Join-Path $SherpaLib "sherpa-onnx-c-api.dll"))) {
-        throw "sherpa-onnx-c-api.dll not found after extracting $($sAsset.name)"
+    if (-not (Test-Path $SherpaDll)) {
+        throw "sherpa-onnx-c-api.dll not found after extracting $SherpaAssetName"
     }
-} else {
-    Write-Host "  [SKIP] sherpa-onnx-c-api.dll (already present)" -ForegroundColor DarkGray
+    Set-Content -Path $SherpaStamp -Value $SherpaVersion -NoNewline
 }
 
 # Portable NVIDIA CUDA 12 / cuDNN 9 DLLs (extracted from official PyPI win_amd64 wheels, no CUDA Toolkit install needed)
@@ -108,12 +119,51 @@ foreach ($w in $CudaWheels) {
     }
 }
 
-Write-Host "`n[2/7] Downloading NVIDIA Parakeet TDT 0.6B v2 FP16 (Primary GPU Speech Model)..." -ForegroundColor Green
-$ParakeetBase = "https://huggingface.co/csukuangfj/sherpa-onnx-nemo-parakeet-tdt-0.6b-v2-fp16/resolve/main"
-Get-ResumableFile "$ParakeetBase/encoder.fp16.onnx" (Join-Path $Root "models\parakeet\encoder.fp16.onnx") "Parakeet Encoder FP16 (~1.18 GB)"
-Get-ResumableFile "$ParakeetBase/decoder.fp16.onnx" (Join-Path $Root "models\parakeet\decoder.fp16.onnx") "Parakeet Decoder FP16 (~14 MB)"
-Get-ResumableFile "$ParakeetBase/joiner.fp16.onnx"  (Join-Path $Root "models\parakeet\joiner.fp16.onnx")  "Parakeet Joiner FP16 (~3.5 MB)"
-Get-ResumableFile "$ParakeetBase/tokens.txt"        (Join-Path $Root "models\parakeet\tokens.txt")        "Parakeet tokens.txt"
+Write-Host "`n[2/7] Downloading NVIDIA Parakeet TDT 0.6B v2 (Primary GPU Speech Model)..." -ForegroundColor Green
+$GpuNames = @()
+try {
+    $GpuNames += @(Get-CimInstance Win32_VideoController -ErrorAction SilentlyContinue | ForEach-Object { $_.Name })
+} catch {}
+if (-not $GpuNames -or ($GpuNames -join " ") -notmatch "NVIDIA") {
+    $nvsmi = Get-Command nvidia-smi -ErrorAction SilentlyContinue
+    if ($nvsmi) {
+        try {
+            $GpuNames += @(& nvidia-smi --query-gpu=name --format=csv,noheader 2>$null)
+        } catch {}
+    }
+}
+$HasNvidia = [bool]($GpuNames | Where-Object { $_ -match "NVIDIA" })
+$IsRtx40 = [bool]($GpuNames | Where-Object { $_ -match "RTX\s*40\d{2}" })
+if (-not $HasNvidia) {
+    Write-Host "  [WARN] No NVIDIA GPU detected. Speech Bridge will run in CPU fallback mode." -ForegroundColor Yellow
+    Write-Host "         Run Benchmark.bat after setup to confirm speed and best settings for your CPU." -ForegroundColor DarkYellow
+}
+$ParakeetDir = Join-Path $Root "models\parakeet"
+if ($IsRtx40) {
+    $MatchedGpu = ($GpuNames | Where-Object { $_ -match "RTX\s*40\d{2}" } | Select-Object -First 1).Trim()
+    Write-Host "  [INFO] Detected RTX 40-series GPU ($MatchedGpu) - selecting INT8 model to avoid CUDA FP16 blank-output bug." -ForegroundColor Yellow
+    foreach ($fp in @("encoder.fp16.onnx", "decoder.fp16.onnx", "joiner.fp16.onnx")) {
+        $fpPath = Join-Path $ParakeetDir $fp
+        if (Test-Path $fpPath) {
+            $bakPath = "$fpPath.bak"
+            if (Test-Path $bakPath) { Remove-Item -Force $bakPath }
+            Rename-Item -Path $fpPath -NewName "$fp.bak" -Force
+            Write-Host "  [FIX ] Disabled $fp -> $fp.bak so INT8 is used automatically." -ForegroundColor Yellow
+        }
+    }
+    $ParakeetBase = "https://huggingface.co/csukuangfj/sherpa-onnx-nemo-parakeet-tdt-0.6b-v2-int8/resolve/main"
+    Get-ResumableFile "$ParakeetBase/encoder.int8.onnx" (Join-Path $ParakeetDir "encoder.int8.onnx") "Parakeet Encoder INT8 (~652 MB)" 400000000
+    Get-ResumableFile "$ParakeetBase/decoder.int8.onnx" (Join-Path $ParakeetDir "decoder.int8.onnx") "Parakeet Decoder INT8 (~7.3 MB)" 1000000
+    Get-ResumableFile "$ParakeetBase/joiner.int8.onnx"  (Join-Path $ParakeetDir "joiner.int8.onnx")  "Parakeet Joiner INT8 (~1.7 MB)" 500000
+    Get-ResumableFile "$ParakeetBase/tokens.txt"        (Join-Path $ParakeetDir "tokens.txt")        "Parakeet tokens.txt" 1000
+} else {
+    Write-Host "  [INFO] Selecting FP16 model (recommended for non-40-series GPUs / CPU fallback)." -ForegroundColor DarkGray
+    $ParakeetBase = "https://huggingface.co/csukuangfj/sherpa-onnx-nemo-parakeet-tdt-0.6b-v2-fp16/resolve/main"
+    Get-ResumableFile "$ParakeetBase/encoder.fp16.onnx" (Join-Path $ParakeetDir "encoder.fp16.onnx") "Parakeet Encoder FP16 (~1.18 GB)" 900000000
+    Get-ResumableFile "$ParakeetBase/decoder.fp16.onnx" (Join-Path $ParakeetDir "decoder.fp16.onnx") "Parakeet Decoder FP16 (~14 MB)" 5000000
+    Get-ResumableFile "$ParakeetBase/joiner.fp16.onnx"  (Join-Path $ParakeetDir "joiner.fp16.onnx")  "Parakeet Joiner FP16 (~3.5 MB)" 1000000
+    Get-ResumableFile "$ParakeetBase/tokens.txt"        (Join-Path $ParakeetDir "tokens.txt")        "Parakeet tokens.txt" 1000
+}
 
 Write-Host "`n[3/7] Downloading Neural VAD, Denoisers (GTCRN, DPDFNet8, VoxLock) & Speaker ID (WeSpeaker)..." -ForegroundColor Green
 Get-ResumableFile `
@@ -132,7 +182,7 @@ Get-ResumableFile `
 Write-Host "`n[4/7] Downloading Local LLM Phonetic Polisher (Qwen2.5-1.5B Q4_K_M + llama.cpp CUDA)..." -ForegroundColor Green
 Get-ResumableFile `
     "https://huggingface.co/Qwen/Qwen2.5-1.5B-Instruct-GGUF/resolve/main/qwen2.5-1.5b-instruct-q4_k_m.gguf" `
-    (Join-Path $Root "models\llm\qwen2.5-1.5b-instruct-q4_k_m.gguf") "Qwen2.5-1.5B-Instruct Q4_K_M (~1.06 GB)"
+    (Join-Path $Root "models\llm\qwen2.5-1.5b-instruct-q4_k_m.gguf") "Qwen2.5-1.5B-Instruct Q4_K_M (~1.06 GB)" 900000000
 
 $LlamaDir = Join-Path $Root "runtime\llama-cuda"
 if (-not (Test-Path (Join-Path $LlamaDir "llama-server.exe"))) {
@@ -255,12 +305,42 @@ if ($OpenVoiceDir) {
 
 Write-Host "`n[7/7] Verifying speech-bridge.exe & Creating Desktop Shortcut..." -ForegroundColor Green
 $ExePath = Join-Path $Root "speech-bridge.exe"
-if (-not (Test-Path $ExePath)) {
-    if ((Test-Path (Join-Path $Root "Cargo.toml")) -and (Get-Command cargo -ErrorAction SilentlyContinue)) {
-        Write-Host "  [BLD ] speech-bridge.exe not found; building release binary with cargo..." -ForegroundColor Cyan
+$BenchExePath = Join-Path $Root "speech-bench.exe"
+if (-not (Test-Path $ExePath) -or -not (Test-Path $BenchExePath)) {
+    if (Test-Path (Join-Path $Root "Cargo.toml")) {
+        $CargoBin = Join-Path $env:USERPROFILE ".cargo\bin"
+        if ((Test-Path (Join-Path $CargoBin "cargo.exe")) -and ($env:PATH -notlike "*$CargoBin*")) {
+            $env:PATH = "$CargoBin;$env:PATH"
+        }
+        if (-not (Get-Command cargo -ErrorAction SilentlyContinue)) {
+            Write-Host ""
+            Write-Host "========================================================================" -ForegroundColor Yellow
+            Write-Host "  RUST TOOLCHAIN REQUIRED TO BUILD FROM SOURCE" -ForegroundColor Yellow
+            Write-Host "========================================================================" -ForegroundColor Yellow
+            Write-Host "  Prebuilt speech-bridge.exe / speech-bench.exe are missing, so Setup" -ForegroundColor Yellow
+            Write-Host "  needs Rust (cargo/rustc) to compile them from Cargo.toml." -ForegroundColor Yellow
+            Write-Host "  (If you downloaded SpeechBridge.zip, extract all files first instead.)" -ForegroundColor DarkYellow
+            Write-Host "========================================================================" -ForegroundColor Yellow
+            $ans = Read-Host "Install Rust automatically via PowerShell (rustup)? [Y/n]"
+            if ($ans -eq "" -or $ans -match "^[Yy]") {
+                $rustupUrl = "https://static.rust-lang.org/rustup/dist/x86_64-pc-windows-msvc/rustup-init.exe"
+                $rustupExe = Join-Path $Tmp "rustup-init.exe"
+                Get-ResumableFile $rustupUrl $rustupExe "Rustup installer (official)" 1000000
+                & $rustupExe -y --default-toolchain stable
+                if ($LASTEXITCODE -ne 0) {
+                    throw "rustup-init.exe failed with exit code $LASTEXITCODE"
+                }
+                if (Test-Path (Join-Path $CargoBin "cargo.exe")) {
+                    $env:PATH = "$CargoBin;$env:PATH"
+                }
+            } else {
+                throw "Rust is required to build missing executables from source. Install Rust from https://rustup.rs or extract SpeechBridge.zip."
+            }
+        }
+        Write-Host "  [BLD ] Building release binaries with cargo..." -ForegroundColor Cyan
         & cargo build --release
         if ($LASTEXITCODE -ne 0) {
-            throw "cargo build --release failed with exit code $LASTEXITCODE"
+            throw "cargo build --release failed with exit code $LASTEXITCODE. If a linker is missing, install Visual Studio Build Tools (C++ workload) or the x86_64-pc-windows-gnu toolchain."
         }
         $BuiltGui = Join-Path $Root "target\release\speech-bridge.exe"
         if (-not (Test-Path $BuiltGui)) {
@@ -269,11 +349,11 @@ if (-not (Test-Path $ExePath)) {
         Copy-Item -Path $BuiltGui -Destination $ExePath -Force
         $BuiltBench = Join-Path $Root "target\release\speech-bench.exe"
         if (Test-Path $BuiltBench) {
-            Copy-Item -Path $BuiltBench -Destination (Join-Path $Root "speech-bench.exe") -Force
+            Copy-Item -Path $BuiltBench -Destination $BenchExePath -Force
         }
-        Write-Host "  [OK  ] Built speech-bridge.exe" -ForegroundColor Green
+        Write-Host "  [OK  ] Built speech-bridge.exe and speech-bench.exe" -ForegroundColor Green
     } else {
-        throw "speech-bridge.exe is missing and Cargo is not available to build from source. Extract SpeechBridge.zip or install Rust and run 'cargo build --release'."
+        throw "speech-bridge.exe is missing and Cargo.toml is not present. Extract SpeechBridge.zip cleanly and re-run Setup.bat."
     }
 }
 
@@ -288,3 +368,5 @@ $Shortcut.Save()
 Write-Host "  [OK  ] Shortcut saved to Desktop\Speech Bridge.lnk" -ForegroundColor Green
 
 Write-Host "`nAll offline components verified!" -ForegroundColor Green
+Write-Host "TIP: Run Benchmark.bat anytime to test CUDA vs CPU, denoisers, mic distances, and speaker" -ForegroundColor Cyan
+Write-Host "     thresholds for your system. It generates benchmark_report.html and speech-bridge-best.bat." -ForegroundColor Cyan
