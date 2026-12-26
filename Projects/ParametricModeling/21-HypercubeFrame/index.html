@@ -38,11 +38,12 @@
         <div id="viewport-container"></div>
 
         <aside class="sidebar">
-            <!-- Section 0: Tri-Mode Toggle -->
+            <!-- Section 0: Quad-Mode Toggle -->
             <div class="sidebar-section">
                 <div class="section-title">0. Frame Architecture Mode</div>
                 <div class="mode-toggle-grid">
                     <button class="mode-btn active" data-mount-mode="screws">🔩 Screw Cube</button>
+                    <button class="mode-btn" data-mount-mode="glue">Glue Core</button>
                     <button class="mode-btn" data-mount-mode="octa">🧊 Octa-Node Hubs</button>
                     <button class="mode-btn" data-mount-mode="miter">📍 Miter Cotter-Pin</button>
                 </div>
@@ -62,6 +63,16 @@
                     <button class="preset-btn" data-preset="esp32_stand_only">ESP32 Base Stand</button>
                     <button class="preset-btn" data-preset="assembly_base" style="grid-column: span 2;">Cube + Diffuser on ESP32 Base Stand</button>
                     <button class="preset-btn" data-preset="print_plate" style="grid-column: span 2; border-color: #00ff88; color: #00ff88;">⚡ Full Bambu A1 Print Plate (Cube + Stand)</button>
+                </div>
+
+                <!-- Mode 1b: Minimal Glue Core Presets -->
+                <div class="preset-grid" data-mode="glue" style="display: none;">
+                    <button class="preset-btn" data-preset="glue_only">Glue Core (Bed)</button>
+                    <button class="preset-btn" data-preset="glue_assembly_flat">Bed + 6x Panels</button>
+                    <button class="preset-btn" data-preset="diffuser_only">Diffuser Cover (Open Bottom)</button>
+                    <button class="preset-btn" data-preset="esp32_stand_only">ESP32 Base Stand</button>
+                    <button class="preset-btn" data-preset="glue_assembly_base" style="grid-column: span 2;">Glue Core + Diffuser on ESP32 Base Stand</button>
+                    <button class="preset-btn" data-preset="glue_print_plate" style="grid-column: span 2; border-color: #00ff88; color: #00ff88;">Full Bambu A1 Print Plate (Glue Core + Stand)</button>
                 </div>
 
                 <!-- Mode 2: Octa-Node Presets -->
@@ -85,8 +96,8 @@
             <div class="sidebar-section">
                 <div class="section-title">2. Universal M-Screw &amp; Fit Parameters</div>
 
-                <!-- Universal M-Screw Size Slider (Active across all modes!) -->
-                <div class="control-row">
+                <!-- Universal M-Screw Size Slider (Active across screw-based modes) -->
+                <div class="control-row" data-mode="screws octa miter">
                     <div class="control-label">
                         <span>Hardware Screw Size (M1–M3)</span>
                         <span class="control-val" id="val-screwSpec">M1.6 (Ø1.36mm pilot / Ø1.95mm clear)</span>
@@ -102,7 +113,7 @@
                     <input type="range" id="input-pcbSize" min="64.5" max="66.5" step="0.05" value="65.0">
                 </div>
 
-                <div class="control-row">
+                <div class="control-row" data-mode="screws octa miter">
                     <div class="control-label">
                         <span>PCB Hole Pitch X (Horizontal)</span>
                         <span class="control-val"><span id="val-holeSpacingX">48.75</span> mm</span>
@@ -110,7 +121,7 @@
                     <input type="range" id="input-holeSpacingX" min="47.0" max="51.0" step="0.05" value="48.75">
                 </div>
 
-                <div class="control-row">
+                <div class="control-row" data-mode="screws octa miter">
                     <div class="control-label">
                         <span>PCB Hole Pitch Y (+1.0mm Vertical)</span>
                         <span class="control-val"><span id="val-holeSpacingY">49.75</span> mm</span>
@@ -151,7 +162,45 @@
                         </div>
                         <input type="range" id="input-wireHoleDia" min="3.5" max="7.5" step="0.1" value="5.5">
                     </div>
+                </div>
 
+                <!-- Mode 1b: Minimal Glue Core Controls -->
+                <div data-mode="glue" style="display: none;">
+                    <div class="control-row">
+                        <div class="control-label">
+                            <span>Center Rib Width</span>
+                            <span class="control-val"><span id="val-glueArmWidth">12.00</span> mm</span>
+                        </div>
+                        <input type="range" id="input-glueArmWidth" min="6.0" max="24.0" step="0.5" value="12.0">
+                    </div>
+
+                    <div class="control-row">
+                        <div class="control-label">
+                            <span>Rib / Arch Wall Thickness</span>
+                            <span class="control-val"><span id="val-glueWall">3.60</span> mm</span>
+                        </div>
+                        <input type="range" id="input-glueWall" min="1.8" max="6.0" step="0.2" value="3.6">
+                    </div>
+
+                    <div class="control-row">
+                        <div class="control-label">
+                            <span>Base Ring Height</span>
+                            <span class="control-val"><span id="val-glueBaseHeight">3.00</span> mm</span>
+                        </div>
+                        <input type="range" id="input-glueBaseHeight" min="1.8" max="6.0" step="0.2" value="3.0">
+                    </div>
+
+                    <div class="control-row">
+                        <div class="control-label">
+                            <span>Base Ring Width</span>
+                            <span class="control-val"><span id="val-glueBaseWidth">4.50</span> mm</span>
+                        </div>
+                        <input type="range" id="input-glueBaseWidth" min="3.0" max="8.0" step="0.25" value="4.5">
+                    </div>
+                </div>
+
+                <!-- Shared Diffuser Controls (Screw Cube & Glue Core) -->
+                <div data-mode="screws glue">
                     <div class="control-row">
                         <div class="control-label">
                             <span>Diffuser LED Gap</span>
@@ -219,12 +268,12 @@
                     <span>Show Ghost 8×8 WS2812B Panels</span>
                 </label>
 
-                <label class="checkbox-row" data-mode="screws">
+                <label class="checkbox-row" data-mode="screws glue">
                     <input type="checkbox" id="check-diffuserFins">
                     <span>Enable Diffuser Fins (Sides + Top)</span>
                 </label>
 
-                <label class="checkbox-row" data-mode="screws">
+                <label class="checkbox-row" data-mode="screws glue">
                     <input type="checkbox" id="check-showDiffuser">
                     <span>Show Diffuser Cover Overlay</span>
                 </label>
@@ -258,11 +307,18 @@
                         <span>Corner Wire-Channel Stand STL</span>
                         <span>&darr;</span>
                     </button>
-                    <button class="btn-export" data-export="diffuser_cover" data-mode="screws">
+                    <!-- Mode 1b Exports -->
+                    <button class="btn-export" data-export="glue_core" data-mode="glue" style="display: none;">
+                        <span>Minimal Glue Core STL</span>
+                        <span>&darr;</span>
+                    </button>
+
+                    <!-- Shared Diffuser & ESP32 Base Exports (Screw Cube & Glue Core) -->
+                    <button class="btn-export" data-export="diffuser_cover" data-mode="screws glue">
                         <span>Slide-On Diffuser Cover STL</span>
                         <span>&darr;</span>
                     </button>
-                    <button class="btn-export pink" data-export="esp32_stand" data-mode="screws">
+                    <button class="btn-export pink" data-export="esp32_stand" data-mode="screws glue">
                         <span>ESP32 Base Stand STL</span>
                         <span>&darr;</span>
                     </button>
@@ -303,6 +359,11 @@
                 <ul class="spec-list" data-mode="screws">
                     <li><strong>Universal Screw Slider:</strong> Scales all 24 M-screw pilot holes from M1.0 to M3.0 automatically.</li>
                     <li><strong>Zero Supports:</strong> Flat bed base + 50.9° pyramid vault + 45° teardrops.</li>
+                </ul>
+                <ul class="spec-list" data-mode="glue" style="display: none;">
+                    <li><strong>Centers Only:</strong> Hot-glue 6x panels straight onto the flat perimeter base and center cross arches.</li>
+                    <li><strong>Stand &amp; Diffuser Match:</strong> Uses the exact same 65mm outer envelope as Screw Cube.</li>
+                    <li><strong>Zero Supports:</strong> 45-degree internal arch cuts print fast on a 0.6mm nozzle with all 8 corners open for wiring.</li>
                 </ul>
                 <ul class="spec-list" data-mode="octa" style="display: none;">
                     <li><strong>Octa-Node Hubs:</strong> Bolt tiles onto internal 3/4/5-way screw blocks, then slide LED panels in!</li>

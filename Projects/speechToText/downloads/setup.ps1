@@ -136,7 +136,7 @@ $HasNvidia = [bool]($GpuNames | Where-Object { $_ -match "NVIDIA" })
 $IsRtx40 = [bool]($GpuNames | Where-Object { $_ -match "RTX\s*40\d{2}" })
 if (-not $HasNvidia) {
     Write-Host "  [WARN] No NVIDIA GPU detected. Speech Bridge will run in CPU fallback mode." -ForegroundColor Yellow
-    Write-Host "         Run Benchmark.bat after setup to confirm speed and best settings for your CPU." -ForegroundColor DarkYellow
+    Write-Host "         Run speech-bench.exe after setup to confirm speed and best settings for your CPU." -ForegroundColor DarkYellow
 }
 $ParakeetDir = Join-Path $Root "models\parakeet"
 if ($IsRtx40) {
@@ -368,5 +368,5 @@ $Shortcut.Save()
 Write-Host "  [OK  ] Shortcut saved to Desktop\Speech Bridge.lnk" -ForegroundColor Green
 
 Write-Host "`nAll offline components verified!" -ForegroundColor Green
-Write-Host "TIP: Run Benchmark.bat anytime to test CUDA vs CPU, denoisers, mic distances, and speaker" -ForegroundColor Cyan
+Write-Host "TIP: Run speech-bench.exe anytime to test CUDA vs CPU, denoisers, mic distances, and speaker" -ForegroundColor Cyan
 Write-Host "     thresholds for your system. It generates benchmark_report.html and speech-bridge-best.bat." -ForegroundColor Cyan

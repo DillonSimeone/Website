@@ -1,5 +1,5 @@
-// State and parameter management for 21-HypercubeFrame (v4.0 Tri-Mode)
-// Modes: 'screws' (Monocoque M-Screw Cube) | 'octa' (Octa-Node Internal Screw Hubs) | 'miter' (45° Miter-Rail & Tapered Cotter-Pin)
+// State and parameter management for 21-HypercubeFrame (v4.1 Quad-Mode)
+// Modes: 'screws' (Monocoque M-Screw Cube) | 'glue' (Minimal Centers-Only Glue Core) | 'octa' (Octa-Node Internal Screw Hubs) | 'miter' (45-deg Miter-Rail & Tapered Cotter-Pin)
 export const context = {
     wasm: null,
     Manifold: null,
@@ -12,7 +12,7 @@ export const context = {
 };
 
 export const params = {
-    // 0. Toggleable Architecture Mode: 'screws' | 'octa' | 'miter'
+    // 0. Toggleable Architecture Mode: 'screws' | 'glue' | 'octa' | 'miter'
     mountMode: 'screws',
 
     // 1. WS2812B-64 (8x8 5050 LED Matrix) & Universal M-Screw Specs
@@ -50,14 +50,20 @@ export const params = {
     diffuserFins: false,        // Toggle internal LED-line fins (side + top), OFF by default
     showDiffuser: false,        // Overlay diffuser cover on Screw Cube assembly views
 
-    // 6. Flat ESP32 Base Stand Parameters ('screws' mode)
+    // 6. Flat ESP32 Base Stand Parameters ('screws' & 'glue' modes)
     espBayLen: 58.0,            // Center ESP32 cavity length (mm)
     espBayWidth: 32.0,          // Center ESP32 cavity width (mm)
     espBayDepth: 15.0,          // Center ESP32 cavity depth (mm)
     usbSlotWidth: 14.0,         // USB-C cable exit tunnel width (mm)
     usbSlotHeight: 8.0,         // USB-C cable exit tunnel height (mm)
 
-    // 7. Viewport & Visualization Controls
+    // 7. Minimal Glue Core Parameters ('glue' mode)
+    glueArmWidth: 12.0,         // Width of vertical center ribs and top cross arms (mm)
+    glueWall: 3.6,              // Rib and arch wall thickness (mm; 6 walls at 0.6mm nozzle)
+    glueBaseHeight: 3.0,        // Height of flat perimeter base ring (mm)
+    glueBaseWidth: 4.5,         // Width of bottom perimeter ring (mm)
+
+    // 8. Viewport & Visualization Controls
     showGhostPcbs: true,
     explodedView: 0.0,
     wireframe: false,

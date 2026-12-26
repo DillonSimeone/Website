@@ -13,6 +13,7 @@ import {
     buildEsp32BaseStand,
     buildGhostMatrixPcb
 } from './geometry.js';
+import { buildGlueCore } from './glueCore.js';
 import { updateSceneMesh } from './viewport.js';
 import { triggerExport } from './exporter.js';
 
@@ -225,6 +226,72 @@ export function rebuildActiveGeometry() {
         }
 
     // -----------------------------------------------------------------
+    // MODE 1b ('glue'): Minimal Centers-Only Glue Core
+    // -----------------------------------------------------------------
+    } else if (preset === 'glue_only') {
+        const mCore = buildGlueCore(M, params);
+        items.push({ geometry: manifoldToThreeGeometry(mCore), material: matFrame, edgeColor: 0x002633, position: new THREE.Vector3(0, 0, 0) });
+        mCore.delete();
+    } else if (preset === 'glue_assembly_flat') {
+        const liftZ = explode * 0.4;
+        const mCore = buildGlueCore(M, params);
+        items.push({ geometry: manifoldToThreeGeometry(mCore), material: matFrame, edgeColor: 0x002633, position: new THREE.Vector3(0, 0, liftZ) });
+        mCore.delete();
+        if (params.showGhostPcbs) {
+            const mPcb = buildGhostMatrixPcb(M, params);
+            addSixGhostPanels(items, manifoldToThreeGeometry(mPcb), matGhostPcb, params, explode, new THREE.Quaternion(), new THREE.Vector3(0, 0, half + liftZ));
+            mPcb.delete();
+        }
+        if (params.showDiffuser) {
+            const ledOuterHalf = half + params.pcbThickness + 1.4;
+            const innerHalf = ledOuterHalf + Math.max(0.6, params.diffuserGap);
+            const wall = Math.max(0.4, params.diffuserWall);
+            const mDiff = buildDiffuserCover(M, params);
+            const qFlip = new THREE.Quaternion().setFromEuler(new THREE.Euler(Math.PI, 0, 0));
+            const slideZ = half + liftZ + innerHalf + wall + explode * 1.4;
+            items.push({ geometry: manifoldToThreeGeometry(mDiff), material: matDiffuser, edgeColor: 0x94a3b8, edgeOpacity: 0.5, position: new THREE.Vector3(0, 0, slideZ), quaternion: qFlip });
+            mDiff.delete();
+        }
+    } else if (preset === 'glue_assembly_base') {
+        const mStand = buildEsp32BaseStand(M, params);
+        items.push({ geometry: manifoldToThreeGeometry(mStand), material: matStand, edgeColor: 0x1a0938, position: new THREE.Vector3(0, 0, 0) });
+        mStand.delete();
+
+        const deckZ = 3.0 + params.espBayDepth;
+        const cubeSeatZ = deckZ - 4.0;
+        const ledOffset = params.pcbThickness + 1.4;
+        const cubeCenterZ = cubeSeatZ + ledOffset + half + explode * 0.4;
+
+        const mCore = buildGlueCore(M, params);
+        items.push({ geometry: manifoldToThreeGeometry(mCore), material: matFrame, edgeColor: 0x002633, position: new THREE.Vector3(0, 0, cubeCenterZ - half) });
+        mCore.delete();
+
+        if (params.showGhostPcbs) {
+            const mPcb = buildGhostMatrixPcb(M, params);
+            addSixGhostPanels(items, manifoldToThreeGeometry(mPcb), matGhostPcb, params, explode, new THREE.Quaternion(), new THREE.Vector3(0, 0, cubeCenterZ));
+            mPcb.delete();
+        }
+        if (params.showDiffuser) {
+            const ledOuterHalf = half + ledOffset;
+            const innerHalf = ledOuterHalf + Math.max(0.6, params.diffuserGap);
+            const wall = Math.max(0.4, params.diffuserWall);
+            const diffGrooveFloorZ = deckZ - 5.0;
+            const outerHeight = ledOuterHalf + innerHalf + wall;
+            const mDiff = buildDiffuserCover(M, params);
+            const qFlip = new THREE.Quaternion().setFromEuler(new THREE.Euler(Math.PI, 0, 0));
+            const slideZ = diffGrooveFloorZ + outerHeight + explode * 1.4;
+            items.push({ geometry: manifoldToThreeGeometry(mDiff), material: matDiffuser, edgeColor: 0x94a3b8, edgeOpacity: 0.5, position: new THREE.Vector3(0, 0, slideZ), quaternion: qFlip });
+            mDiff.delete();
+        }
+    } else if (preset === 'glue_print_plate') {
+        const mCore = buildGlueCore(M, params);
+        items.push({ geometry: manifoldToThreeGeometry(mCore), material: matFrame, edgeColor: 0x002633, position: new THREE.Vector3(-44, 0, 0) });
+        mCore.delete();
+        const mStand = buildEsp32BaseStand(M, params);
+        items.push({ geometry: manifoldToThreeGeometry(mStand), material: matStand, edgeColor: 0x1a0938, position: new THREE.Vector3(48, 0, 0) });
+        mStand.delete();
+
+    // -----------------------------------------------------------------
     // MODE 1 ('screws'): Monocoque Zero-Overhang Screw Cube
     // -----------------------------------------------------------------
     } else if (preset === 'cube_only') {
@@ -362,7 +429,7 @@ export function initUI() {
             updateParam('mountMode', newMode);
             syncModeUI();
 
-            const defaultMap = { screws: 'cube_only', octa: 'octa_cube', miter: 'miter_cube' };
+            const defaultMap = { screws: 'cube_only', glue: 'glue_only', octa: 'octa_cube', miter: 'miter_cube' };
             const defaultPreset = defaultMap[newMode] || 'cube_only';
             context.activePreset = defaultPreset;
             document.querySelectorAll('.preset-btn').forEach(b => {
@@ -408,6 +475,10 @@ export function initUI() {
     bindSlider('input-diffuserGap', 'diffuserGap', 'val-diffuserGap');
     bindSlider('input-diffuserWall', 'diffuserWall', 'val-diffuserWall');
     bindSlider('input-diffuserFinClearance', 'diffuserFinClearance', 'val-diffuserFinClearance');
+    bindSlider('input-glueArmWidth', 'glueArmWidth', 'val-glueArmWidth');
+    bindSlider('input-glueWall', 'glueWall', 'val-glueWall');
+    bindSlider('input-glueBaseHeight', 'glueBaseHeight', 'val-glueBaseHeight');
+    bindSlider('input-glueBaseWidth', 'glueBaseWidth', 'val-glueBaseWidth');
     bindSlider('input-explodedView', 'explodedView', 'val-explodedView');
 
     const bindCheckbox = (id, paramKey) => {

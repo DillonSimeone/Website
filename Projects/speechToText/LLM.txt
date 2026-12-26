@@ -6,17 +6,13 @@
 - Main Showcase & Downloads: ./index.html
 - Rust vs Python & Borrow-Checker Audit (Architecture Notes): ./architecture.html
 
-## Downloads (./downloads/)
-- ./downloads/SpeechBridge.zip : Full Windows bundle (speech-bridge.exe, speech-bench.exe, Setup.bat, setup.ps1, Benchmark.bat, hotwords.txt)
-- ./downloads/speech-bridge.exe : Standalone native Win32 GUI binary
-- ./downloads/speech-bench.exe : CLI streaming WAV+noise benchmark harness and HTML report generator
-- ./downloads/Setup.bat : 1-click offline model & runtime installer (pins sherpa-onnx v2.0.1 and auto-selects Parakeet INT8 on RTX 40-series GPUs)
-- ./downloads/setup.ps1 : PowerShell installer script called by Setup.bat
-- ./downloads/Benchmark.bat : Runs fast or exhaustive laptop diagnostics (CUDA vs CPU, denoisers, near/mid/far mic simulation, speaker-threshold sweep, system info), writes benchmark_report.html and speech-bridge-best.bat, and opens the report in the default browser
-- ./downloads/hotwords.txt : Custom biasing glossary
+## Downloads
+- GitHub Repository: https://github.com/DillonSimeone/Speech-Bridge
+- Latest Release Zip: https://github.com/DillonSimeone/Speech-Bridge/releases/latest/download/SpeechBridge.zip (contains speech-bridge.exe, speech-bench.exe, Setup.bat, setup.ps1, README.md, hotwords.txt)
+- Latest Release Notes: https://github.com/DillonSimeone/Speech-Bridge/releases/latest
 
 ## Troubleshooting Notes
 - RTX 40-series GPUs: Parakeet FP16 on CUDA can return blank text; Setup.bat auto-selects the INT8 model on RTX 40xx cards.
-- Slow INT8 CUDA decoding: Set SPEECH_BRIDGE_CPU=1 (or run Benchmark.bat and launch speech-bridge-best.bat) if CPU beats CUDA.
+- Slow INT8 CUDA decoding: Set SPEECH_BRIDGE_CPU=1 (or run speech-bench.exe and launch speech-bridge-best.bat) if CPU beats CUDA.
 - Speaker splitting on one voice: Default WeSpeaker cosine threshold is 0.40; override via SPEECH_BRIDGE_SPEAKER_THRESHOLD.
 - Crash with newer sherpa-onnx DLLs: setup.ps1 pins sherpa-onnx v2.0.1 (matching the FFI struct layout).

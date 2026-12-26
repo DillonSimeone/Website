@@ -11,6 +11,7 @@ import {
     buildEsp32BaseStand,
     buildFullPrintPlate
 } from './geometry.js';
+import { buildGlueCore, buildGluePrintPlate } from './glueCore.js';
 
 export function exportManifoldToBinarySTL(manifoldGeom, filename) {
     if (!manifoldGeom) {
@@ -82,6 +83,10 @@ export function triggerExport(componentName) {
             geom = buildHypercubeFrame(M, params);
             filename = `Hypercube_ScrewCube_${mTag}.stl`;
             break;
+        case 'glue_core':
+            geom = buildGlueCore(M, params);
+            filename = `Hypercube_GlueCore_${params.glueArmWidth.toFixed(0)}w_${params.glueWall.toFixed(1)}t.stl`;
+            break;
         case 'corner_stand':
             geom = buildCornerStand(M, params);
             filename = `Hypercube_Corner_Wire_Stand.stl`;
@@ -119,10 +124,15 @@ export function triggerExport(componentName) {
             filename = `Hypercube_Tapered_CotterPin.stl`;
             break;
         case 'all_plate':
-            geom = buildFullPrintPlate(M, params);
-            if (params.mountMode === 'octa') filename = `Hypercube_OctaNode_BambuA1_Plate_${mTag}.stl`;
-            else if (params.mountMode === 'miter') filename = `Hypercube_MiterCotter_BambuA1_Plate_${mTag}.stl`;
-            else filename = `Hypercube_ScrewCube_BambuA1_Plate_${mTag}.stl`;
+            if (params.mountMode === 'glue') {
+                geom = buildGluePrintPlate(M, params, buildEsp32BaseStand);
+                filename = `Hypercube_GlueCore_BambuA1_Plate.stl`;
+            } else {
+                geom = buildFullPrintPlate(M, params);
+                if (params.mountMode === 'octa') filename = `Hypercube_OctaNode_BambuA1_Plate_${mTag}.stl`;
+                else if (params.mountMode === 'miter') filename = `Hypercube_MiterCotter_BambuA1_Plate_${mTag}.stl`;
+                else filename = `Hypercube_ScrewCube_BambuA1_Plate_${mTag}.stl`;
+            }
             break;
     }
 
