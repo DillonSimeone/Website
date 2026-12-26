@@ -114,6 +114,9 @@ class EmberDevice:
         self.color_rgb = (255, 255, 255)
         self.count = 0
         self.power_cap = True
+        self.max_bright_pct = 100
+        self.brownouts = 0
+        self.reset_reason = ""
         self.last_seen = time.time()
 
 
@@ -191,6 +194,12 @@ class EmberManager:
                 dev.count = int(data.get("count") or 0)
             if "powerCap" in data:
                 dev.power_cap = bool(data.get("powerCap"))
+            if "maxBrightPct" in data:
+                dev.max_bright_pct = max(0, min(100, int(data.get("maxBrightPct", 100))))
+            if "brownouts" in data:
+                dev.brownouts = int(data.get("brownouts") or 0)
+            if "resetReason" in data:
+                dev.reset_reason = str(data.get("resetReason") or "")
             if "bright" in data:
                 bri_255 = int(data.get("bright", 255))
                 pct = max(0, min(100, round((bri_255 / 255.0) * 100)))
@@ -423,6 +432,21 @@ class EmberManager:
                 )
             except Exception as e:
                 print(f"[Ember PowerCap Error] {ip}: {e}")
+
+        threading.Thread(target=_send, daemon=True).start()
+
+    def reset_power_limit(self, ip: str):
+        dev = self.devices.get(ip)
+        if not dev:
+            return
+        dev.max_bright_pct = 100
+        dev.brownouts = 0
+
+        def _send():
+            try:
+                requests.get(f"http://{ip}/api/set", params={"resetPower": 1}, timeout=2.0)
+            except Exception as e:
+                print(f"[Ember ResetPower Error] {ip}: {e}")
 
         threading.Thread(target=_send, daemon=True).start()
 
