@@ -26,6 +26,6 @@ if not exist "%~dp0speech-bridge.exe" (
     exit /b 1
 )
 echo [DONE] Speech Bridge is ready! Launching speech-bridge.exe...
-echo        TIP: Run Benchmark.bat anytime to find the best settings for your PC.
+echo        TIP: Run speech-bench.exe anytime to find the best settings for your PC.
 start "" "%~dp0speech-bridge.exe"
 pause

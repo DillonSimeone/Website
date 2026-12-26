@@ -95,24 +95,21 @@
 
       <div class="setup-steps">
         <div class="setup-step">
-          <div class="setup-badge">CLICK 01 · GET THE FOLDER</div>
-          <h3>Download Speech Bridge</h3>
+          <div class="setup-badge">CLICK 01 · GITHUB RELEASE</div>
+          <h3>Download from the GitHub Repo</h3>
           <p>
-            Bundle <code>speech-bridge.exe</code>, <code>speech-bench.exe</code>, <code>Setup.bat</code>, <code>setup.ps1</code>, <code>Benchmark.bat</code>, and <code>hotwords.txt</code> into a single ZIP (Windows 10/11 64-bit; NVIDIA GPU recommended, CPU fallback supported; <code>Setup.bat</code> pins <code>sherpa-onnx v2.0.1</code> and auto-selects INT8 on RTX 40-series GPUs).
+            Grab <code>SpeechBridge.zip</code> (includes <code>speech-bridge.exe</code>, <code>speech-bench.exe</code>, <code>Setup.bat</code>, <code>setup.ps1</code>, <code>README.md</code>, and <code>hotwords.txt</code>) for Windows 10/11 64-bit.
+            (Also <a class="ref-link" href="https://github.com/DillonSimeone/Speech-Bridge" target="_blank" rel="noopener noreferrer">PRs and bug reports welcomed!</a>)
           </p>
           <div style="margin-top:10px; display:flex; flex-direction:column; gap:8px;">
-            <a id="sbBtnZip" class="dp-btn dp-play" href="./downloads/SpeechBridge.zip" download="SpeechBridge.zip" style="text-align:center; text-decoration:none;">Download SpeechBridge.zip</a>
+            <a id="sbBtnZip" class="dp-btn dp-play" href="https://github.com/DillonSimeone/Speech-Bridge/releases/latest/download/SpeechBridge.zip" style="text-align:center; text-decoration:none;">Download SpeechBridge.zip</a>
             <div style="font-family:var(--mono); font-size:11.5px; color:var(--muted); line-height:1.6;">
-              Direct files:
-              <a class="ref-link" href="./downloads/speech-bridge.exe" download>speech-bridge.exe</a> ·
-              <a class="ref-link" href="./downloads/speech-bench.exe" download>speech-bench.exe</a> ·
-              <a class="ref-link" href="./downloads/Setup.bat" download>Setup.bat</a> ·
-              <a class="ref-link" href="./downloads/setup.ps1" download>setup.ps1</a> ·
-              <a class="ref-link" href="./downloads/Benchmark.bat" download>Benchmark.bat</a> ·
-              <a class="ref-link" href="./downloads/hotwords.txt" download>hotwords.txt</a>
+              Source &amp; releases:
+              <a class="ref-link" href="https://github.com/DillonSimeone/Speech-Bridge" target="_blank" rel="noopener noreferrer">github.com/DillonSimeone/Speech-Bridge</a> ·
+              <a class="ref-link" href="https://github.com/DillonSimeone/Speech-Bridge/releases/tag/latest" target="_blank" rel="noopener noreferrer">Latest Release Notes</a>
             </div>
             <div style="font-family:var(--mono); font-size:11px; color:var(--muted); line-height:1.5;">
-              Having trouble or slow captions? Drop <code>Benchmark.bat</code> + <code>speech-bench.exe</code> in your Speech Bridge folder and run it to generate a shareable <code>benchmark_report.html</code> and <code>speech-bridge-best.bat</code>.
+              Having trouble or slow captions? Double-click <code>speech-bench.exe</code> in your Speech Bridge folder to generate a shareable <code>benchmark_report.html</code> and <code>speech-bridge-best.bat</code>.
             </div>
           </div>
         </div>
@@ -124,7 +121,7 @@
             Double-click <strong><code>Setup.bat</code></strong>. It automatically downloads and verifies the pinned <a class="ref-link" href="https://github.com/k2-fsa/sherpa-onnx" target="_blank" rel="noopener noreferrer">sherpa-onnx</a> <code>v2.0.1</code> CUDA runtime, NVIDIA CUDA 12 / cuDNN 9 DLLs, neural models (auto-selecting INT8 on RTX 40-series GPUs), and <a class="ref-link" href="https://github.com/ggml-org/llama.cpp" target="_blank" rel="noopener noreferrer">llama.cpp</a> into local folders, then creates a Desktop shortcut.
           </p>
           <p style="margin-top:8px; font-size:0.9rem; color:var(--text-soft);">
-            <strong>Optional Tuning:</strong> Run <strong><code>Benchmark.bat</code></strong> to test CUDA vs CPU, denoisers, simulated mic distances, and speaker thresholds on your machine. It generates a shareable <code>benchmark_report.html</code> and a ready-to-use <code>speech-bridge-best.bat</code> launcher with the best settings found.
+            <strong>Optional Tuning:</strong> Double-click <strong><code>speech-bench.exe</code></strong> to test CUDA vs CPU, denoisers, simulated mic distances, and speaker thresholds on your machine. It generates a shareable <code>benchmark_report.html</code> (opened automatically) and a ready-to-use <code>speech-bridge-best.bat</code> launcher with the best settings found.
           </p>
         </div>
 
