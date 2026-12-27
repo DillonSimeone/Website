@@ -637,6 +637,15 @@
               Plug in an ESP32-C3 SuperMini over USB-C and click Flash (Chrome / Edge).
             </div>
           </div>
+
+          <div style="margin-top:14px; display:flex; flex-direction:column; gap:8px;">
+            <a class="dp-btn dp-play" href="https://github.com/DillonSimeone/Speech-Bridge/releases/latest/download/ESP32-Mic-Hub.zip" style="text-align:center; text-decoration:none;">Download ESP32-Mic-Hub.zip</a>
+            <div style="font-family:var(--mono); font-size:11.5px; color:var(--muted); line-height:1.6;">
+              Includes <code>esp32-mic-hub.exe</code>, prebuilt <code>firmware/*.bin</code>, PlatformIO source, and <code>SetUp.bat</code>:
+              <a class="ref-link" href="https://github.com/DillonSimeone/Speech-Bridge/tree/main/esp32-mic-hub" target="_blank" rel="noopener noreferrer">esp32-mic-hub on GitHub</a> ·
+              <a class="ref-link" href="https://github.com/DillonSimeone/Speech-Bridge/tree/main/esp32-mic-hub/esp32c3_ble_mic" target="_blank" rel="noopener noreferrer">ESP32-C3 PlatformIO Firmware</a>
+            </div>
+          </div>
         </div>
 
         <div class="panel">
@@ -687,8 +696,8 @@
       </div>
 
       <div class="hero-callout" style="margin-bottom:22px;">
-        <strong>Interactive Web Replica Only:</strong> The widget below is a browser-based replica of <code>RustyVoiceCloner</code> so you can try matching soundwaves right here.
-        To actually extract your voice profile (<code>.pth</code>) and use it in Speech Bridge, you must download and run the native Windows app (<strong><code>RustyVoiceCloner.exe</code></strong>) alongside <strong><code>openvoice_worker\Setup.bat</code></strong> on your PC.
+        <strong>Interactive Web Replica Only:</strong> The widget below is a browser-based replica of <a class="ref-link" href="https://github.com/DillonSimeone/Speech-Bridge/tree/main/RustyVoiceCloner" target="_blank" rel="noopener noreferrer"><code>RustyVoiceCloner</code></a> so you can try matching soundwaves right here.
+        To actually extract your voice profile (<code>.pth</code>) and use it in Speech Bridge, download and run the native Windows app (<a class="ref-link" href="https://github.com/DillonSimeone/Speech-Bridge/releases/latest/download/RustyVoiceCloner.zip"><strong><code>RustyVoiceCloner.zip</code></strong></a>) alongside <strong><code>openvoice_worker\Setup.bat</code></strong> on your PC.
       </div>
 
       <!-- Interactive RustyVoiceCloner Web Replica -->
@@ -727,17 +736,14 @@
           <div class="setup-badge">STEP 01 · DOWNLOAD THE APP</div>
           <h3>Get <code>RustyVoiceCloner</code></h3>
           <p>
-            Click below to bundle <code>RustyVoiceCloner.exe</code> and the <code>openvoice_worker/</code> files into a single ZIP, then extract it next to your <code>speech-bridge</code> folder.
+            Download <code>RustyVoiceCloner.zip</code> (includes <code>RustyVoiceCloner.exe</code> and <code>openvoice_worker/</code>) from the GitHub release, then extract it next to your <code>speech-bridge</code> folder.
           </p>
           <div style="margin-top:10px; display:flex; flex-direction:column; gap:8px;">
-            <button id="vcBtnZip" class="dp-btn dp-play" type="button">Download RustyVoiceCloner.zip</button>
-            <div id="vcZipStatus" class="vc-status" style="font-size:11.5px;"></div>
+            <a class="dp-btn dp-play" href="https://github.com/DillonSimeone/Speech-Bridge/releases/latest/download/RustyVoiceCloner.zip" style="text-align:center; text-decoration:none;">Download RustyVoiceCloner.zip</a>
             <div style="font-family:var(--mono); font-size:11.5px; color:var(--muted); line-height:1.6;">
-              Direct files:
-              <a class="ref-link" href="../../Glue/RUST/RustyVoiceCloner/RustyVoiceCloner.exe" download>RustyVoiceCloner.exe</a> ·
-              <a class="ref-link" href="../../Glue/RUST/RustyVoiceCloner/openvoice_worker/Setup.bat" download>Setup.bat</a> ·
-              <a class="ref-link" href="../../Glue/RUST/RustyVoiceCloner/openvoice_worker/Setup.ps1" download>Setup.ps1</a> ·
-              <a class="ref-link" href="../../Glue/RUST/RustyVoiceCloner/openvoice_worker/worker.py" download>worker.py</a>
+              Source &amp; release:
+              <a class="ref-link" href="https://github.com/DillonSimeone/Speech-Bridge/tree/main/RustyVoiceCloner" target="_blank" rel="noopener noreferrer">RustyVoiceCloner on GitHub</a> ·
+              <a class="ref-link" href="https://github.com/DillonSimeone/Speech-Bridge/releases/tag/latest" target="_blank" rel="noopener noreferrer">Latest Release Notes</a>
             </div>
           </div>
         </div>

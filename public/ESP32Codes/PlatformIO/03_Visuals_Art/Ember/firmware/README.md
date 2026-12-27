@@ -13,21 +13,20 @@ Write patterns in the board's Wi-Fi portal and preview them on addressable LEDs.
 - **Power cap (450 mA):** Toggleable via `powerCap` (default `true`). When enabled, `showStrip()` limits total channel sum to `kMaxChannelSum = 9000UL` (~450 mA on USB 5V). Turn it off when using a dedicated, power-injected 5V supply.
 - **Local control:** Toggleable via `localControl` in Board Setup with `ssid` and `pass`. On boot, Ember tries `WiFi.begin()` directly (fast boot); if Attempt 1 fails, it runs `WiFi.scanNetworks()` and prints detected 2.4 GHz APs (SSID, RSSI, channel) to serial. After 3 failed attempts, it falls back to AP mode (`Ember-XXXX`).
 
-## Brownout auto-throttle (Power Guard)
+## Brownout lockout and onboard status LED
 
-Ember tracks a learned safe brightness ceiling in NVS (`Preferences` namespace `ember_pwr`):
+Ember tracks repeated brownouts in NVS (`Preferences` namespace `ember_pwr`):
 
-1. **Boot dark:** LEDs are held at `0` through `initBrownoutGuard()`, `initFastLED()`, and Wi-Fi connection so there is no startup current spike.
-2. **Pre-armed test:** Before lighting up, `startBrownoutRamp()` saves `testing = true` and `lastTry = min(brightness, maxBright)` to NVS.
-3. **Soft ramp and hold:** Brightness ramps from `0` to `lastTry` over `1s`, then holds for `5s`. If it survives without resetting, `testing` is cleared in NVS.
-4. **Automatic step-down:** On `ESP_RST_BROWNOUT` (or `ESP_RST_POWERON` while `testing` is `true`), `maxBright` steps down by `13/255` (~5%, floor `13/255`).
-5. **Re-testing a higher limit:** Once `maxBright` is lowered, raising `brightness` to `100%` stays clamped to `maxBright`. Call `/api/set?resetPower=1` (or click **Reset cap** in Universal Light Controls) to reset `maxBright` to `255` (`100%`). If a brownout occurs after resetting, Ember steps down again `255 -> 242 -> 229 ...` until it finds a new stable ceiling.
+1. **Detection:** Each boot with `esp_reset_reason() == ESP_RST_BROWNOUT` increments `brownouts` in NVS.
+2. **Temporary lockout:** After 2 consecutive brownouts, the LED strip is held off (`scale = 0`) for that session while Wi-Fi and HTTP APIs stay alive.
+3. **Onboard blue LED (GPIO 8, active LOW):** During lockout, the onboard blue LED loops: smooth pulse, three quick flicks (`flick flick flick`), slow fade, and Morse code for `BROWN OUT` (`-... .-. --- .-- -.   --- ..- -`). Skipped automatically if GPIO 8 is assigned to LEDs or a mic.
+4. **Recovery / reset:** Unplugging and replugging (any non-brownout reset) clears lockout automatically so normal operation resumes immediately. You can also clear it over Wi-Fi via `/api/set?resetPower=1` (or **Clear alert** in Universal Light Controls).
 
 ## HTTP API
 
 All responses include `Access-Control-Allow-Origin: *`.
 
-- `GET /api/discover`: Returns `device`, `hostname`, `ip`, `apMode`, `localControl`, `powerCap`, `bright`, `maxBright`, `maxBrightPct`, `brownouts`, `resetReason`, `pwrTesting`, `count`, and `name`.
+- `GET /api/discover`: Returns `device`, `hostname`, `ip`, `apMode`, `localControl`, `powerCap`, `bright`, `brownoutLockout`, `maxBright`, `maxBrightPct`, `brownouts`, `resetReason`, `count`, and `name`.
 - `GET /api/active`: Returns `name`, `code`, `error`, `bright`, and `count`.
 - `GET /api/sensors`: Returns live FPS, audio, pin, brightness, count, and pattern tuning state.
 - `GET|POST /api/set`: Accepts `bright` (`0-255`), `count` (`1-1200`), `powerCap` (`0|1`), and `resetPower` (`0|1`). Changes are debounced and persisted to `/settings.json` after `250ms`.
