@@ -1,0 +1,224 @@
+% !TEX program = xelatex
+% Paper 4: Non-Speaking Deaf Voice Cloning via Somatic Sound Cards (ACM sigconf format)
+% Ready for collaborative editing on Murfy / Overleaf.
+% Flip \showtodostrue to \showtodosfalse before final submission.
+\documentclass[sigconf,nonacm]{acmart}
+
+\usepackage{amsmath}
+\usepackage{booktabs}
+\usepackage{xcolor}
+\usepackage{tikz}
+\usetikzlibrary{arrows.meta,positioning}
+\emergencystretch=1.5em
+
+% --- Toggleable Collaborator TODO Macro ---
+\newif\ifshowtodos
+\showtodostrue
+
+\definecolor{todobg}{RGB}{255,248,225}
+\definecolor{todoborder}{RGB}{217,119,6}
+\definecolor{accentcyan}{RGB}{0,130,150}
+\definecolor{accentpurple}{RGB}{109,40,217}
+\definecolor{accentgreen}{RGB}{22,128,61}
+\definecolor{accentamber}{RGB}{180,83,9}
+
+\newcommand{\collabtodo}[1]{%
+  \ifshowtodos
+    \par\vspace{4pt}\noindent
+    \fcolorbox{todoborder}{todobg}{%
+      \begin{minipage}{\dimexpr\linewidth-2\fboxsep-2\fboxrule\relax}
+        \footnotesize\textbf{\textcolor{todoborder}{[Collaborator TODO]:}} #1
+      \end{minipage}%
+    }\par\vspace{4pt}%
+  \fi
+}
+
+\begin{document}
+
+\title[Reclaiming Vocal Timbre Without Spoken Fluency]{Reclaiming Vocal Timbre Without Spoken Fluency: Somatic Sound-Card Voice Elicitation and Offline Tone-Color Transfer for Profoundly Deaf, Non-Speaking Users}
+
+\author{Dillon Simeone}
+\email{dillonsimeone@gmail.com}
+\affiliation{%
+  \institution{CymaSpace}
+  \city{Portland}
+  \state{Oregon}
+  \country{USA}
+}
+
+\author{[Co-Author Placeholder 1]}
+\email{coauthor1@institution.edu}
+\affiliation{%
+  \institution{[Collaborator Institution]}
+  \city{[City]}
+  \country{[Country]}
+}
+
+\author{[Co-Author Placeholder 2]}
+\email{coauthor2@institution.edu}
+\affiliation{%
+  \institution{[Collaborator Institution]}
+  \city{[City]}
+  \country{[Country]}
+}
+
+\renewcommand{\shortauthors}{Simeone et al.}
+
+\begin{abstract}
+Modern voice-banking and neural voice-cloning systems (such as ModelTalker, Apple Personal Voice, and commercial zero-shot cloners) share an unspoken ableist assumption: that the user can read dozens of fluent spoken sentences into a microphone. For profoundly Deaf individuals who never acquired spoken speech, this assumption completely bars them from owning a personalized Text-to-Speech (TTS) voice that reflects their own body, forcing reliance on generic stock voices. Yet non-speaking Deaf individuals still possess a unique physical vocal tract, laryngeal resonance, and vocal timbre. We present \textbf{RustyVoiceCloner}, a Deaf-led, offline visual-somatic voice elicitation and cloning pipeline designed by a profoundly Deaf, non-speaking engineer. Instead of requiring spoken prose, RustyVoiceCloner guides the user through nine progressive, bodily articulatory ``sound cards'' (humming for nasal buzz, open vowels, unvoiced fricatives, and simple syllables) paired with real-time visual biofeedback (YIN fundamental frequency $F_0$, 24-band spectral shape, and Root Mean Square [RMS] loudness envelope) and automated best-segment extraction. Stitching these non-linguistic vocalizations into a normalized reference clip enables offline \textbf{OpenVoice v2} tone-color extraction and real-time voice conversion over fluent \textbf{Piper} neural TTS inside Speech Bridge, cleanly decoupling \emph{vocal identity (timbre)} from \emph{spoken articulation}. In initial informal listening tests with hearing peers who know the lead author, listeners immediately recognized the synthesized voice as unmistakably his own, paired with an added accent inherited from the base TTS speaker. We detail the somatic sound-card design, DSP scoring algorithm, offline conversion architecture, and a collaborative perceptual listener-study protocol.
+\end{abstract}
+
+\begin{CCSXML}
+<ccs2012>
+   <concept>
+       <concept_id>10003120.10011738.10011776</concept_id>
+       <concept_desc>Human-centered computing~Accessibility systems and tools</concept_desc>
+       <concept_significance>500</concept_significance>
+   </concept>
+   <concept>
+       <concept_id>10003120.10011738.10011774</concept_id>
+       <concept_desc>Human-centered computing~Accessibility design and evaluation methods</concept_desc>
+       <concept_significance>500</concept_significance>
+   </concept>
+   <concept>
+       <concept_id>10010147.10010178.10010179.10010183</concept_id>
+       <concept_desc>Computing methodologies~Speech synthesis</concept_desc>
+       <concept_significance>300</concept_significance>
+   </concept>
+</ccs2012>
+\end{CCSXML}
+
+\ccsdesc[500]{Human-centered computing~Accessibility systems and tools}
+\ccsdesc[500]{Human-centered computing~Accessibility design and evaluation methods}
+\ccsdesc[300]{Computing methodologies~Speech synthesis}
+
+\keywords{Deaf-led design, voice cloning, non-speaking AAC, vocal identity, somatic biofeedback, tone-color transfer, sonic agency}
+
+\maketitle
+
+\section{Introduction}
+For Augmentative and Alternative Communication (AAC) users, a synthesized voice is not merely a channel for transmitting text; it is an extension of personal identity, social presence, and humor~\cite{kane2017aac}. Over the past decade, voice-banking pipelines~\cite{bunnell2017modeltalker,yamagishi2012speech} and zero-shot neural voice cloners~\cite{qin2023openvoice} have made personalized Text-to-Speech (TTS) increasingly accessible for people facing progressive voice loss (such as ALS or laryngectomy), who can record spoken sentences while their speech remains intelligible.
+
+However, this paradigm embeds a quiet exclusionary boundary: \textbf{it assumes the user already speaks fluently}. Profoundly Deaf individuals who were born deaf and never learned spoken English cannot read 150 phonetically balanced sentences into a microphone, nor can they auditorily monitor whether their vocalizations match a spoken reference prompt. As a result, non-speaking Deaf users who rely on desktop or mobile TTS to communicate with hearing peers are routinely limited to generic stock voices that bear no acoustic relationship to their own body.
+
+Yet a profoundly Deaf, non-speaking person still has a unique physical vocal instrument: vocal folds, laryngeal geometry, chest resonance, nasal cavities, and oral tract dimensions that produce a distinctive vocal \emph{timbre} (tone color) whenever the throat and mouth vibrate. This paper asks a foundational accessibility and speech-synthesis question:
+\begin{quote}
+\emph{Can a profoundly Deaf, non-speaking user elicit enough acoustic and spectral diversity from their own vocal tract, guided purely through somatic bodily cues and real-time visual biofeedback, to clone their recognizable vocal timbre onto a fluent offline neural TTS engine?}
+\end{quote}
+
+Drawing on disabled-led reflexive design and biographical prototyping~\cite{hofmann2020living,bennett2019biographical}, Universal Music Design~\cite{hergert2024gestolumina}, and our prior work on \emph{Sonic Agency}~\cite{cavdir2025sonic,labelle2020sonic}, we present \textbf{RustyVoiceCloner}: an offline, pure-Rust visual-somatic voice elicitation studio paired with an offline \textbf{OpenVoice v2}~\cite{qin2023openvoice} tone-color converter and \textbf{Piper}~\cite{piper2023} neural TTS. Rather than asking the user to speak sentences, RustyVoiceCloner guides the user to vibrate their vocal tract across nine progressive somatic sound cards (nasal hums, open and rounded vowels, unvoiced fricatives, and simple syllables), scores live resonance visually, extracts the cleanest segment automatically, and synthesizes fluent speech in the user's own tone color.
+
+In preliminary informal listening tests with hearing acquaintances who know the lead author (DS), listeners \emph{immediately recognized the synthesized voice as Dillon's own voice}, while noting that it carried an added accent inherited from the underlying Piper base speaker. This observation highlights a compelling new design space for Deaf and non-speaking AAC: separating authentic bodily vocal timbre from spoken phonetic fluency.
+
+\section{Related Work}
+\subsection{Voice Banking, Personalized AAC, and Vocal Identity}
+AAC research demonstrates that non-speaking individuals strongly value vocal self-expression, distinctiveness, and social ownership over how their device speaks for them~\cite{kane2017aac}. Traditional voice banking systems such as ModelTalker~\cite{bunnell2017modeltalker} and speech reconstruction pipelines~\cite{yamagishi2012speech} focus primarily on individuals with acquired or progressive dysarthria (e.g., ALS/MND), relying either on pre-loss spoken corpora or donor-voice blending. These workflows assume prior spoken literacy and auditory self-monitoring, leaving congenitally Deaf, non-speaking users unserved.
+
+\subsection{Zero-Shot Tone-Color Conversion}
+Recent neural voice-cloning architectures decouple linguistic content and prosody from speaker timbre. In particular, \textbf{OpenVoice v2}~\cite{qin2023openvoice} separates a \emph{base speaker TTS} (which controls language, articulation, rhythm, and accent) from a lightweight \emph{tone-color converter} conditioned on a target speaker embedding extracted from a short reference recording. While OpenVoice was designed for short clips of fluent spoken speech, its architectural separation of timbre from articulation creates an unexpected opportunity for non-speaking Deaf users: if the reference audio captures the speaker's vocal-tract resonances across key vowel and nasal regions, the base TTS can supply fluent English articulation while the tone-color converter imbues it with the Deaf speaker's authentic vocal identity.
+
+\subsection{Deaf-Led Design and Somatic Sonic Agency}
+Building on Brandon LaBelle's concept of \emph{Sonic Agency}~\cite{labelle2020sonic} and our prior Deaf-led research at CymaSpace~\cite{cavdir2025sonic,hergert2024gestolumina}, we approach sound through bodily vibration, tactile sensation, and visual representation rather than auditory norms. In \emph{Sonic Agency}~\cite{cavdir2025sonic}, we showed how somatic, body-centered strategies empower Deaf musicians to engage with rhythm and timbre. RustyVoiceCloner extends this somatic philosophy from musical expression to personal vocal ownership.
+
+\section{System Design: RustyVoiceCloner}
+Figure~\ref{fig:cloner-pipeline} illustrates the end-to-end offline elicitation and tone-color transfer pipeline connecting \texttt{RustyVoiceCloner} to \texttt{Speech Bridge}.
+
+\begin{figure*}[t]
+\centering
+\begin{tikzpicture}[
+    node distance=0.55cm and 0.65cm,
+    blk/.style={rectangle, rounded corners=3pt, draw=#1, fill=#1!8, thick, align=center, minimum height=0.92cm, inner sep=5pt, font=\footnotesize},
+    arr/.style={-{Latex[length=2mm]}, thick, draw=black!75}
+]
+\node[blk=accentcyan] (cards) {\textbf{9 Somatic Sound Cards}\\Physical mouth, lip \&\\throat vibration cues};
+\node[blk=accentcyan, right=of cards] (dsp) {\textbf{Visual DSP Biofeedback}\\YIN $F_0$ + 24-Band FFT\\+ RMS Match Score (0--100)};
+\node[blk=accentamber, right=of dsp] (seg) {\textbf{Best-Take Extractor}\\100\,ms sliding window\\+ 150\,ms stitch \& norm.};
+\node[blk=accentpurple, right=of seg] (se) {\textbf{OpenVoice v2}\\Extract Tone-Color\\Embedding (\texttt{.pth})};
+\node[blk=accentgreen, right=of se] (tts) {\textbf{Speech Bridge TTS}\\Fluent Piper Base Voice\\+ CUDA Tone Conversion};
+
+\draw[arr] (cards) -- (dsp);
+\draw[arr] (dsp) -- (seg);
+\draw[arr] (seg) -- (se);
+\draw[arr] (se) -- (tts);
+\end{tikzpicture}
+\caption{Offline somatic voice-cloning pipeline. Instead of fluent spoken prose, nine bodily sound cards and real-time visual DSP biofeedback guide a profoundly Deaf, non-speaking user to excite their vocal tract across nasal, vowel, and unvoiced regions. Best takes are stitched into a normalized reference clip for OpenVoice v2 tone-color extraction and applied to fluent Piper neural TTS.}
+\label{fig:cloner-pipeline}
+\end{figure*}
+
+\subsection{Somatic Articulatory Sound Cards}
+Because the lead author (DS) cannot hear target speech prompts, auditory mimicry is impossible. Instead, RustyVoiceCloner presents nine progressive \textbf{Sound Cards} (Table~\ref{tab:sound-cards}) authored around direct physical, proprioceptive sensations: lip buzz, jaw drop, tongue height, lip rounding, and the presence or absence of throat vibration. Together, Cards 1--6 span the primary acoustic resonances of the human vocal tract (nasal cavity, corner vowels \emph{/a/, /i/, /u/, /o/}, and unvoiced fricative turbulence), while optional Cards 7--9 introduce gentle coarticulation and rhythmic pacing.
+
+\begin{table}[t]
+\centering
+\caption{The nine progressive somatic sound cards in \texttt{RustyVoiceCloner}, designed around physical mouth, lip, and throat vibration cues rather than auditory imitation.}
+\label{tab:sound-cards}
+\resizebox{\columnwidth}{!}{%
+\begin{tabular}{@{}lll@{}}
+\toprule
+\textbf{Card} & \textbf{Acoustic Role} & \textbf{Physical / Somatic Cue Shown to User} \\
+\midrule
+1. Hum (\texttt{Mmm}) & Nasal resonance & Lips closed gently; feel steady buzz in lips and nose \\
+2. Open \texttt{Ah} & Low open vowel & Jaw wide open, relaxed tongue, steady chest breath \\
+3. Smile \texttt{Ee} & High front vowel & Mouth corners pulled back; tongue high near roof \\
+4. Round \texttt{Oo} & High back vowel & Lips pursed into a tight circle (blowing through straw) \\
+5. Open \texttt{Oh} & Mid back vowel & Medium ``O'' lip shape, slightly more open than \texttt{Oo} \\
+6. Soft \texttt{Sh} & Unvoiced fricative & Teeth gently together; steady air, no throat vibration \\
+7. Syllable \texttt{Mah} & Nasal-vowel onset & Start lips closed (\texttt{Mmm}), then open jaw into \texttt{Ah} \\
+8. Word \texttt{Hello} & Aspirated contour & Two-part wave: soft breathy start rising into clear \texttt{Oh} \\
+9. Short Phrase & Rhythmic pacing & Three gentle beats with pauses: ``Yes, I am here.'' \\
+\bottomrule
+\end{tabular}}
+\end{table}
+
+\subsection{Real-Time Visual Biofeedback and Match Scoring}
+For each card, RustyVoiceCloner pre-synthesizes a visual reference target from a local Piper voice and extracts three acoustic features at 22,050\,Hz (\texttt{FFT\_SIZE = 1024}, \texttt{hop = 512}):
+\begin{enumerate}
+    \item \textbf{Spectral Timbre Shape ($S_{\text{spec}}$):} A 24-band Fast Fourier Transform (FFT) magnitude profile capturing vowel formant structure, compared against the live microphone frame via cosine similarity.
+    \item \textbf{Fundamental Frequency ($S_{\text{pitch}}$):} Pitch ($F_0$ in Hz, 65--360\,Hz) estimated via the YIN cumulative mean normalized difference algorithm with parabolic interpolation~\cite{decheveigne2002yin}, which resists amplitude ramps and octave flips. Pitch proximity in semitones awards full credit within 1.5 semitones and decays smoothly to zero at 14 semitones (unvoiced cards like \texttt{Sh} receive 0.85 when both target and input are unvoiced).
+    \item \textbf{Loudness Presence ($S_{\text{energy}}$):} Root Mean Square (RMS) frame energy normalized for quiet-room laptop microphones ($\min(\text{RMS} / 0.025, 1.0)$, gated at $\text{RMS} < 0.0025$).
+\end{enumerate}
+
+The live 0--100 visual match meter combines these three cues, prioritizing vocal-tract spectral shape over exact pitch matching so the user's natural fundamental register is preserved:
+\begin{equation}
+    S = 100 \cdot \bigl(0.55\, S_{\text{spec}} + 0.25\, S_{\text{pitch}} + 0.20\, S_{\text{energy}}\bigr).
+\end{equation}
+All curves (live vs.\ target envelope, $F_0$ contour, and 24-band spectrum) render in real time inside a native Rust \texttt{eframe}/\texttt{egui\_plot} GUI, letting the Deaf user visually tune jaw openness, lip rounding, and breath steadiness without hearing a single sound.
+
+\subsection{Automated Best-Take Extraction and Offline Tone-Color Transfer}
+Timing a start/stop record button accurately while coordinating unfamiliar vocalizations is cognitively taxing. RustyVoiceCloner removes this friction through automated \textbf{best-segment extraction}: after the user finishes an exploratory recording, a target-length window slides across the audio in 100\,ms steps, selects the highest-scoring contiguous take, trims leading/trailing silence (10\,ms RMS window, threshold 0.003), and peak-normalizes the clip to 0.70.
+
+Once the user captures their chosen sound cards, RustyVoiceCloner stitches all best takes with 150\,ms silence padding, normalizes the combined reference WAV to 0.75 peak amplitude, and invokes a local offline \textbf{OpenVoice v2} worker (\texttt{worker.py}) to extract a compact speaker tone-color embedding (\texttt{.pth}). Inside \textbf{Speech Bridge}, outbound typed text is synthesized by a fluent local \textbf{Piper} neural voice~\cite{piper2023} (optionally directed by local Qwen2.5-1.5B prosody beats), and a persistent CUDA \texttt{FastToneColorConverter} daemon ($\tau = 0.3$, watermark model bypassed for low latency) converts the base speaker's audio into the Deaf user's vocal timbre in real time.
+
+\section{Preliminary Reflections: Authentic Timbre, Borrowed Accent}
+During iterative self-testing, the lead author (DS), who is profoundly Deaf from birth and does not speak fluently, recorded his own vocalizations using RustyVoiceCloner's somatic sound cards, generated his personal tone-color profile, and played synthesized phrases to hearing friends and collaborators who know his natural non-speech vocalizations (such as laughter, hums, and vocalizations).
+
+Hearing listeners \textbf{immediately recognized the synthesized voice as Dillon's own voice}, while spontaneously remarking that it sounded like him speaking with an added accent (reflecting the regional pronunciation and cadence of the underlying Piper base model). This preliminary finding surfaces two important insights for accessibility and speech research:
+\begin{enumerate}
+    \item \textbf{Non-Linguistic Vocal Tract Coverage Is Sufficient for Recognizable Identity:} Even without fluent English phonemes in the reference recording, exciting the vocal tract across nasal, corner-vowel, and fricative cavities captures enough spectral timbre for OpenVoice v2 to reconstruct a personally recognizable voice.
+    \item \textbf{The ``Borrowed Accent'' Design Dimension:} Decoupling timbre from articulation allows a non-speaking Deaf user to choose their preferred spoken accent, pacing, or expressive persona (by swapping or cycling Piper base voices via \texttt{PiperClonedCycle}) while retaining a consistent, recognizably personal vocal identity.
+\end{enumerate}
+
+\section{Planned Perceptual Listener and User Study Protocol}
+\label{sec:perceptual-study}
+\collabtodo{This section serves as a collaborative scaffold for co-authors on Murfy to formalize IRB approval, acoustic baselines, and statistical analysis prior to ACM ASSETS / CHI submission.}
+
+To rigorously evaluate both perceptual speaker identity and user agency, we propose a two-part study:
+\begin{enumerate}
+    \item \textbf{Part A: Familiar-Listener Speaker Recognition Study ($N = 20$--$30$ hearing listeners).} Listeners who know participating non-speaking Deaf creators complete blinded ABX and 4-alternative forced-choice identification tasks comparing (i) uncloned stock Piper TTS, (ii) somatic-card cloned TTS, and (iii) control donor clones, alongside Mean Opinion Score (MOS) ratings for naturalness, intelligibility, and perceived speaker resemblance.
+    \item \textbf{Part B: Co-Design Workshop with Non-Speaking DHH Creators ($N = 6$--$10$).} Profoundly Deaf, non-speaking participants test RustyVoiceCloner's nine somatic cards, evaluating comfort, clarity of bodily cues, visual biofeedback legibility, and personal attitudes toward vocal ownership and the ``borrowed accent'' trade-off.
+\end{enumerate}
+
+\section{Discussion and Ethical Considerations}
+Giving non-speaking Deaf people tools to synthesize fluent speech in their own bodily timbre raises nuanced cultural and ethical questions. Within Deaf culture, spoken English is not a universal goal, and assistive voice tools must never reinforce oralist pressure to ``sound hearing.'' Instead, we frame somatic voice cloning as an optional instrument of \textbf{sonic agency}~\cite{cavdir2025sonic,labelle2020sonic}: when a Deaf user \emph{chooses} to use TTS in mixed-hearing settings, they deserve the same right to vocal identity and self-representation that speaking users take for granted. Running the entire pipeline 100\% offline also protects biometric vocal privacy, ensuring a user's voice embedding never leaves their own machine.
+
+\section{Conclusion}
+We presented \textbf{RustyVoiceCloner}, a Deaf-led offline voice-cloning pipeline that replaces fluent spoken-sentence scripts with nine somatic, tactile sound cards and real-time visual DSP biofeedback. By stitching non-linguistic vocal-tract resonances for OpenVoice v2 tone-color transfer over fluent Piper neural TTS, our approach enables profoundly Deaf, non-speaking users to generate intelligible speech that hearing peers recognize as their own voice.
+
+\begin{acks}
+We thank the CymaSpace community\footnote{\url{https://cymaspace.github.io/Website/}} and collaborators for ongoing feedback on Deaf-led assistive technology design, and the PDX Hackerspace (Pdxhacker) community\footnote{\url{https://pdxhackerspace.org/}} for live-testing early prototypes during \emph{The Haptic Petting Zoo} project.\footnote{\url{https://dillonsimeone.com/Projects/HapticPettingZoo/index.html}} \collabtodo{Add grant numbers, institutional acknowledgments, and IRB approval reference once finalized.}
+\end{acks}
+
+\bibliographystyle{ACM-Reference-Format}
+\bibliography{references}
+
+\end{document}
