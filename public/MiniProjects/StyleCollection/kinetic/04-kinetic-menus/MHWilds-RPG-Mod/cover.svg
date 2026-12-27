@@ -1,0 +1,34 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 400 448">
+  <defs>
+    <radialGradient id="fire" cy=".72" r=".74">
+      <stop stop-color="#fb6626"/><stop offset=".56" stop-color="#781f13"/><stop offset="1" stop-color="#1b1010"/>
+    </radialGradient>
+    <linearGradient id="glaze" x2=".2" y2="1">
+      <stop stop-color="#ffbf61"/><stop offset=".33" stop-color="#ec6523"/>
+      <stop offset=".78" stop-color="#a32812"/><stop offset="1" stop-color="#531217"/>
+    </linearGradient>
+    <path id="spark" d="M0-13 3-3 9 0 2 2 0 13-3 3-9 0-2-2Z"/>
+  </defs>
+  <path fill="url(#fire)" d="M0 0h400v448H0z"/>
+  <g fill="none" stroke="#edb151">
+    <circle cx="200" cy="216" r="151" stroke-dasharray="1 6" stroke-width="9"/>
+    <circle cx="200" cy="216" r="141"/>
+    <path d="M200 24 382 216 200 408 18 216Z"/>
+  </g>
+  <path fill="#f13814" d="M79 448Q26 394 52 323L93 358Q75 287 138 234Q124 299 188 321L230 221 273 317 318 260Q307 323 351 368L336 448Z"/>
+  <path fill="#ff981e" d="M105 448Q65 391 133 310L146 363 193 276 219 345 273 294Q253 359 310 377L286 448Z"/>
+  <path fill="#ffe485" d="M139 448Q128 412 180 362L189 399 239 344Q224 407 264 420L265 448Z"/>
+  <g transform="rotate(-19 200 205)" stroke="#271015" stroke-width="7" stroke-linejoin="round">
+    <path fill="#ffedbd" d="M80 191H321C330 149 374 173 356 202 379 230 334 252 321 219H80C66 254 24 225 46 205 20 179 68 154 80 191Z"/>
+    <path fill="url(#glaze)" d="M86 189Q89 132 153 121L241 122Q301 125 312 184L303 250Q296 287 231 289L133 280Q77 270 86 189Z"/>
+    <path fill="#ffcc78" d="M263 137Q314 134 316 199T274 278Q235 274 235 204T263 137Z"/>
+    <path fill="#ae3116" stroke-width="4" d="M265 155Q296 147 301 195T277 259Q250 253 250 207T265 155Z"/>
+    <path fill="none" stroke="#632017" stroke-width="13" stroke-linecap="round" d="M121 174 173 241M161 151 219 226M208 151 133 233M228 183 181 244"/>
+    <path fill="none" stroke="#ffe89b" stroke-linecap="round" d="M116 154Q128 139 159 137M174 136H194M266 169Q278 161 283 178"/>
+  </g>
+  <g fill="#fff3b2">
+    <use href="#spark" x="92" y="102"/><use href="#spark" x="246" y="83"/>
+    <use href="#spark" x="317" y="292"/><use href="#spark" x="55" y="185"/>
+    <use href="#spark" x="121" y="337"/>
+  </g>
+</svg>

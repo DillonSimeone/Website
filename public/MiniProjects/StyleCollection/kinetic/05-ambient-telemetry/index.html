@@ -5,6 +5,7 @@
 <link rel="icon" href="data:,">
 <title>The Hour Before Morning · K-05</title>
 <link rel="stylesheet" href="grove.css">
+<link rel="stylesheet" href="trails.css">
 <script type="importmap">
 {"imports":{"three":"https://cdn.jsdelivr.net/npm/three@0.180.0/build/three.webgpu.js","three/webgpu":"https://cdn.jsdelivr.net/npm/three@0.180.0/build/three.webgpu.js","three/tsl":"https://cdn.jsdelivr.net/npm/three@0.180.0/build/three.tsl.js"}}
 </script>
@@ -12,9 +13,10 @@
 <canvas id="view" aria-label="Summer woodland. Drag to look around."></canvas>
 <div id="loading">Growing the woodland…</div>
 <div id="overlay">
+<div id="lights"></div>
 <header><a href="../../index.html?tab=kinetic">← &nbsp; Collection</a><button id="edit">Live editor &nbsp; F2</button></header>
 <section id="title"><small>V &nbsp; / &nbsp; MIDSUMMER</small><h1>The Hour<br><i>Before Morning</i></h1>
-<button id="sky">✧ &nbsp; Follow the stars &nbsp; ↗</button></section>
+<button id="atlas">◇ &nbsp; Woodland atlas</button> <button id="sky">✧ &nbsp; Follow the stars &nbsp; ↗</button></section>
 <footer>Drag to look &nbsp; · &nbsp; WASD to fly &nbsp; · &nbsp; H to hide</footer>
 <aside hidden>
 <h2>Field notes</h2>
@@ -28,6 +30,15 @@
 <button id="export">Export JSON</button><button id="night">✧ Stars</button></div>
 </aside>
 </div>
+<dialog id="guide" aria-labelledby="heading">
+<div class="bar"><button id="all">← Atlas</button><button id="closeGuide">Forest &nbsp; ×</button></div>
+<h2 id="heading"></h2>
+<input id="find" type="search" aria-label="Search pages">
+<div id="paths"></div>
+</dialog>
+<dialog id="reader" aria-labelledby="pageName">
+<div class="bar"><button id="return">← Return</button><span id="pageName"></span><a id="external" target="_blank" rel="noopener">New tab ↗</a></div>
+</dialog>
 <button id="back" hidden>↓ &nbsp; Return to dawn</button>
 <script type="module">
 import('./main.js').catch(err=>{

@@ -30,8 +30,8 @@ export function water(camera,eye,clock,sun,surface,mirrorPass){
 
   function caustic(q){
     const t=clock.mul(.87)
-    const a=q.x.add(q.y.mul(.35)).mul(7).add(sin(q.z.mul(8).sub(t)).mul(.42))
-    const b=q.z.mul(7).add(cos(q.x.mul(9).add(t)).mul(.37))
+    const a=q.x.add(q.y.mul(.35)).mul(12).add(sin(q.z.mul(8).sub(t)).mul(.42))
+    const b=q.z.mul(13).add(cos(q.x.mul(9).add(t)).mul(.37))
     const crest=sin(a.add(sin(b.add(t)))).add(cos(b.sub(t).add(sin(a.sub(t))))).add(sin(a.mul(.76).sub(b.mul(.9)).add(t)).mul(.6))
     return float(1).sub(smoothstep(.0,.28,abs(crest)))
   }
@@ -39,15 +39,15 @@ export function water(camera,eye,clock,sun,surface,mirrorPass){
     const height=eye.y.sub(level)
     const travel=height.negate().div(ray.y.add(.000001)).toVar()
     const q=eye.add(ray.mul(travel)).toVar()
-    const crossing=travel.greaterThan(0).and(travel.lessThan(depth)).and(abs(lateral(q)).lessThan(5.4))
     const under=height.lessThan(0).and(abs(lateral(eye)).lessThan(5.4))
+    const crossing=travel.greaterThan(0).and(travel.lessThan(depth)).and(under.or(abs(lateral(q)).lessThan(5.4)))
     const submerged=under.select(crossing.select(travel,depth),crossing.select(depth.sub(travel),0)).toVar()
     If(submerged.greaterThan(0),()=>{
       const bed=eye.add(ray.mul(depth))
       const tint=mix(vec3(.009,.062,.107),vec3(.082,.51,.57),smoothstep(-.37,.91,ray.y))
-      const caustics=caustic(bed).mul(under.select(.67,.16)).add(.28)
-      const clarity=exp(submerged.mul(vec3(-.68,-.29,-.25)))
-      const wet=final.mul(vec3(.78,1.16,1.1)).add(vec3(.55,.88,.66).mul(caustics).mul(day).mul(.44))
+      const caustics=caustic(bed).mul(under.select(.55,.17)).add(.035)
+      const clarity=exp(submerged.mul(vec3(-.48,-.25,-.22)))
+      const wet=final.mul(vec3(.98,1.18,1.08)).mul(caustics.mul(1.5).add(1)).add(vec3(.45,.76,.59).mul(caustics).mul(day).mul(.16))
       final.assign(mix(tint.mul(day.mul(.86).add(.14)),wet,clarity))
       If(under,()=>{
         const sum=float(0).toVar()
@@ -58,12 +58,12 @@ export function water(camera,eye,clock,sun,surface,mirrorPass){
           const focus=sin(along.x.mul(5).add(sin(along.y.mul(2).add(clock.mul(.52))))).add(cos(along.y.mul(4.8).sub(clock.mul(.38))))
           sum.addAssign(smoothstep(.64,1.92,focus))
         })
-        final.addAssign(vec3(.21,.34,.26).mul(sum).mul(step).mul(day).mul(rays).mul(.53))
+        final.addAssign(vec3(.21,.34,.26).mul(sum).mul(step).mul(day).mul(rays).mul(.12))
         If(crossing,()=>{
           const window=smoothstep(.61,.78,ray.y.add(sin(q.x.mul(13).add(clock.mul(2))).mul(.04)))
           const waves=texture(surface,q.xz.mul(vec2(.16,.31)).add(vec2(0,clock.mul(.16)))).level(2).gb.sub(.5)
           const mirror=texture(target.texture,vec2(uv().x,float(1).sub(uv().y)).add(waves.mul(.068))).level(0)
-          const underside=mix(tint.mul(1.24),mirror.rgb.mul(vec3(.47,.93,1.12)),exp(mirror.a.mul(-10)).mul(.68))
+          const underside=mix(tint.mul(.87),mirror.rgb.mul(vec3(.47,.93,1.12)),exp(mirror.a.mul(-12)).mul(.63))
           final.assign(mix(underside,final.add(sky.mul(.33)),window))
         })
       }).Else(()=>{

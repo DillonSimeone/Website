@@ -1,0 +1,87 @@
+<!doctype html>
+<html lang="en">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>04-K / Kinetic Menus</title>
+<style>
+*{box-sizing:border-box}
+body{margin:0;color:#211f19;background:#efe5cb;font:bold clamp(10px,1vw,16px) monospace;letter-spacing:.12em;--accent:#b4311d}
+canvas{position:fixed;inset:0;width:100%;height:100%}
+body:after{content:"";position:fixed;inset:0;pointer-events:none;background:linear-gradient(90deg,#efe5cb 0%,transparent 49%)}
+
+header,footer,nav,aside{z-index:1}
+header,footer{position:fixed;left:4%;right:4%;display:flex;align-items:center;justify-content:space-between}
+header{top:4%;border-bottom:1px solid;padding-bottom:1em}
+footer{bottom:4%}
+a,button{font:inherit;letter-spacing:inherit;color:inherit;text-decoration:none;background:none;border:none;cursor:pointer;padding:.65em}
+[aria-current],a:hover,footer button:hover{background:currentColor;color:#fff;background-color:var(--accent)}
+nav{position:fixed;left:7%;top:49%;transform:translateY(-50%);display:grid}
+h1{font:inherit;letter-spacing:.32em;text-transform:uppercase;margin:0 0 3vh}
+nav button{text-align:left;font:italic min(6vw,9vh)/1.13 Georgia,serif;letter-spacing:-.06em;padding:.05em 0}
+nav button:before{content:attr(data-id);font:bold .2em monospace;vertical-align:middle;letter-spacing:.08em;margin-right:1.5em}
+[aria-pressed=true]{color:var(--accent);translate: .33em}
+[aria-pressed=true]:after{content:' ◆';font:.24em serif;vertical-align:middle}
+aside{position:fixed;right:5%;bottom:14%;text-align:right}
+strong{display:block;font:italic 3em Georgia;letter-spacing:-.04em}
+.sky{color:white;background:#1556ad}
+.sky footer,.sky nav{text-shadow:0 2px 8px #122a6655}
+@media(max-aspect-ratio:4/5){
+nav{top:72%;left:8%}
+nav button{font-size:min(9vw,5.5vh)}
+h1{margin-bottom:1vh}
+aside{bottom:12%;font-size:9px}
+strong{font-size:2em}
+body{letter-spacing:0}
+}
+@media(prefers-reduced-motion:no-preference){nav button{transition:translate .3s}}
+[hidden]{display:none!important}
+body:after{display:none}
+header,footer,aside,nav{transition:color .4s}
+header a,footer button{background:#faf1d9d9}
+
+.sky{--accent:#ffe356}
+.sky:after{display:block;background:linear-gradient(90deg,#0e193977,transparent 45%),linear-gradient(0deg,#10162d99,transparent 23%),linear-gradient(#0f20384a,transparent 20%)}
+.sky header,.sky footer{border:0;letter-spacing:.09em;text-transform:uppercase}
+.sky header a,.sky footer button{background:#10213ee6;padding:.85em 1em}
+.sky :is(header a,footer button):hover{background:var(--accent);color:#10213e}
+.sky nav{rotate:0;left:5%;top:49%;width:38%;gap:1.1vh;justify-items:start}
+.sky h1{margin:0 0 1.5vh 1.3em;font:700 12px monospace;letter-spacing:.24em;text-transform:uppercase}
+.sky aside{display:none}
+.sky nav button,.sky nav button[aria-pressed=true]{
+ font:italic 900 min(4.55vw,7.4vh)/1.07 Impact,'Arial Black',sans-serif;
+ text-transform:uppercase;letter-spacing:-.036em;white-space:nowrap;
+ color:#fffbed;translate:0;transform:none;padding:.09em .49em .12em .25em;
+ text-shadow:2px 3px #142339;position:relative
+}
+.sky nav button:before{margin-right:.8em;font-size:.23em}
+.sky nav button:after{content:none}
+.sky nav button[aria-pressed=true]{background:#ffe356;color:#12203c;text-shadow:none;clip-path:polygon(2% 5%,100% 0,94% 95%,0 100%)}
+.sky nav button:focus-visible{outline:0;text-decoration:underline;text-underline-offset:.1em}
+.sky:not([data-mode=home]) nav{top:auto;bottom:14%;transform:none;left:6%;width:88%;display:flex;gap:.3vw;align-items:center;justify-content:center}
+.sky:not([data-mode=home]) nav button{font-size:min(3.3vw,5.6vh);text-align:center;min-width:24%;background:#10213ee6;clip-path:polygon(4% 2%,100% 0,96% 97%,0 100%);padding:.33em .64em}
+.sky:not([data-mode=home]) nav button[aria-pressed=true]{background:#ffe356;color:#12203c}
+.sky:not([data-mode=home]) h1{position:fixed;top:14%;left:5%;margin:0;font:italic 900 min(5vw,7vh)/1 Impact,sans-serif;letter-spacing:-.025em;text-shadow:2px 3px #142339}
+@media(max-aspect-ratio: 17/20){
+ .sky[data-mode=home] nav{top:69%;left:6%;width:88%;gap:.5vh}
+ .sky[data-mode=home] nav button{font-size:min(8vw,5.2vh)}
+ .sky:not([data-mode=home]) nav{left:1%;width:98%;gap:0}
+ .sky:not([data-mode=home]) nav button{width:33%;font-size:4vw;padding:.75em .1em}
+ .sky:not([data-mode=home]) nav button:before{display:none}
+ .sky footer{font-size:9px;letter-spacing:0}
+}
+@media(prefers-reduced-motion:no-preference){
+ body:not([data-mode=home]) nav button{animation:arrive .72s cubic-bezier(.17,.9,.23,1.22) backwards;animation-delay:calc(.16s + var(--i)*.085s)}
+ .sky:not([data-mode=home]) nav button{animation-name:slash;animation-duration:.38s;animation-delay:calc(var(--i)*.045s)}
+ @keyframes arrive{from{opacity:0;transform:translateY(14vh) rotate(9deg)}}
+ @keyframes slash{from{transform:translate(0,6vh);opacity:0}}
+}
+</style>
+<body class="sky">
+<canvas aria-hidden="true"></canvas>
+<header><a href="../index.html">← 04–K / COLLECTION</a><b id="title"></b></header>
+<nav aria-label="Scenes"><h1></h1></nav>
+<aside aria-live="polite"><strong></strong><span></span></aside>
+<footer><span>↑ ↓ MOVE · ESC BACK</span><button id="motion"></button><button id="zoom"></button></footer>
+<script src="renderer.js"></script>
+<script src="menu.js"></script>
+</html>
