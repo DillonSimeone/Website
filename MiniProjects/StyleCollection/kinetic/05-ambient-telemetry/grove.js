@@ -46,15 +46,15 @@ function build({i:I,j:J,lod}){
     const ridges=Array.from({length:sides},()=>range(.84,1.11))
     // Sweep round boughs through the fork. Keep the midpoint on the curve
     // so the daughter branch starts inside the parent, including at bends.
-    if(path.length===3){
+    if(path.length===3||path.length===5){
       const curve=new CatmullRomCurve3(path)
-      const segments=radii[0]>.12?8:4
+      const segments=(path.length-1)*(radii[0]>.12?4:2)
       const base=radii[0]
       sides=base>.12?8:5
       path=curve.getPoints(segments)
       radii=path.map((_,i)=>{
         const t=i/segments
-        return base*(1.14-.94*t+.11*Math.exp(-((t-.5)**2)*58))
+        return base*(1-t)*(.98+.13*Math.exp(-((t-.25)**2)*120))
       })
       for(let i=0;i<sides;i++)ridges[i]=.99+.04*sin(5*i+base)
     }
@@ -67,7 +67,7 @@ function build({i:I,j:J,lod}){
       for(let i=0;i<=sides;i++){
         const a=(i%sides)/sides*Math.PI*2,r=radii[j]*ridges[i%sides]
         const p2=p.clone().addScaledVector(b,r*cos(a)).addScaledVector(d,r*sin(a))
-        const l=(.59+.28*sin(a+1.3))*ridges[i%sides]*(j||path.length<10?.88:.56)
+        const l=(.59+.18*cos(a)*b.x+.18*sin(a)*d.x)*(.9+.1*ridges[i%sides])*(j||path.length!==12?.88:.56)
         const k=vertex(p2,[l,l*.95,l*.93],-1,i/sides*max(1,Math.round(radii[0]*2)),offset*.55,anchor+sway*j/(path.length-1))
         if(j&&i)quad(k-sides-2,k-sides-1,k,k-1)
       }
@@ -84,7 +84,8 @@ function build({i:I,j:J,lod}){
       trunk.push(root.clone().add(v(lean*u+sin(a+j*.88)*r*.45,u*h,cos(a+j*.73)*r*.57)))
       width.push(r*(1.1-u*.94)*range(.88,1.1))
     }
-    limb(trunk,width,near?24:detail?10:6)
+    // Close the leader above the last fork.
+    limb([...trunk,trunk.at(-1).clone().add(v(0,.55,0))],[...width,0],24)
     // Most roots remain buried. A few ridges emerge and follow the terrain.
     reset(hash(Math.round(x*351),Math.round(z*279)))
     const countRoots=Math.floor(range(0,6))
@@ -120,22 +121,27 @@ function build({i:I,j:J,lod}){
         indices.push(k,k+1,k+2,k,k+2,k+3,k+1,k+4,k+2,k+2,k+4,k+3)
       }
     }
-    function bough(start,angle,len,radius,lift,n,anchor=0){
+    function crown(end,angle){
+      const twigSeed=hash(Math.round(end.x*357),Math.round(end.z*823))
+      leafyTwig(end,angle,0)
+      reset(twigSeed)
+      for(let j=0;j<3;j++){
+        const A=angle+j*2.39,size=range(2.55,4.4)
+        spray(end,radial(A,size*.74,size*range(-.32,.8)),A+1.57,size,1)
+      }
+    }
+    function bough(start,angle,len,radius,lift){
       const mid=start.clone().add(radial(angle,len*.56,lift*.24))
-      const end=mid.clone().add(radial(angle+range(-.6,.6),len*.47,lift*.76))
-      const bend=n===0?.052:.017
-      limb([start,mid,end],[radius,radius*.67,radius*.2],n>1?6:3,bend,anchor)
-      if(n>0){
-        for(const s of [-1,1]) bough(s===1?mid:end,angle+s*range(.28,1.35),len*range(.43,.82),radius*.52,lift*.64,n-1,anchor+bend*(s===1?.5:1))
-      }else{
-        const twigSeed=hash(Math.round(end.x*357),Math.round(end.z*823))
-        if(near)leafyTwig(end,angle,anchor+bend)
-        reset(twigSeed)
-        for(let j=0;j<3;j++){
-          const A=angle+j*2.39
-          const size=range(2.55,4.4)
-          spray(end,radial(A,size*.74,size*range(-.32,.8)),A+1.57,size,1,anchor+bend)
-        }
+      const elbow=mid.clone().add(radial(angle+range(-.6,.6),len*.47,lift*.76))
+      // The leader and its extension share every ring at the elbow.
+      for(const sign of [-1,1]){
+        const a=angle+sign*range(.28,1.35),size=len*range(.43,.82)
+        const base=sign<0?elbow:mid
+        const knee=base.clone().add(radial(a,size*.56,lift*.15))
+        const tip=knee.clone().add(radial(a+range(-.6,.6),size*.47,lift*.49))
+        if(sign<0)limb([start,mid,elbow,knee,tip],[radius],6)
+        else limb([mid,knee,tip],[radius*.46],3)
+        crown(tip,a)
       }
     }
     const count=9
@@ -143,7 +149,7 @@ function build({i:I,j:J,lod}){
       reset(hash(Math.round(x*97)+j,Math.round(z*83)))
       const m=3+(j*3)%8
       a+=2.4
-      bough(trunk[m],a,range(1.3,3.3),width[m]*.55,range(.4,2.5),1)
+      bough(trunk[m],a,range(1.3,3.3),width[m]*.55,range(.4,2.5))
     }
     if(pos.length>210000)flush(true)
   }

@@ -1,3 +1,4 @@
+import {trails} from './trails.js'
 import * as T from 'three'
 import {foliage,surface} from './flora.js'
 import {reset} from './random.js'
@@ -37,11 +38,12 @@ resize()
 
 let drag,shot,frame,stored,elapsed=0,frames=0,time=0
 const velocity=new T.Vector3(),keys=new Set()
+const atlas=trails(camera,travel,()=>{release();velocity.setScalar(0)})
 function home(){
   travel.stop()
   velocity.setScalar(0)
   camera.position.set(0,1.52,5.65)
-  camera.rotation.set(.018,-.07,0)
+  camera.rotation.set(.018,Math.PI-.07,0)
 }
 home()
 function pose(){
@@ -124,6 +126,7 @@ $('export').onclick=()=>{
 function release(){drag=null; keys.clear()}
 window.addEventListener('blur',release)
 window.onkeydown=e=>{
+  if(atlas.open)return
   if(e.code==='Escape'&&shot){leave();return}
   if(shot||e.altKey||e.ctrlKey||e.metaKey)return
   if(e.code==='F2'){e.preventDefault();$('edit').click()}
@@ -205,7 +208,7 @@ function tick(now){
   last=now
   time+=dt
   const begin=performance.now()
-  if(!frame){
+  if(!frame&&!atlas.reading){
     if(started&&!shot&&!travel.update(dt))fly(dt)
     const dark=shot?flight(dt):0
     const stream=performance.now()
@@ -221,6 +224,7 @@ function tick(now){
     renderer.info.reset()
     const submit=performance.now()
     light.draw(renderer,scene,time,dark)
+    if(!shot)atlas.update()
     log(delta,begin,stream,submit,true)
   }else log(delta,begin,0,0,false)
   elapsed+=delta;frames++

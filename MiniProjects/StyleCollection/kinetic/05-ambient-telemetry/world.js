@@ -13,21 +13,26 @@ export function floor(x,z){
   if(b>13)return rolling+.54*Math.exp(-((sink-1.66)**2)*3)-3.6*max(0,1-(sink/1.45)**2)
   // A meandering low shelf, followed by a gradual climb to the forest.
   const u=b/shore(x,z)
-  const channel=-3.56+2.72*(1-max(0,1-min(1,u)**2)**1.65)
+  // The deepest thread wanders from side to side. Leave shelves at inside bends.
+  const offset=x-river(z)-112*round((x-river(z))/112)
+  const core=max(0,1-u*u)
+  const thread=min(1,abs(offset/shore(x,z)+core*.24*sin(z*.31+.7)))
+  const channel=-.84-(2.23+.26*cos(z*.37))*max(0,1-thread**2.6)**1.45
   const margin=max(0,b-shore(x,z))
   const rise=min(1,margin/8)
   const bar=.16*sin(.8*x+.53*z)+.07*cos(2.16*z-.7*x)+.024*sin(4*x+z)
-  let bed=channel+.29*margin+bar
+  const riffle=.11*sin(x*2.8+sin(z*.9)*2)+.06*cos(x*4.1-z*2.7)+.043*sin(x*6+z*4)
+  let bed=channel+.29*margin+bar+core*(riffle+.27*max(0,sin(z*1.27+x*.47)))
   if(b<4.5){
     const row=round(z/8)*8,rz=row+.92*sin(row*2.35)
     const rx=river(rz)+112*round((x-river(rz))/112)+1.52*cos(row*1.09)
     const mound=max(0,1-hypot(x-rx,(z-rz)*1.15)/2.15)
-    bed+=1.85*mound*mound*max(0,1-u*u)
+    bed+=max(0,-1.36-bed)*mound**1.4
   }
   return bed+(rolling-bed)*rise*rise*(3-2*rise)
 }
 export function shore(x,z){
-  return 3.62+.39*sin(.46*z+.24*x)+.32*cos(.82*x+.48*z)+.15*sin(z*1.12)
+  return 4.22+.39*sin(.46*z+.24*x)+.32*cos(.82*x+.48*z)+.15*sin(z*1.12)
 }
 export function hash(x,z){
   let n=Math.imul(x,1597334677)^Math.imul(z,3812015801)

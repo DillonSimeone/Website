@@ -44,18 +44,25 @@ export function sunlight(atlas,surface,camera,state,webgpu){
     // Let the sampler wrap continuous UVs so the mip derivatives stay local.
     const relief=texture(surface,d.yz).toVar()
     const fine=texture(surface,d.yz.mul(vec2(5,4))).toVar()
-    const ridges=relief.r.mul(fine.r.add(.48))
-    const moss=smoothstep(.52,.72,relief.g.add(fine.g.mul(.2)).sub(smoothstep(.15,2,d.z).mul(.19)))
-    const bark=mix(vec3(.92,.71,.54).mul(ridges),vec3(.41,.64,.13).mul(fine.b.add(.12)),moss)
+    // Continuous bark coordinates across separate trunk and fork meshes.
+    const wood=texture(surface,vec2(p.x.mul(.74).add(p.z.mul(.51)),p.y.mul(.51))).rgb
+    const knots=texture(surface,vec2(p.z.mul(2.7).sub(p.x.mul(1.8)),p.y.mul(1.63))).rgb
+    const ridges=wood.r.mul(knots.r.add(.48)).mul(relief.r.mul(.18).add(.91))
+    const moss=smoothstep(.52,.72,wood.g.add(knots.g.mul(.2)).sub(smoothstep(.15,3,p.y).mul(.19)))
+    const bark=mix(vec3(.92,.71,.54).mul(ridges),vec3(.41,.64,.13).mul(knots.b.add(.12)),moss)
     const soil=relief.b.mul(.82).add(fine.b.mul(.88))
-    const ground=col.mul(d.x.lessThan(-1.5).select(vec3(soil),
+    const cobble=d.x.lessThan(-2.5).and(d.x.greaterThan(-3.5))
+    const mineral=texture(gravel,p.xz.add(p.y.mul(.41)).mul(.06)).rgb
+    const ground=col.mul(d.x.lessThan(-1.5).select(cobble.select(mineral.mul(.35).add(.73),vec3(soil)),
       d.x.lessThan(-.5).select(bark,leaf.select(sample.rgb,vec3(1)))))
     const gravelUV=p.xz.add(relief.gb.mul(.043))
     const fineStone=texture(gravel,gravelUV.mul(.27)).rgb
     const coarseStone=texture(gravel,vec2(gravelUV.y,gravelUV.x.negate()).mul(.156)).rgb
-    const deposit=mix(fineStone,coarseStone,smoothstep(.32,.69,relief.g))
+    const shingle=mix(fineStone,coarseStone,smoothstep(.34,.61,relief.g))
+    const silt=vec3(.58,.43,.28).mul(fine.b.mul(.48).add(.61))
+    const deposit=mix(shingle,silt,smoothstep(.59,.88,relief.b.add(fine.g.mul(.16))).mul(.82))
     const wet=smoothstep(-.86,-.44,p.y.add(fine.g.mul(.17)))
-    const base=mix(ground,deposit.mul(wet.mul(.46).add(.57)),smoothstep(.0,.96,d.x.negate().sub(4)))
+    const base=mix(ground,deposit.mul(wet.mul(.31).add(.72)),smoothstep(.0,.96,d.x.negate().sub(4)))
     const light=shadow(p,true).mul(.78).add(.045)
     const radius=length(d.yz).div(max(.001,d.w))
     grain.and(p.y.lessThan(level).or(radius.greaterThan(props.dust.mul(.83).mul(sin(p.x.add(clock)).mul(.22).add(.78))))).discard()
@@ -63,7 +70,9 @@ export function sunlight(atlas,surface,camera,state,webgpu){
     const shade=vec3(.17,.34,.45).add(direct)
     const back=max(0,dot(normalize(p.sub(eye)),sun)).pow(4)
     const through=leaf.select(vec3(.47,.39,.08).mul(back).mul(light.add(.055)),vec3(0))
-    const color=base.mul(shade.add(through)).mul(d.x.lessThan(-2.5).and(d.x.greaterThan(-3.5)).select(vec3(.7,.86,1.08),vec3(1))).mul(mix(vec3(1),vec3(.11,.18,.33),night))
+    // Diffuse skylight scattered back up through the shallow water.
+    const bounce=vec3(.6,.6,.44).mul(float(1).sub(smoothstep(-1.45,level,p.y)))
+    const color=base.mul(shade.add(through).add(bounce)).mul(cobble.select(vec3(.95,.92,.88),vec3(1))).mul(mix(vec3(1),vec3(.11,.18,.33),night))
     return vec4(grain.select(vec3(1,.85,.43).mul(light.add(.48)).mul(float(1.6).sub(radius)),color),length(p.sub(eye)).div(90))
   })()
 
@@ -103,13 +112,16 @@ export function sunlight(atlas,surface,camera,state,webgpu){
     const grid=ray.xz.div(max(.15,ray.y)).mul(125)
     const stars=smoothstep(.95,1,hash(grid.floor())).mul(float(1).sub(smoothstep(0,.145,length(fract(grid).sub(.5)))))
     final.addAssign(vec3(stars.mul(night).mul(smoothstep(70,80,depth))))
-    river.compose(final,ray,depth,distant,day,props.rays)
     // Fade the whole frame before crossing. Both ends share this mist colour.
     const border=v=>max(abs(v.x),abs(v.z))
     const horizon=smoothstep(edge-7,edge+8,border(eye.add(ray.mul(depth))))
     const veil=smoothstep(edge-10,edge-2,border(eye))
     const mist=mix(vec3(.45,.55,.56),vec3(.73,.68,.58),face.pow(4))
-    final.assign(mix(final,mist,max(horizon,veil).mul(day)))
+    // Distant woodland fog belongs behind the water. Only the crossing
+    // veil itself should cover reflections and the underwater volume.
+    final.assign(mix(final,mist,horizon.mul(day)))
+    river.compose(final,ray,depth,distant,day,props.rays)
+    final.assign(mix(final,mist,veil.mul(day)))
     const vignette=float(1).sub(dot(screen,screen).mul(.143))
     const image=final.mul(vec3(props.warmth.mul(.14).add(1),1,props.warmth.mul(-.15).add(1)))
     const graded=image.mul(props.exposure).mul(vignette)

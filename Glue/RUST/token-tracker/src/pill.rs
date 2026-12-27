@@ -110,6 +110,16 @@ unsafe fn place(hwnd: HWND) {
             H,
             SWP_NOACTIVATE | SWP_SHOWWINDOW,
         );
+    } else {
+        SetWindowPos(
+            hwnd,
+            HWND_TOPMOST,
+            0,
+            0,
+            0,
+            0,
+            SWP_NOMOVE | SWP_NOSIZE | SWP_NOACTIVATE,
+        );
     }
     let mut mouse: POINT = std::mem::zeroed();
     GetCursorPos(&mut mouse);

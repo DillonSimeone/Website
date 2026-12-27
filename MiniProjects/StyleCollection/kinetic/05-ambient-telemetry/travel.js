@@ -8,9 +8,9 @@ const angle=(from,to,t)=>from+atan2(sin(to-from),cos(to-from))*t
 function destination(name){
   switch(name){
     case 'river':return [new Vector3(river(4),.57,4),-.24,0,12]
-    case 'dive':return [new Vector3(river(3)-.48,-2.16,3),-.17,.48,17]
+    case 'dive':return [new Vector3(river(3)-.48,-2.16,3),-.39,.36,17]
     case 'burrow':return [new Vector3(-12,Math.max(floor(-12,-9.1)+2.35,.57),-9.1),-1.03,0,-13]
-    default:return [new Vector3(0,1.52,5.65),.018,-.07,9]
+    default:return [new Vector3(0,1.52,5.65),.018,PI-.07,9]
   }
 }
 
@@ -41,11 +41,11 @@ function route(start,end){
 
 export function director(camera,state){
   let trip=null
-  function go(name){
-    const [end,pitch,yaw,pulse]=destination(name)
+  function go(name,arrive){
+    const [end,pitch,yaw,pulse]=Array.isArray(name)?name:destination(name)
     const path=route(camera.position.clone(),end)
     const distance=path.getLength()
-    trip={path,pitch,yaw,pulse,elapsed:0,initial:camera.rotation.clone(),
+    trip={arrive,path,pitch,yaw,pulse,elapsed:0,initial:camera.rotation.clone(),
       duration:clamp(1.8+distance*.074,2.15,6),distance}
   }
   function stop(){
@@ -73,7 +73,11 @@ export function director(camera,state){
     const rise=sin(PI*smoothstep(t,0,.84))
     const rebound=sin(PI*smoothstep(t,.65,1))
     state.travelSun=clamp(state.elevation+pulse*(rise-.18*rebound),3,85)
-    if(t===1)stop()
+    if(t===1){
+      const done=trip.arrive
+      stop()
+      done?.()
+    }
     return true
   }
   return {go,update,stop}
