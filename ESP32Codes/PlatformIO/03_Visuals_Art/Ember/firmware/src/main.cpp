@@ -1453,19 +1453,17 @@ static void IRAM_ATTR ws2812_rmt_adapter(const void* src, rmt_item32_t* dest,
 #endif
 static bool g_stripIsBlack = false;
 
-// ─── Brownout Auto-Throttle (NVS-persisted safe brightness ceiling) ──────────
+// ─── Brownout Lockout + Onboard Blue LED Status (GPIO 8, active LOW) ────────
 static Preferences g_pwrPrefs;
-static int         g_maxSafeBright   = 255;
-static uint32_t    g_brownoutCount   = 0;
-static bool        g_pwrTesting      = false;
-static uint32_t    g_rampStartMs     = 0;
-static bool        g_bootRampActive  = true;
-static int         g_lastResetReason = 0;
+static uint32_t    g_brownoutCount    = 0;
+static bool        g_brownoutLockout  = false;
+static uint32_t    g_bootMs           = 0;
+static bool        g_brownoutCleared  = false;
+static int         g_lastResetReason  = 0;
 
-static constexpr uint32_t kPwrRampMs     = 1000;
-static constexpr uint32_t kPwrHoldMs     = 5000;
-static constexpr int      kPwrStepBright = 13; // ~5% of 255
-static constexpr int      kPwrMinBright  = 13; // ~5% floor
+static constexpr int      kStatusLedPin          = 8;
+static constexpr uint32_t kBrownoutLockThreshold = 2;
+static constexpr uint32_t kBrownoutClearMs       = 10000;
 
 static const char* resetReasonLabel(int r) {
     switch (r) {
@@ -1484,75 +1482,141 @@ static const char* resetReasonLabel(int r) {
     }
 }
 
+static bool statusLedAvailable() {
+#ifdef EMBER_C6
+    return false;
+#else
+    return settings.pixelPin != kStatusLedPin &&
+           settings.mirrorA != kStatusLedPin &&
+           settings.mirrorB != kStatusLedPin &&
+           settings.micBCLK != kStatusLedPin &&
+           settings.micWS != kStatusLedPin &&
+           settings.micData != kStatusLedPin &&
+           settings.micSel != kStatusLedPin &&
+           settings.micGndPin != kStatusLedPin;
+#endif
+}
+
+static void setStatusLedLevel(uint8_t level) {
+    if (!statusLedAvailable()) return;
+    // ESP32-C3 onboard blue LED is active LOW (0 = full bright, 255 = off).
+    analogWrite(kStatusLedPin, 255 - level);
+}
+
 static void initBrownoutGuard() {
     g_lastResetReason = (int)esp_reset_reason();
+    g_bootMs = millis();
     if (!g_pwrPrefs.begin("ember_pwr", false)) {
         Serial.println("[pwr] NVS open failed");
         return;
     }
-    g_maxSafeBright = constrain(g_pwrPrefs.getInt("maxBright", 255), kPwrMinBright, 255);
     g_brownoutCount = g_pwrPrefs.getUInt("brownouts", 0);
-    bool wasTesting = g_pwrPrefs.getBool("testing", false);
-    int lastAttempt = constrain(g_pwrPrefs.getInt("lastTry", g_maxSafeBright), kPwrMinBright, 255);
 
-    // Trigger step-down on explicit brownout, or a hard power collapse during the stability window.
-    bool collapsed = (g_lastResetReason == ESP_RST_BROWNOUT) ||
-                     (wasTesting && g_lastResetReason == ESP_RST_POWERON);
-    if (collapsed) {
-        int nextMax = max(kPwrMinBright, lastAttempt - kPwrStepBright);
+    if (g_lastResetReason == ESP_RST_BROWNOUT) {
         g_brownoutCount++;
-        g_maxSafeBright = nextMax;
-        g_pwrPrefs.putInt("maxBright", g_maxSafeBright);
         g_pwrPrefs.putUInt("brownouts", g_brownoutCount);
-        g_pwrPrefs.putBool("testing", false);
-        Serial.printf("[pwr] brownout detected (%s)! Stepping maxBright %d -> %d (%d%%) total=%lu\n",
-                      resetReasonLabel(g_lastResetReason),
-                      lastAttempt, g_maxSafeBright,
-                      (g_maxSafeBright * 100) / 255,
-                      (unsigned long)g_brownoutCount);
+        g_brownoutLockout = (g_brownoutCount >= kBrownoutLockThreshold);
+        Serial.printf("[pwr] brownout detected! count=%lu lockout=%d\n",
+                      (unsigned long)g_brownoutCount, g_brownoutLockout ? 1 : 0);
     } else {
-        g_pwrPrefs.putBool("testing", false);
-        Serial.printf("[pwr] reset=%s maxBright=%d (%d%%) brownouts=%lu\n",
-                      resetReasonLabel(g_lastResetReason),
-                      g_maxSafeBright,
-                      (g_maxSafeBright * 100) / 255,
-                      (unsigned long)g_brownoutCount);
+        // Clean power cycle / manual reset clears lockout automatically so unplugging
+        // and moving to good power restores normal operation without manual API resets.
+        g_brownoutLockout = false;
+        g_brownoutCount = 0;
+        g_pwrPrefs.putUInt("brownouts", 0);
+        g_pwrPrefs.putBool("lockout", false);
+        Serial.printf("[pwr] reset=%s (clean boot, lockout cleared)\n",
+                      resetReasonLabel(g_lastResetReason));
+    }
+
+    if (statusLedAvailable()) {
+        pinMode(kStatusLedPin, OUTPUT);
+        setStatusLedLevel(0);
     }
 }
 
 static void startBrownoutRamp() {
-    g_rampStartMs = millis();
-    g_bootRampActive = true;
-    int target = min((int)constrain(settings.brightness, 0, 255), g_maxSafeBright);
-    if (target > 0) {
-        g_pwrTesting = true;
-        g_pwrPrefs.putBool("testing", true);
-        g_pwrPrefs.putInt("lastTry", target);
-        Serial.printf("[pwr] soft-ramping 0 -> %d (%d%%) over %lums\n",
-                      target, (target * 100) / 255, (unsigned long)kPwrRampMs);
+    g_bootMs = millis();
+    g_brownoutCleared = false;
+    if (g_brownoutLockout) {
+        Serial.println("[pwr] BROWNOUT LOCKOUT active: LED strip forced OFF, onboard LED signaling BROWN OUT");
     }
 }
 
 static void resetBrownoutGuard() {
-    g_maxSafeBright = 255;
     g_brownoutCount = 0;
-    g_pwrTesting = false;
-    g_pwrPrefs.putInt("maxBright", 255);
+    g_brownoutLockout = false;
+    g_brownoutCleared = true;
     g_pwrPrefs.putUInt("brownouts", 0);
-    g_pwrPrefs.putBool("testing", false);
-    g_pwrPrefs.putInt("lastTry", 255);
-    Serial.println("[pwr] learned power cap reset to 255 (100%)");
+    g_pwrPrefs.putBool("lockout", false);
+    setStatusLedLevel(0);
+    Serial.println("[pwr] brownout lockout cleared");
+}
+
+struct LedStep { uint16_t ms; uint8_t startLvl; uint8_t endLvl; };
+
+static uint8_t sampleBrownoutLedPattern(uint32_t tMs) {
+    // Pattern: pulse -> flick flick flick -> fade -> Morse "BROWN OUT" -> pause
+    static const LedStep kSeq[] = {
+        // Pulse
+        { 300,   0, 255 }, { 300, 255,   0 },
+        { 220,   0,   0 },
+        // Flick flick flick
+        {  55, 255, 255 }, {  65,   0,   0 },
+        {  55, 255, 255 }, {  65,   0,   0 },
+        {  55, 255, 255 }, { 140,   0,   0 },
+        // Fade
+        {  80,   0, 255 }, { 700, 255,   0 },
+        { 300,   0,   0 },
+        // Morse "BROWN OUT" (unit = 110ms)
+        // B: -...
+        { 330, 255, 255 }, { 110, 0, 0 }, { 110, 255, 255 }, { 110, 0, 0 },
+        { 110, 255, 255 }, { 110, 0, 0 }, { 110, 255, 255 }, { 330, 0, 0 },
+        // R: .-.
+        { 110, 255, 255 }, { 110, 0, 0 }, { 330, 255, 255 }, { 110, 0, 0 },
+        { 110, 255, 255 }, { 330, 0, 0 },
+        // O: ---
+        { 330, 255, 255 }, { 110, 0, 0 }, { 330, 255, 255 }, { 110, 0, 0 },
+        { 330, 255, 255 }, { 330, 0, 0 },
+        // W: .--
+        { 110, 255, 255 }, { 110, 0, 0 }, { 330, 255, 255 }, { 110, 0, 0 },
+        { 330, 255, 255 }, { 330, 0, 0 },
+        // N: -. (followed by word gap)
+        { 330, 255, 255 }, { 110, 0, 0 }, { 110, 255, 255 }, { 770, 0, 0 },
+        // O: ---
+        { 330, 255, 255 }, { 110, 0, 0 }, { 330, 255, 255 }, { 110, 0, 0 },
+        { 330, 255, 255 }, { 330, 0, 0 },
+        // U: ..-
+        { 110, 255, 255 }, { 110, 0, 0 }, { 110, 255, 255 }, { 110, 0, 0 },
+        { 330, 255, 255 }, { 330, 0, 0 },
+        // T: -
+        { 330, 255, 255 }, { 700, 0, 0 },
+    };
+    static uint32_t totalMs = 0;
+    if (totalMs == 0) {
+        for (const auto& st : kSeq) totalMs += st.ms;
+    }
+    uint32_t pos = tMs % totalMs;
+    for (const auto& st : kSeq) {
+        if (pos < st.ms) {
+            if (st.startLvl == st.endLvl) return st.startLvl;
+            return (uint8_t)(st.startLvl + ((int)st.endLvl - (int)st.startLvl) * (int)pos / (int)st.ms);
+        }
+        pos -= st.ms;
+    }
+    return 0;
 }
 
 static void serviceBrownoutGuard(unsigned long now) {
-    if (!g_pwrTesting) return;
-    if ((uint32_t)(now - g_rampStartMs) >= (kPwrRampMs + kPwrHoldMs)) {
-        g_pwrTesting = false;
-        g_pwrPrefs.putBool("testing", false);
-        Serial.printf("[pwr] stable at maxBright=%d (%d%%), brownouts=%lu\n",
-                      g_maxSafeBright,
-                      (g_maxSafeBright * 100) / 255,
-                      (unsigned long)g_brownoutCount);
+    if (g_brownoutLockout) {
+        setStatusLedLevel(sampleBrownoutLedPattern((uint32_t)(now - g_bootMs)));
+        return;
+    }
+    if (!g_brownoutCleared && g_brownoutCount > 0 && (uint32_t)(now - g_bootMs) >= kBrownoutClearMs) {
+        g_brownoutCount = 0;
+        g_brownoutCleared = true;
+        g_pwrPrefs.putUInt("brownouts", 0);
+        Serial.println("[pwr] stable boot: brownout counter cleared");
     }
 }
 
@@ -1560,17 +1624,7 @@ static uint32_t ledFrames = 0;
 static void showStrip(bool forceSend = false, int countOverride = -1) {
     if (!g_rmtInited) return;
     const int n = constrain((countOverride > 0) ? countOverride : settings.pixelCount, 1, MAX_PIXELS);
-    uint32_t scale = (uint32_t)min(constrain(settings.brightness, 0, 255), g_maxSafeBright);
-    if (g_bootRampActive) {
-        uint32_t elapsed = millis() - g_rampStartMs;
-        if (g_rampStartMs == 0) {
-            scale = 0; // Keep LEDs dark until setup() completes
-        } else if (elapsed < kPwrRampMs) {
-            scale = (scale * elapsed) / kPwrRampMs;
-        } else {
-            g_bootRampActive = false;
-        }
-    }
+    uint32_t scale = g_brownoutLockout ? 0 : (uint32_t)constrain(settings.brightness, 0, 255);
 
     uint32_t rawSum = 0;
     if (scale > 0) {
@@ -3164,13 +3218,13 @@ static void startPortal() {
         doc["apMode"]       = g_apMode;
         doc["localControl"] = settings.localControl;
         doc["powerCap"]     = settings.powerCap;
-        doc["bright"]       = settings.brightness;
-        doc["maxBright"]    = g_maxSafeBright;
-        doc["maxBrightPct"] = (g_maxSafeBright * 100 + 127) / 255;
-        doc["brownouts"]    = g_brownoutCount;
-        doc["resetReason"]  = resetReasonLabel(g_lastResetReason);
-        doc["pwrTesting"]   = g_pwrTesting;
-        doc["count"]        = settings.pixelCount;
+        doc["bright"]          = settings.brightness;
+        doc["brownoutLockout"] = g_brownoutLockout;
+        doc["maxBright"]       = g_brownoutLockout ? 0 : 255;
+        doc["maxBrightPct"]    = g_brownoutLockout ? 0 : 100;
+        doc["brownouts"]       = g_brownoutCount;
+        doc["resetReason"]     = resetReasonLabel(g_lastResetReason);
+        doc["count"]           = settings.pixelCount;
         if (g_stateMu) xSemaphoreTake(g_stateMu, portMAX_DELAY);
         doc["name"]         = g_currentName;
         if (g_stateMu) xSemaphoreGive(g_stateMu);
@@ -3320,13 +3374,14 @@ static void startPortal() {
             }
         }
         JsonDocument doc;
-        doc["ok"]           = true;
-        doc["bright"]       = settings.brightness;
-        doc["maxBright"]    = g_maxSafeBright;
-        doc["maxBrightPct"] = (g_maxSafeBright * 100 + 127) / 255;
-        doc["brownouts"]    = g_brownoutCount;
-        doc["count"]        = settings.pixelCount;
-        doc["powerCap"]     = settings.powerCap;
+        doc["ok"]              = true;
+        doc["bright"]          = settings.brightness;
+        doc["brownoutLockout"] = g_brownoutLockout;
+        doc["maxBright"]       = g_brownoutLockout ? 0 : 255;
+        doc["maxBrightPct"]    = g_brownoutLockout ? 0 : 100;
+        doc["brownouts"]       = g_brownoutCount;
+        doc["count"]           = settings.pixelCount;
+        doc["powerCap"]        = settings.powerCap;
         String out;
         serializeJson(doc, out);
         AsyncWebServerResponse* resp = r->beginResponse(200, "application/json", out);

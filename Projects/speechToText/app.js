@@ -1772,12 +1772,7 @@
     });
   }
 
-  wireZipButton("vcBtnZip", "vcZipStatus", "RustyVoiceCloner.zip", [
-    { url: "../../Glue/RUST/RustyVoiceCloner/RustyVoiceCloner.exe", zipPath: "RustyVoiceCloner/RustyVoiceCloner.exe" },
-    { url: "../../Glue/RUST/RustyVoiceCloner/openvoice_worker/Setup.bat", zipPath: "RustyVoiceCloner/openvoice_worker/Setup.bat" },
-    { url: "../../Glue/RUST/RustyVoiceCloner/openvoice_worker/Setup.ps1", zipPath: "RustyVoiceCloner/openvoice_worker/Setup.ps1" },
-    { url: "../../Glue/RUST/RustyVoiceCloner/openvoice_worker/worker.py", zipPath: "RustyVoiceCloner/openvoice_worker/worker.py" },
-  ]);
+  // RustyVoiceCloner.zip is now served directly from GitHub Releases in index.html.
 
   // Section 08: Going Beyond (Vibe Showcase chapter jump buttons)
   const vibeAudio = document.getElementById("vibeShowcaseAudio");

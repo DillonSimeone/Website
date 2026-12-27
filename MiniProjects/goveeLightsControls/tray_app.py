@@ -997,24 +997,7 @@ class EmberCard(tk.Frame):
             command=self._apply_pixel_count
         ).pack(side="left")
 
-        self.power_cap_var = tk.BooleanVar(value=self.dev.power_cap)
-        tk.Checkbutton(
-            px_frame,
-            text="Power cap",
-            variable=self.power_cap_var,
-            command=self._toggle_power_cap,
-            bg=BG_CARD,
-            fg=TEXT_SECONDARY,
-            selectcolor=BG_DARK,
-            activebackground=BG_CARD,
-            activeforeground=TEXT_PRIMARY,
-            font=("Segoe UI", 8),
-            bd=0,
-            highlightthickness=0,
-            cursor="hand2"
-        ).pack(side="right")
-
-        # Power Guard / Brownout Status Row
+        # Brownout Status Row
         pwr_frame = tk.Frame(self, bg=BG_CARD)
         pwr_frame.pack(fill="x", pady=(2, 0))
 
@@ -1029,7 +1012,7 @@ class EmberCard(tk.Frame):
 
         self.pwr_reset_btn = tk.Button(
             pwr_frame,
-            text="Reset cap",
+            text="Clear alert",
             font=("Segoe UI", 7),
             bg=BORDER_COLOR,
             fg=TEXT_PRIMARY,
@@ -1115,35 +1098,30 @@ class EmberCard(tk.Frame):
         self.update_state_ui()
         self.status_callback(f"Ember {self.dev.name}: {count} pixels")
 
-    def _toggle_power_cap(self):
-        enabled = bool(self.power_cap_var.get())
-        self.manager.set_power_cap(self.dev.ip, enabled)
-        self.status_callback(f"Ember {self.dev.name} power cap: {'ON (450mA)' if enabled else 'OFF (uncapped)'}")
-
     def _reset_power_limit(self):
         self.manager.reset_power_limit(self.dev.ip)
         self._update_power_guard_ui()
-        self.status_callback(f"Ember {self.dev.name}: learned power limit reset to 100%")
+        self.status_callback(f"Ember {self.dev.name}: brownout alert cleared")
 
     def _update_power_guard_ui(self):
         parts = []
         if not self.dev.is_online:
             parts.append("Offline")
-        if self.dev.max_bright_pct < 100:
-            parts.append(f"Safe max: {self.dev.max_bright_pct}%")
-        else:
-            parts.append("Safe max: 100%")
-        if self.dev.brownouts > 0:
+        if self.dev.brownout_lockout:
+            parts.append("BROWNOUT LOCKOUT (LEDs off)")
+        elif self.dev.brownouts > 0:
             s = "s" if self.dev.brownouts != 1 else ""
             parts.append(f"{self.dev.brownouts} brownout{s}")
+        else:
+            parts.append("Power OK")
         if self.dev.reset_reason:
             parts.append(f"last: {self.dev.reset_reason}")
-        warn = (not self.dev.is_online) or (self.dev.max_bright_pct < 100) or (self.dev.brownouts > 0)
+        warn = (not self.dev.is_online) or self.dev.brownout_lockout or (self.dev.brownouts > 0)
         self.pwr_status_label.configure(
             text=" | ".join(parts),
             fg=ACCENT_YELLOW if warn else TEXT_MUTED
         )
-        if self.dev.max_bright_pct < 100 or self.dev.brownouts > 0:
+        if self.dev.brownout_lockout or self.dev.brownouts > 0:
             self.pwr_reset_btn.pack(side="right")
         else:
             self.pwr_reset_btn.pack_forget()
@@ -1151,7 +1129,6 @@ class EmberCard(tk.Frame):
     def update_state_ui(self):
         self.brightness_var.set(self.dev.brightness)
         self.bright_val_label.configure(text=f"{self.dev.brightness}%")
-        self.power_cap_var.set(self.dev.power_cap)
         self._update_power_guard_ui()
         px_info = f" ({self.dev.count} px)" if self.dev.count else ""
         self.sub_label.configure(text=f"Ember • {self.dev.ip}{px_info}")

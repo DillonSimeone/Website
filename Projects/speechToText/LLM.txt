@@ -8,8 +8,10 @@
 
 ## Downloads
 - GitHub Repository: https://github.com/DillonSimeone/Speech-Bridge
-- Latest Release Zip: https://github.com/DillonSimeone/Speech-Bridge/releases/latest/download/SpeechBridge.zip (contains speech-bridge.exe, speech-bench.exe, Setup.bat, setup.ps1, README.md, hotwords.txt)
-- Latest Release Notes: https://github.com/DillonSimeone/Speech-Bridge/releases/latest
+- Latest SpeechBridge.zip: https://github.com/DillonSimeone/Speech-Bridge/releases/latest/download/SpeechBridge.zip (contains speech-bridge.exe, speech-bench.exe, Setup.bat, setup.ps1, README.md, hotwords.txt)
+- Latest RustyVoiceCloner.zip: https://github.com/DillonSimeone/Speech-Bridge/releases/latest/download/RustyVoiceCloner.zip (contains RustyVoiceCloner.exe + openvoice_worker/)
+- Latest ESP32-Mic-Hub.zip: https://github.com/DillonSimeone/Speech-Bridge/releases/latest/download/ESP32-Mic-Hub.zip (contains esp32-mic-hub.exe, prebuilt firmware/*.bin, esp32c3_ble_mic/ PlatformIO source, and SetUp.bat)
+- Latest Release Notes: https://github.com/DillonSimeone/Speech-Bridge/releases/tag/latest
 
 ## Troubleshooting Notes
 - RTX 40-series GPUs: Parakeet FP16 on CUDA can return blank text; Setup.bat auto-selects the INT8 model on RTX 40xx cards.
