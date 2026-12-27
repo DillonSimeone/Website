@@ -1,0 +1,282 @@
+% !TEX program = xelatex
+% Paper 1: Deaf-Led HCI & Accessibility (ACM sigconf format)
+% Ready for collaborative editing on Murfy / Overleaf.
+% To hide collaborator TODO callouts for camera-ready submission, change \showtodostrue to \showtodosfalse.
+\documentclass[sigconf,nonacm]{acmart}
+
+\usepackage{booktabs}
+\usepackage{xcolor}
+\usepackage{tikz}
+\usetikzlibrary{arrows.meta,positioning,shapes.geometric,fit,backgrounds}
+\emergencystretch=1.5em
+
+% --- Toggleable Collaborator TODO Macro ---
+\newif\ifshowtodos
+\showtodostrue % Flip to \showtodosfalse before final submission
+
+\definecolor{todobg}{RGB}{255,248,225}
+\definecolor{todoborder}{RGB}{217,119,6}
+\definecolor{accentcyan}{RGB}{0,130,150}
+\definecolor{accentgreen}{RGB}{22,128,61}
+\definecolor{accentpurple}{RGB}{109,40,217}
+\definecolor{accentamber}{RGB}{180,83,9}
+
+\newcommand{\collabtodo}[1]{%
+  \ifshowtodos
+    \par\vspace{4pt}\noindent
+    \fcolorbox{todoborder}{todobg}{%
+      \begin{minipage}{\dimexpr\linewidth-2\fboxsep-2\fboxrule\relax}
+        \footnotesize\textbf{\textcolor{todoborder}{[Collaborator TODO]:}} #1
+      \end{minipage}%
+    }\par\vspace{4pt}%
+  \fi
+}
+
+\begin{document}
+
+\title[Speech Bridge: Offline Bidirectional Communication for DHH Daily Life]{Speech Bridge: Deaf-Led Design of an Offline, Bidirectional Communication Bridge for Noisy Social Spaces}
+
+\author{Dillon Simeone}
+\email{dillonsimeone@gmail.com}
+\affiliation{%
+  \institution{CymaSpace}
+  \city{Portland}
+  \state{Oregon}
+  \country{USA}
+}
+
+\author{[Co-Author Placeholder 1]}
+\email{coauthor1@institution.edu}
+\affiliation{%
+  \institution{[Collaborator Institution]}
+  \city{[City]}
+  \country{[Country]}
+}
+
+\author{[Co-Author Placeholder 2]}
+\email{coauthor2@institution.edu}
+\affiliation{%
+  \institution{[Collaborator Institution]}
+  \city{[City]}
+  \country{[Country]}
+}
+
+\renewcommand{\shortauthors}{Simeone et al.}
+
+\begin{abstract}
+Automatic Speech Recognition (ASR) captioning apps and Text-to-Speech (TTS) Augmentative and Alternative Communication (AAC) tools are routinely built as separate, cloud-dependent utilities optimized for quiet rooms. For d/Deaf, Hard-of-Hearing (DHH), and non-speaking individuals navigating cafes, restaurants, bars, and multi-speaker group tables, these tools frequently collapse: background babble degrades transcripts, caption flicker increases reading fatigue, cloud latency disrupts conversational turn-taking, and outbound TTS triggers self-captioning feedback loops while stripping away vocal personality. We present \textbf{Speech Bridge}, a 100\% offline, bidirectional desktop communication bridge conceived, engineered, and iterated through Deaf-led autobiographical design. Running entirely on a consumer laptop GPU with zero cloud telemetry, Speech Bridge unifies low-flicker \texttt{LocalAgreement-2} live captions, real-time acoustic signal-to-noise transparency (\texttt{CLEAR}, \texttt{NOISY}, \texttt{DROWNED}, \texttt{CLIP!}), color-coded multi-speaker cards, and an echo-gated, pause-aware outbound TTS system featuring local LLM-directed expressive vocal personas. We articulate five first-person design requirements grounded in lived Deaf experience, detail the bidirectional interaction architecture, report system-level noisy-room evaluation down to $-5$\,dB Signal-to-Noise Ratio (SNR), and outline a collaborative multi-participant evaluation protocol for mixed-hearing social settings.
+\end{abstract}
+
+\begin{CCSXML}
+<ccs2012>
+   <concept>
+       <concept_id>10003120.10011738.10011776</concept_id>
+       <concept_desc>Human-centered computing~Accessibility systems and tools</concept_desc>
+       <concept_significance>500</concept_significance>
+   </concept>
+   <concept>
+       <concept_id>10003120.10011738.10011774</concept_id>
+       <concept_desc>Human-centered computing~Accessibility design and evaluation methods</concept_desc>
+       <concept_significance>500</concept_significance>
+   </concept>
+   <concept>
+       <concept_id>10003120.10003121.10003129</concept_id>
+       <concept_desc>Human-centered computing~Interactive systems and tools</concept_desc>
+       <concept_significance>300</concept_significance>
+   </concept>
+</ccs2012>
+\end{CCSXML}
+
+\ccsdesc[500]{Human-centered computing~Accessibility systems and tools}
+\ccsdesc[500]{Human-centered computing~Accessibility design and evaluation methods}
+\ccsdesc[300]{Human-centered computing~Interactive systems and tools}
+
+\keywords{Deaf and Hard of Hearing, live captioning, AAC, bidirectional communication, offline AI, Deaf-led design, sonic agency}
+
+\maketitle
+
+\section{Introduction}
+Everyday social spaces (cafes, restaurants, bars, studio rehearsals, and group dinner tables) remain among the most acoustically hostile environments for d/Deaf, Hard-of-Hearing (DHH), and non-speaking individuals~\cite{mcdonnell2021social,jain2019autoethnography}. Although mobile live-captioning apps and operating-system accessibility features (e.g., Windows 11 Live Captions) have expanded access to spoken English in quiet one-on-one rooms, they systematically break down in precisely the noisy, overlapping, multi-speaker environments where communication access is most needed.
+
+Three structural gaps characterize today's mainstream captioning and Augmentative and Alternative Communication (AAC) landscape:
+\begin{enumerate}
+    \item \textbf{One-Way Silos Instead of Bidirectional Conversation:} Captioners treat DHH users solely as passive \emph{receivers} of speech, while AAC/TTS apps treat speaking output as an isolated task. Running both side by side without tight acoustic coordination causes the microphone to capture the user's own synthesized voice, polluting the caption transcript with self-echo and interrupting hearing partners mid-sentence.
+    \item \textbf{Acoustic Opacity and Cognitive Fatigue:} When captions suddenly garble in a noisy cafe, a Deaf user cannot hear whether the cause is background music, clipping microphone gain, a distant speaker, or an ASR recognition error~\cite{berke2017caption}. Compounding this opacity, high caption lag, erratic visual updates, and continuous text scanning impose substantial cognitive load~\cite{kushalnagar2014captions}.
+    \item \textbf{Cloud Dependency and Flat Vocal Identity:} Most high-accuracy captioners stream intimate conversations to remote servers, failing completely in venues with poor Wi-Fi and raising serious privacy concerns for medical, workplace, and personal dialogue. Meanwhile, local offline TTS voices typically deliver flat, monotone prosody that strips away humor, deadpan timing, and expressive agency~\cite{kane2017aac}.
+\end{enumerate}
+
+Building on our prior Deaf-led design practice in \emph{Sonic Agency}~\cite{cavdir2025sonic} and \emph{GestoLumina}~\cite{hergert2024gestolumina}, we present \textbf{Speech Bridge}: a 100\% offline, low-latency, two-way Speech-to-Text (STT) and Text-to-Speech (TTS) desktop bridge designed and engineered by a Deaf technologist for real-world noisy conversations. Speech Bridge runs natively on a standard consumer laptop GPU (NVIDIA RTX 3050 6\,GB) with zero cloud calls, combining:
+\begin{itemize}
+    \item \textbf{Acoustic Transparency HUD:} A 24-band real-time Goertzel spectrum paired with live SNR telemetry (\texttt{QUIET}, \texttt{CLEAR}, \texttt{NOISY}, \texttt{DROWNED}, \texttt{CLIP!}, \texttt{TTS GATE}) so Deaf users can visually diagnose room acoustics and microphone placement without hearing the room.
+    \item \textbf{Low-Flicker Caption Ergonomics:} Monotonic prefix locking via \texttt{LocalAgreement-2}~\cite{machacek2023turning} that visually separates locked text (high-contrast bright foreground) from tentative trailing words (dimmed draft), paired with color-coded speaker cards (\texttt{[SPK 1..N]}) and instant font zoom (\texttt{Ctrl+/-}).
+    \item \textbf{Conversational Turn-Taking \& Expressive Offline TTS:} Lock-free speech-activity tracking that lets outbound TTS wait for a natural conversational pause, a 320\,ms reverb-tail \texttt{TtsEchoGate} that eliminates self-captioning feedback loops, karaoke-style live spoken-word highlighting (\texttt{TtsWordTracker}), and local LLM-directed vocal personas (\emph{Mad Scientist}, \emph{Deadpan Dry}, \emph{Warm \& Friendly}, \emph{Hype Storytelling}, \emph{Calm \& Serious}) plus cloned-voice support.
+    \item \textbf{User-Controlled Acoustic Adaptation:} Single-click cycling between pure phase-coherent neural denoisers (\texttt{OFF}, \texttt{GTCRN}, \texttt{DPDF8}, \texttt{VOXLOCK}), customizable \texttt{hotwords.txt} domain glossaries, and an optional hallucination-bounded local LLM phonetic polish pass.
+\end{itemize}
+
+\collabtodo{Add 2--3 sentences summarizing headline findings once the planned mixed-hearing dyadic/group user study (Section~\ref{sec:user-study}) is completed with collaborators.}
+
+\section{Related Work}
+\subsection{Live Captioning Ergonomics and Small-Group Access}
+Prior accessibility research has documented how ASR errors, latency, and visual clutter shape DHH users' comprehension and social participation. Berke et al.~\cite{berke2017caption} found that DHH readers in one-on-one meetings preferred clean, uniform captions over intrusive word-level confidence markup that risked distraction and misinterpretation, motivating our minimal distinction between crisp locked text and a subtle dimmed trailing draft. Kushalnagar et al.~\cite{kushalnagar2014captions} established that caption lag and visual scanning load directly impact cognitive fatigue. Extending to multi-speaker rooms, McDonnell et al.~\cite{mcdonnell2021social} demonstrated that small-group captioning is governed by intertwined social, environmental, and technical factors, specifically speaker identification, microphone placement, and conversational turn-taking. Speech Bridge operationalizes these findings into a single offline instrument with explicit speaker cards, multi-mic automatic SNR switching, and monotonic prefix locking.
+
+\subsection{Deaf-Led Design, Autobiographical Prototyping, and Sonic Agency}
+Disability scholars and HCI researchers increasingly advocate moving from designing \emph{for} disabled people to designing \emph{by} disabled technologists~\cite{hofmann2020living,bennett2019biographical}. First-person and autobiographical methods reveal nuanced socio-technical dependencies that short lab evaluations miss~\cite{jain2019autoethnography,fussenegger2022depending}. In our prior work on \emph{Sonic Agency}~\cite{cavdir2025sonic}, drawing on LaBelle~\cite{labelle2020sonic}, we articulated sonic agency as ``the right and the ability to shape sound, whether or not you can hear it, including communication, feedback systems, and control over your environment.'' Whereas \emph{GestoLumina}~\cite{hergert2024gestolumina} and our ASSETS '25 work examined sonic agency in mixed-hearing music performance, Speech Bridge extends this principle into everyday spoken conversation: giving Deaf users visual command over acoustic signal quality, denoising strategy, speaker tracking, and expressive vocal output.
+
+\subsection{Offline Assistive Audio and Bidirectional AAC}
+Personalization and environmental awareness are recurring desires in DHH sound-awareness research~\cite{goodman2021sound}. Similarly, AAC research highlights that users want expressive, context-appropriate voices rather than generic robotic synthesis~\cite{kane2017aac}. Recent advances in compact neural speech models, including FastConformer-TDT ASR~\cite{xu2023tdt}, lightweight speech enhancement~\cite{rong2024gtcrn}, and speaker embeddings~\cite{wang2023wespeaker}, now make it feasible to run an entire multi-model conversational stack locally on consumer hardware, eliminating cloud privacy risks and venue Wi-Fi failures.
+
+\section{Positionality and Deaf-Led Design Requirements}
+The lead author (DS) is a Deaf technologist and lead design engineer with profound hearing loss from birth who communicates via American Sign Language (ASL) and written English, and collaborates daily in mixed-hearing engineering, music, and social spaces~\cite{cavdir2025sonic}. Rather than deriving requirements from abstract usability checklists, Speech Bridge evolved through iterative daily deployment in loud cafes, restaurants, and group rehearsals. Five core design requirements emerged:
+
+\begin{description}
+    \item[R1: Zero-Cloud Privacy and Venue Independence.] Conversations in cafes, clinics, or private meetings must never leave the laptop. The tool must launch instantaneously without accounts, API keys, or Wi-Fi.
+    \item[R2: Acoustic Transparency for Non-Hearing Operators.] When audio quality degrades, the interface must surface actionable acoustic diagnostics (ambient noise floor, live SNR, clipping, and active microphone) so the Deaf user can reposition a mic or toggle denoising without asking a hearing partner ``is my mic working?''
+    \item[R3: Low-Flicker, Glanceable Visual Stability.] In fast face-to-face conversation, eye contact matters. Captions must appear quickly ($<400$\,ms first-text latency) yet stop jumping around so the user can glance down, read locked phrases confidently, and return gaze to their partner.
+    \item[R4: Frictionless Bidirectional Turn-Taking.] Typed responses must speak aloud clearly without triggering self-echo into the caption stream, optionally waiting for a natural pause in the room so the user does not accidentally talk over a hearing partner.
+    \item[R5: Expressive Vocal Agency.] Outbound TTS should allow the Deaf user to convey tone, comedic timing, and personality, rather than merely literal words, while seeing exactly which word is currently being spoken aloud in real time.
+\end{description}
+
+\section{The Speech Bridge System}
+Speech Bridge is implemented as a standalone native desktop application with a high-contrast cyber-terminal interface designed for rapid legibility across varied lighting conditions. Figure~\ref{fig:bidirectional-loop} illustrates the closed-loop bidirectional interaction architecture.
+
+\begin{figure*}[t]
+\centering
+\begin{tikzpicture}[
+    node distance=0.65cm and 0.85cm,
+    box/.style={rectangle, rounded corners=3pt, draw=#1, fill=#1!8, thick, align=center, minimum height=0.85cm, inner sep=5pt, font=\footnotesize},
+    gate/.style={diamond, aspect=2.1, draw=accentamber, fill=accentamber!12, thick, align=center, inner sep=2pt, font=\scriptsize\bfseries},
+    arr/.style={-{Latex[length=2.2mm]}, thick, draw=black!75},
+    darr/.style={-{Latex[length=2.2mm]}, thick, dashed, draw=accentamber}
+]
+% Top row: Incoming Speech-to-Text
+\node[box=accentcyan] (mic) {\textbf{Multi-Mic WASAPI}\\Active-SNR Switch\\+ 24-Band Goertzel};
+\node[box=accentcyan, right=of mic] (dns) {\textbf{Phase-Coherent DNS}\\OFF / GTCRN /\\DPDF8 / VOXLOCK};
+\node[box=accentcyan, right=of dns] (asr) {\textbf{Silero VAD + ASR}\\Parakeet 0.6B FP16\\(RTX 3050 CUDA)};
+\node[box=accentcyan, right=of asr] (la) {\textbf{LocalAgreement-2}\\Bright Locked Prefix\\+ Dim Draft Tail};
+\node[box=accentgreen, right=of la] (ui) {\textbf{Speaker Cards UI}\\\texttt{[SPK 1..N]} + \texttt{[LLM]}\\Acoustic Health HUD};
+
+% Middle coordination layer (generous vertical clearance)
+\node[gate, below=0.95cm of dns] (echo) {TtsEchoGate\\(320\,ms tail)};
+\node[gate, below=0.95cm of asr] (act) {SpeechActivity\\(Pause Detector)};
+
+% Bottom row: Outbound Text-to-Speech (aligned below coordinators with clear gap)
+\node[box=accentpurple, below=3.15cm of ui] (type) {\textbf{Typed Reply}\\+ Persona Selector\\(\texttt{vibes/*.txt})};
+\node[box=accentpurple, left=of type] (dir) {\textbf{LLM Prosody Dir.}\\Qwen2.5-1.5B Beats\\(Speed/Pitch/Pause)};
+\node[box=accentpurple, left=of dir] (tts) {\textbf{Offline Neural TTS}\\Piper / Cloned Voice\\+ WinRT OneCore};
+\node[box=accentpurple, left=of tts] (play) {\textbf{Interruptible Audio}\\PlaySoundW +\\Live Word Tracker};
+
+% Arrows top
+\draw[arr] (mic) -- (dns);
+\draw[arr] (dns) -- (asr);
+\draw[arr] (asr) -- (la);
+\draw[arr] (la) -- (ui);
+
+% Arrows bottom
+\draw[arr] (type) -- (dir);
+\draw[arr] (dir) -- (tts);
+\draw[arr] (tts) -- (play);
+
+% Coordination arrows (clean vertical alignment, zero overlap)
+\draw[darr] (asr.south) -- node[right, font=\scriptsize, text=accentamber]{VAD state} (act.north);
+\draw[darr] (act.south) -- node[right, font=\scriptsize, text=accentamber]{wait for pause} (tts.north);
+\draw[darr] (play.north) -- node[left, font=\scriptsize, text=accentamber]{playing} (echo.south);
+\draw[darr] (echo.north) -- node[left, font=\scriptsize, text=accentamber]{mute STT} (dns.south);
+
+% Karaoke Highlight feedback routed cleanly ABOVE the top row
+\draw[arr, draw=accentpurple] (play.west) -- ++(-0.45,0) |- ([yshift=0.38cm]dns.north) -| (ui.north)
+    node[pos=0.14, left, font=\scriptsize, text=accentpurple, align=right]{Karaoke\\Highlight};
+
+\end{tikzpicture}
+\caption{Closed-loop bidirectional interaction architecture of Speech Bridge. Incoming speech flows left-to-right (cyan) into color-coded speaker cards, while outbound typed replies flow right-to-left (purple) through local LLM prosody direction and Piper neural TTS. Two lock-free coordinators (amber) prevent conversational collisions: \texttt{SpeechActivity} enables pause-aware turn-taking, and \texttt{TtsEchoGate} mutes incoming STT during playback plus a 320\,ms room-reverb tail.}
+\label{fig:bidirectional-loop}
+\end{figure*}
+
+\subsection{Acoustic Transparency HUD and Multi-Mic Switching}
+To satisfy \textbf{R2}, the top telemetry strip renders a live 24-band Goertzel frequency spectrum alongside a color-coded \texttt{SignalStatus} indicator derived from real-time Root Mean Square (RMS) loudness and Signal-to-Noise Ratio (SNR) estimation:
+\begin{itemize}
+    \item \texttt{QUIET} (standby below speech threshold),
+    \item \texttt{CLEAR} (favorable SNR for reliable transcription),
+    \item \texttt{NOISY} (elevated ambient floor; prompts enabling \texttt{GTCRN}/\texttt{DPDF8}),
+    \item \texttt{DROWNED} (severe competing noise; warns of potential ASR drop),
+    \item \texttt{CLIP!} (input saturation; prompts backing off mic gain), and
+    \item \texttt{TTS GATE} (mic intentionally muted while outbound speech plays).
+\end{itemize}
+When multiple microphones are connected (e.g., a laptop array plus a table boundary mic or Bluetooth lapel mic), Speech Bridge captures them simultaneously and switches seamlessly to whichever microphone exhibits the highest active SNR, using a 16-sample linear crossfade (a smooth amplitude ramp that prevents audible switching clicks) and a 250\,ms hysteresis hangover (briefly holding the active mic to avoid rapid back-and-forth toggling).
+
+\subsection{Low-Flicker Captions, Speaker Cards, and Domain Hotwords}
+To satisfy \textbf{R3}, incoming audio is segmented by Silero VAD v5 and transcribed every $\sim$352\,ms using NVIDIA Parakeet TDT 0.6B FP16 on CUDA (with optional Distil-Whisper Large-v3.5 CUDA, Windows 11 Live Captions, and legacy CPU Whisper backends). Rather than replacing the entire active line on each decode, a \texttt{LocalAgreement-2} stabilizer~\cite{machacek2023turning} commits words monotonically once two consecutive hypotheses agree on the prefix. Locked words render in crisp high-contrast foreground text, while only the trailing tentative words appear dimmed.
+
+Upon utterance finalization (480\,ms natural pause or 14\,s punctuation-aware soft split), WeSpeaker CAM++~\cite{wang2023wespeaker} assigns a speaker cluster (\texttt{[SPK 1]}, \texttt{[SPK 2]}, \dots) using online cosine similarity ($\tau = 0.40$), rendering each speaker turn as a distinct color-coded card. Users can also maintain a plain-text \texttt{hotwords.txt} glossary of personal names, technical jargon, or venue terms to bias both beam search and an optional asynchronous local LLM phonetic polish pass (Qwen2.5-1.5B-Instruct, strictly bounded to $\le 30\%$ word edit distance and tagged with a subtle \texttt{[LLM]} badge so users know when post-correction occurred). Font scale adjusts instantaneously via \texttt{A-}/\texttt{A+} or \texttt{Ctrl+/-}.
+
+\subsection{User-Selectable Denoiser Mental Models}
+A key empirical finding from our daily testing is that \emph{no single neural denoiser is optimal for every social room}. Speech Bridge therefore exposes four explicit, phase-coherent modes via a single toggle button:
+\begin{itemize}
+    \item \texttt{DNS: GTCRN} (default): Fast 0.5\,MB neural denoiser ideal for cafes and restaurants with music and dish clatter.
+    \item \texttt{DNS: DPDF8}: Deeper 14\,MB steady-noise and lounge-music suppressor.
+    \item \texttt{DNS: VOXLOCK}: Target-speaker isolation for \emph{1-on-1 conversations} in crowded bars; locks onto the primary speaker after $\sim$3\,s and suppresses competing voices. (Clear hover tooltips warn users not to enable \texttt{VOXLOCK} at multi-speaker group tables, where it intentionally suppresses Speakers 2 and 3.)
+    \item \texttt{DNS: OFF}: Passes raw high-passed audio directly to Parakeet when competing human babble exceeds the partner's volume ($-5$\,dB SNR), avoiding front-end speech distortion.
+\end{itemize}
+
+\subsection{Bidirectional Turn-Taking and Expressive Offline TTS}
+To satisfy \textbf{R4} and \textbf{R5}, the lower dock provides a rapid text-entry bar backed by local Piper neural voices (including personalized cloned-voice profiles) and WinRT OneCore voices, with a \texttt{TEST} voice-audition button. Three interaction mechanisms bridge the gap between typing and spoken social presence:
+\begin{enumerate}
+    \item \textbf{Pause-Aware Turn-Taking:} A lock-free \texttt{SpeechActivity} tracker monitors Silero VAD state so outbound speech can optionally queue until a natural conversational gap opens, preventing accidental interruption.
+    \item \textbf{Echo-Gated Self-Muting (\texttt{TtsEchoGate}):} While outbound TTS plays (plus a 320\,ms room-reverb decay tail), the microphone feed to STT is gated and the HUD displays \texttt{TTS GATE}, guaranteeing zero self-captioning loops.
+    \item \textbf{LLM-Directed Vocal Personas \& Live Word Tracking:} When expressive mode is active, the local Qwen2.5-1.5B model directs per-beat vocal prosody (\texttt{SPEED}, \texttt{PITCH}, \texttt{ENERGY}, \texttt{PAUSE\_MS}) according to customizable persona prompts in \texttt{vibes/*.txt} (e.g., \emph{Deadpan Dry}, \emph{Warm \& Friendly}, \emph{Mad Scientist}). During playback, \texttt{TtsWordTracker} aligns PCM energy envelopes to highlight each word in bold underline as it is spoken aloud, giving the Deaf user real-time temporal awareness of what their hearing partner is currently hearing.
+\end{enumerate}
+
+\section{System Evaluation and Field Readiness}
+To validate whether Speech Bridge meets real-time conversational ergonomics in noisy social rooms prior to formal human-subjects deployment, we evaluated the exact live streaming pipeline using our automated WAV and calibrated noise overlay harness (\mbox{\texttt{speech-bench}}) across clean speech and $+10$, $+5$, $0$, and $-5$\,dB SNR conditions (cafe babble and restaurant music/clatter) on an Intel i5-13420H / NVIDIA RTX 3050 6\,GB laptop.
+
+\begin{table}[t]
+\centering
+\caption{Summary of conversational captioning performance on an RTX 3050 6\,GB laptop comparing legacy CPU baseline against Speech Bridge's offline GPU modes (averaged across cafe babble and restaurant music/clatter overlays).}
+\label{tab:hci-summary}
+\footnotesize
+\begin{tabular}{@{}lrrrr@{}}
+\toprule
+\textbf{Pipeline Mode} & \textbf{Clean} & \textbf{+5\,dB} & \textbf{$-5$\,dB} & \textbf{1st Text} \\
+ & \textbf{WER} & \textbf{WER} & \textbf{WER} & \textbf{(ms)} \\
+\midrule
+Legacy Whisper \texttt{base.en} CPU & 18.3\% & 20.0\% & 45.0\% & 740--1105 \\
+Distil-Whisper Large-v3.5 GPU & 19.2\% & 21.7\% & 31.2\% & 500 \\
+Parakeet GPU (\texttt{DNS: OFF}) & 8.3\% & \textbf{5.0\%} & 24.2\% & \textbf{329} \\
+Parakeet GPU (\texttt{OFF + LLM}) & 9.2\% & 6.7\% & \textbf{23.8\%} & 360 \\
+Parakeet GPU (\texttt{DNS: GTCRN}) & \textbf{1.7\%} & \textbf{5.0\%} & 27.5\% & 351 \\
+Parakeet GPU (\texttt{DNS: DPDF8}) & 8.3\% & 8.8\% & 32.5\% & 405 \\
+Parakeet GPU (\texttt{VOXLOCK}, 1-on-1) & 3.3\% & 6.7\% & 31.7\% & 380 \\
+\bottomrule
+\end{tabular}
+\end{table}
+
+As summarized in Table~\ref{tab:hci-summary}, Speech Bridge cuts first-text latency to \textbf{329--351\,ms} (less than half the legacy CPU baseline) while achieving \textbf{1.7\% clean WER} and \textbf{5.0\% WER at $+5$\,dB SNR} (and 0.0\% WER on restaurant music/dishes down to $-5$\,dB with \texttt{GTCRN}). Crucially for portable daily use, the full Parakeet + Qwen2.5-1.5B GPU stack fits inside \textbf{3.4\,GB of 6.14\,GB VRAM} at roughly \textbf{9.6\,W} GPU power draw (Parakeet alone), enabling untethered battery operation during social outings.
+
+\section{Planned Multi-Participant User Study Protocol}
+\label{sec:user-study}
+\collabtodo{This section is structured as a collaborative scaffold for co-authors on Murfy to refine IRB protocol, recruitment targets, and mixed-methods instruments prior to CHI / ASSETS full-paper submission.}
+
+To complement our Deaf-led autobiographical engineering and acoustic benchmarks, we propose a two-phase evaluation with DHH and mixed-hearing participants:
+\begin{enumerate}
+    \item \textbf{Phase A: Controlled Noisy-Room Dyadic \& Triad Study ($N = 16$--$24$).} DHH participants converse with 1--2 hearing partners under calibrated 65--75\,dBA cafe babble playback, comparing (i) standard OS/mobile captioning + separate TTS versus (ii) Speech Bridge. Measures include NASA-TLX cognitive load, turn-taking overlap rate, perceived conversational agency, and qualitative preference for \texttt{LocalAgreement-2} dimmed drafts and \texttt{SignalStatus} transparency.
+    \item \textbf{Phase B: Two-Week In-the-Wild Deployment ($N = 8$--$12$).} Participants use Speech Bridge on portable laptops in self-selected social, work, or studio settings, keeping brief post-session diary entries and logging anonymized denoiser-mode switches and persona usage.
+\end{enumerate}
+
+\section{Discussion and Design Implications}
+Our experience designing and iterating Speech Bridge surfaces three broader implications for accessible communication systems:
+\begin{itemize}
+    \item \textbf{Expose Acoustic Controls as First-Class UX:} Hiding signal processing behind opaque ``auto'' toggles disempowers DHH users when acoustics shift. Giving users legible signal health (\texttt{CLEAR}, \texttt{NOISY}, \texttt{DROWNED}) and clear mental models for denoiser trade-offs (\texttt{GTCRN} for groups vs. \texttt{VOXLOCK} for 1-on-1) restores sonic agency.
+    \item \textbf{Treat STT and TTS as One Shared Acoustic Loop:} Bidirectional communication requires shared state between listening and speaking, specifically echo gating, reverb-tail margins, pause-aware queuing, and live word-level temporal feedback.
+    \item \textbf{Expressive Prosody Belongs in Offline AAC:} Pairing a compact local LLM with neural TTS enables Deaf and non-speaking users to direct timing, deadpan delivery, and emotional arc privately and offline.
+\end{itemize}
+
+\section{Conclusion}
+We introduced \textbf{Speech Bridge}, a 100\% offline, bidirectional STT and TTS desktop communication bridge grounded in Deaf-led design. By uniting acoustic transparency, low-flicker \texttt{LocalAgreement-2} captions, multi-speaker cards, echo-gated pause-aware turn-taking, and local LLM-directed expressive vocal personas on a consumer laptop GPU, Speech Bridge demonstrates that private, high-accuracy, socially fluid communication access is achievable without cloud infrastructure.
+
+\begin{acks}
+We thank the CymaSpace community\footnote{\url{https://cymaspace.github.io/Website/}} and collaborators for ongoing feedback on Deaf-led assistive technology design, and the PDX Hackerspace (Pdxhacker) community\footnote{\url{https://pdxhackerspace.org/}} for live-testing early prototypes during \emph{The Haptic Petting Zoo} project.\footnote{\url{https://dillonsimeone.com/Projects/HapticPettingZoo/index.html}} \collabtodo{Add grant numbers, institutional acknowledgments, and IRB approval reference once finalized.}
+\end{acks}
+
+\bibliographystyle{ACM-Reference-Format}
+\bibliography{references}
+
+\end{document}
