@@ -8,23 +8,51 @@
 <header><strong><span>◉‿◉</span> Facerigger</strong><small>LOCAL SESSION</small></header>
 <main>
 <section id="stage">
-<div class="top"><b id="name">Mochi</b><button id="reset">Reset view</button></div>
+<div class="top"><b id="name">GNM Sculpt</b><button id="reset">Reset view</button></div>
 <div class="bottom"><small id="state">PREVIEW</small><span>Drag to orbit</span></div>
 </section>
 <aside>
 <h2>Face tracking</h2>
 <div id="feed"><video playsinline muted></video><canvas id="overlay"></canvas><span id="offline">Camera off</span></div>
-<select id="engine" aria-label="Tracker"><option value="fast">MediaPipe · Live</option><option value="glr">MediaPipe + GLR · 729 points</option><option value="gmr">GNM · Q4 WebGPU / CPU · 300 MB</option></select>
+<select id="engine" aria-label="Tracker"><option value="fast">MediaPipe · Live</option><option value="glr">MediaPipe + GLR · 729 points</option><option value="gmr" selected>GNM · Q4 WebGPU / CPU · 300 MB</option></select>
+<label id="landmarks" hidden>GLR<select id="glrMode"><option value="fast">WebGPU · Batched FP32</option><option value="gpu">WebGPU · Original FP32</option><option value="cpu">LiteRT · WASM</option></select></label>
+<label id="refine" hidden>Fit<select id="steps"><option value="1">Fast · 1 pass</option><option value="3">Precise · 3 passes</option></select></label>
+<label id="resolution" hidden>GMR model<select id="variant">
+<option value="q4">252 px · Full (24)</option>
+<option value="252-20">252 px · 23 blocks</option>
+<option value="224">224 px · 24 blocks</option>
+<option value="224-20">224 px · 23 blocks</option>
+</select></label>
+<label id="kernel" hidden>GMR<select id="gmrMode"><option value="tile">ORT · Tiled Q4</option><option value="native">Native WebGPU · Q4</option><option value="stock">Original Q4</option></select></label>
+<label id="concurrency" hidden>GMR lanes<select id="lanes"><option value="1">1 · Single</option><option value="2">2 · Staggered</option><option value="3">3 · Staggered</option></select></label>
+<label id="pace" hidden>Spacing<select id="spacing"><option value="67">67 ms · Balanced</option><option value="50">50 ms</option><option value="33">33 ms</option><option value="83">83 ms</option></select></label>
+<p hidden id="laneNote">Each lane loads its own models. Spacing sets the minimum delay between starts. Late results are discarded.</p>
+<label id="scheduling" hidden>Timing<select id="overlap"><option value="direct">Overlap · Low latency</option><option value="prefetch">Overlap · Preload crop</option><option value="inline">Inline · Baseline</option></select></label>
+<input hidden type="file" id="clip" accept="video/*,.mkv">
+<button id="loop">Loop local video</button>
 <button id="camera" disabled>Start camera</button>
+<label id="assist" hidden><input id="bridge" type="checkbox" checked>Follow motion between GNM fits</label>
+<label>Smoothing<input id="smooth" type="range" value="60"></label>
+<label for="sensitivity">Expression sensitivity <output id="gainValue" for="sensitivity">100%</output></label>
+<input id="sensitivity" type="range" min="0" max="300" step="5" value="100" aria-describedby="gainHelp">
+<small id="gainHelp">100% is neutral. Boosts live signals the avatar supports.</small>
+<label>Live smile<input id="smileGain" type="range" value="50"></label>
 <p id="status" role="status">Loading preview…</p>
-<div class="row"><button id="save" disabled>Save GNM frame</button><button id="load">Load JAX fit</button></div>
+<details id="profile"><summary>Live performance</summary>
+<pre id="metrics">Start the camera to measure.</pre>
+<button id="clearProfile">Reset measurements</button>
+<p>Median and 95th percentile in ms, latest 60 samples. GLR and GMR overlap. Inference covers both. Wait measures time blocked by a previous fit. Pending measures time from sending the crop to starting inference. Fit includes Gram (GPU and readback), Solve (CPU) and Other (projection and updates). Round trip includes crop and worker messaging. Render measures CPU submission.</p>
+</details>
+<details><summary>Advanced · Offline JAX fitting</summary><p>Optional single-frame refinement in Python. Live tracking works without files.</p><div class="row"><button id="save" disabled>Save GNM frame</button><button id="load">Load JAX fit</button></div>
 <input hidden id="fit" type="file" accept=".json">
 <p>Drop a saved frame onto <code>FitFrame.bat</code> with uv installed. Stop the camera to load the fitted JSON.</p>
+</details>
 <h2>Avatar</h2>
-<div class="row"><button id="default">Mochi</button><button id="upload">+ Import GLB</button></div>
+<div class="row"><select id="avatar" aria-label="Built-in avatar"><option value="surface">GNM · Sculpt</option><option value="ogre">Bracken · Ogre</option><option value="mpfb">Maya · Human</option><option value="aarav">Aarav · Human</option><option value="male">Eli · Human</option><option value="kenji">Kenji · Stylized</option><option value="omar">Omar · Stylized</option><option value="tiger">Tiger · Puppet</option><option value="rpm">Ivy · RPM (NC)</option><option>Mochi</option><option>Miso</option><option>Clover</option><option>Pip</option></select><button id="upload">+ Import GLB</button></div>
 <input type="file" hidden id="file" accept=".glb">
+<div id="license" hidden>Ready Player Me avatar via <a href="https://github.com/met4citizen/TalkingHead">TalkingHead</a> · <a href="https://creativecommons.org/licenses/by-nc/4.0/">CC BY-NC 4.0</a> · noncommercial only</div>
 <p id="info">Try a pose or import an OpenXR morph rig.</p>
-<h2>Expression test</h2>
+<div class="row"><h2>Expression test</h2><button id="neutral">Neutral</button></div>
 <div id="sliders"></div>
 </aside>
 </main>

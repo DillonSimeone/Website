@@ -1,11 +1,9 @@
 @echo off
-echo ========================================
-echo   Portfolio Content Manager Server
-echo ========================================
+setlocal
+title Portfolio Studio
 echo.
-echo Starting local node server...
-echo UI will open in your browser shortly.
+echo   PORTFOLIO STUDIO  /  Local content manager
+echo   Keep this window open while editing. Press Ctrl+C to stop.
 echo.
-start "" "http://localhost:3456"
-node "%~dp0tools\content-manager\server.js"
-pause
+node "%~dp0tools\content-manager\server.js" --open
+if errorlevel 1 pause

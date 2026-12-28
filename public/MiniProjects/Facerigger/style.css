@@ -22,3 +22,25 @@ p{color:#b8bbce;font-size:13px;line-height:1.45;margin:10px 0 18px;border-bottom
 label{font-size:13px;margin-top:11px;color:#cccdda}input{accent-color:#a3f4d3;width:60%}
 @media(max-width:800px){main{grid-template-columns:1fr}#stage{height:50svh}header{height:66px}small{font-size:10px}}
 button:disabled{opacity:.5;cursor:default}
+details{margin:14px 0 20px}
+summary{cursor:pointer;color:#a3f4d3;font-size:13px}
+#sliders{max-height:32vh;overflow:auto;padding-right:8px;scrollbar-color:#505463 transparent}
+#sliders details input{width:42%}
+#sliders details label{font-size:12px}
+#avatar{min-width:0}
+@media(min-width:801px){#stage{position:sticky;top:12px;height:min(880px,94vh)}}
+a{color:#a3f4d3}#license{font-size:12px;margin-top:8px}.row #avatar{flex:1.5}.row #upload{flex:1}
+
+[hidden]{display:none!important}
+#assist{justify-content:flex-start}
+#bridge{width:auto;margin:0}
+#metrics{font:12px/1.55 monospace;overflow:auto;color:#d5dbef}
+
+#landmarks select,#refine select{width:75%}
+#kernel select{width:75%}#loop{width:100%;margin-top:10px}
+
+#concurrency select,#pace select,#scheduling select{width:75%}
+
+#sensitivity{width:100%;margin:6px 0}
+#gainValue{color:#a3f4d3;font-variant-numeric:tabular-nums}
+#gainHelp{display:block;font:12px/1.4 system-ui;letter-spacing:normal;color:#bbbfc9}

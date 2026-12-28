@@ -3,7 +3,12 @@
 // C3 ADC1 channels 0..4 coincide with their GPIO numbers.
 static adc_digi_output_data_t samples[FFT_N];
 static bool dmaRunning;
+static bool analogFirstSample = true;
+static uint32_t analogPartialBytes = 0;
+
 static bool beginAnalog(int channel) {
+    analogFirstSample = true;
+    analogPartialBytes = 0;
     adc_digi_init_config_t init = {};
     init.max_store_buf_size = sizeof(samples)*6;
     init.conv_num_each_intr = sizeof(samples);
@@ -28,16 +33,15 @@ static bool beginAnalog(int channel) {
 }
 
 static bool readAnalog(float* out, float& prev, float& hp, float& mad, int& last) {
-    uint32_t used = 0;
-    while (used < sizeof(samples)) {
+    while (analogPartialBytes < sizeof(samples)) {
         uint32_t got = 0;
-        auto status = adc_digi_read_bytes(reinterpret_cast<uint8_t*>(samples)+used,
-                                          sizeof(samples)-used, &got, 40);
+        auto status = adc_digi_read_bytes(reinterpret_cast<uint8_t*>(samples)+analogPartialBytes,
+                                          sizeof(samples)-analogPartialBytes, &got, 40);
         if (!got || (status != ESP_OK && status != ESP_ERR_INVALID_STATE)) return false;
-        used += got;
+        analogPartialBytes += got;
     }
-    static bool first = true;
-    if (first) { prev = samples[0].type2.data; first = false; }
+    analogPartialBytes = 0;
+    if (analogFirstSample) { prev = samples[0].type2.data; analogFirstSample = false; }
     float total = 0;
     for (int i=0; i<FFT_N; ++i) {
         last = samples[i].type2.data;

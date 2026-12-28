@@ -1,0 +1,135 @@
+/* Keep prose links distinct from shop buttons, media and commission controls. */
+body a.card-link[href], body a.zip-folder[href] {
+    color: var(--link-color);
+    font: inherit;
+    text-transform: none;
+    letter-spacing: normal;
+    text-shadow: none;
+    text-decoration: underline;
+    text-underline-offset: .2em;
+    overflow-wrap: anywhere;
+    transition: none;
+}
+
+body a.card-link[href]:hover, body a.zip-folder[href]:hover {
+    color: var(--link-color);
+    text-decoration-thickness: .15em;
+    text-shadow: none;
+}
+
+body :is(.grid-item, .artwork, #work, .card-links) a:focus-visible,
+body a.card-link:focus-visible {
+    outline: 3px solid var(--link-color);
+    outline-offset: 4px;
+}
+
+body ul.card-links {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr);
+    gap: .45rem;
+    margin-block: .85rem;
+    padding: 0;
+    list-style: none;
+}
+
+.card-links > li > a.card-link {
+    display: inline-block;
+    box-sizing: border-box;
+    max-width: 100%;
+    padding-block: .35rem;
+    min-height: 32px;
+    line-height: 1.5;
+}
+
+/* Standalone actions share a wrapping row. Lists with prose stay compact. */
+body ul.card-actions {
+    display: flex;
+    flex-wrap: wrap;
+    gap: .75rem;
+    justify-content: flex-start;
+    text-align: left;
+}
+
+.card-actions > li {
+    min-width: 0;
+    max-width: 100%;
+}
+
+body ul.card-actions > li > a:is(.card-link, .zip-folder) {
+    display: inline-block;
+    box-sizing: border-box;
+    max-width: 100%;
+    min-height: 44px;
+    line-height: 1.5;
+    font-weight: 600;
+    padding: .6rem .9rem;
+    border: 1px solid currentColor;
+    border-radius: .65rem;
+    background: color-mix(in srgb, var(--link-color) 7%, var(--bg-primary));
+}
+
+body ul.card-links > li > a:is(.card-link, .zip-folder):hover {
+    background: color-mix(in srgb, var(--link-color) 14%, var(--bg-primary));
+}
+
+/* Override the legacy animated dark-mode underline. */
+body a:is(.card-link, .zip-folder)[href]::after {
+    content: none;
+    position: static;
+    display: inline;
+    background: none;
+    transition: none;
+}
+
+body :where(.card-links) a.card-link[href]::after { content: "\00a0→" / ""; }
+body a.card-link[href^="http"]::after { content: "\00a0↗" / ""; }
+body a.card-link[href][download]::after,
+body a.zip-folder[href]::after { content: "\00a0↓" / ""; }
+
+/* Native disclosures for large project collections. */
+details.collection-group {
+    margin: .45rem 0;
+    border-radius: .65rem;
+    transition: none;
+}
+
+.collection-group > summary {
+    padding: .75rem 2.5rem .75rem 1rem;
+    min-height: 44px;
+    box-sizing: border-box;
+    color: var(--link-color);
+    font-weight: 600;
+    font-family: inherit;
+    font-size: 1rem;
+    line-height: 1.4;
+    overflow-wrap: anywhere;
+}
+
+.collection-group > summary::after {
+    right: 1rem;
+    top: 1rem;
+    font-size: .8rem;
+    content: "▼" / "";
+}
+
+.collection-group > summary:focus-visible {
+    outline: 3px solid var(--link-color);
+    outline-offset: -4px;
+    border-radius: inherit;
+}
+
+.collection-group > summary:hover,
+.collection-group[open] > summary {
+    background: color-mix(in srgb, var(--link-color) 9%, transparent);
+}
+
+.collection-group > :is(p, ul.card-links) {
+    margin-inline: 1rem;
+}
+
+@media (prefers-reduced-motion: reduce) {
+    .collection-group > summary,
+    .collection-group > summary::after {
+        transition: none;
+    }
+}

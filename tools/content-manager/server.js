@@ -33,8 +33,8 @@ function getTemplateContent(type, title) {
         return `<div class="grid-item">
     <h2>${title}</h2>
     <p>Summary goes here...</p>
-    <ul>
-        <li><a href="./path/to/project/index.html">Launch</a></li>
+    <ul class="card-links card-actions">
+        <li><a class="card-link" href="./path/to/project/index.html">Launch</a></li>
     </ul>
 </div>\n`;
     } else if (type === 'shop') {
@@ -63,312 +63,205 @@ function getTemplateContent(type, title) {
     }
 }
 
-// Helper: Parse H2 title from HTML content
-function parseTitle(htmlContent) {
-    const match = htmlContent.match(/<h2[^>]*>([\s\S]*?)<\/h2>/i);
-    return match ? match[1].trim() : '';
+
+
+const { randomUUID, createHash } = require('node:crypto');
+const assets = path.join(ROOT_DIR, 'public');
+const exclusions = path.join(__dirname, 'excluded.json');
+const heading = /<h2\b[^>]*>([\s\S]*?)<\/h2>/i;
+const visible = html => html.replace(/<!--[\s\S]*?-->/g, '');
+const escapeHtml = s => s.replaceAll('&','&amp;').replaceAll('<','&lt;').replaceAll('>','&gt;').replaceAll('"','&quot;');
+const decode = s => s.replaceAll('&amp;', '&').replaceAll('&lt;', '<').replaceAll('&gt;', '>').replaceAll('&quot;', '"');
+const numbered = (index, slug) => String(index + 1).padStart(2,'0') + '-' + slug + '.html';
+function check(ok, message) {
+    if (!ok) throw new Error(message);
 }
 
-// Helper: Read and return JSON body from request
-function readJsonBody(req) {
-    return new Promise((resolve, reject) => {
-        let body = '';
-        req.on('data', chunk => { body += chunk; });
-        req.on('end', () => {
+function readCards(category) {
+    const dir = path.join(CONTENT_DIR, category);
+    return fs.readdirSync(dir, {withFileTypes:true})
+        .filter(entry => entry.isFile() && /\.html(?:\.hidden)?$/.test(entry.name))
+        .map(entry => {
+            const filename = entry.name;
+            const html = fs.readFileSync(path.join(dir,filename),'utf8');
+            const hidden = filename.endsWith('.hidden');
+            const prefix = filename.match(/^(\d+)-/)?.[1] || '';
+            const slug = filename.replace(/^\d+-/,'').replace(/\.html(?:\.hidden)?$/,'');
+            const titleHtml = html.match(heading)?.[1] || '';
+            const title = decode(titleHtml.replace(/<[^>]+>/g,'').trim());
+            return {category, filename, prefix, slug, title, hidden, html,
+                rich: titleHtml.includes('<'), commented: !visible(html).trim()};
+        }).sort((a,b) => a.hidden-b.hidden || Number(a.prefix)-Number(b.prefix) || a.filename.localeCompare(b.filename));
+}
+
+function snapshot() {
+    const categories = Object.keys(TEMPLATES);
+    const cards = categories.flatMap(readCards);
+    const ignored = JSON.parse(fs.readFileSync(exclusions, 'utf8'));
+    const revision = createHash('sha256').update(JSON.stringify([cards,ignored])).digest('hex');
+    return {cards, categories, ignored, revision};
+}
+
+function audit(state) {
+    const issues = [], linked = new Set(), projects = [];
+    const counts = {};
+    for (const card of state.cards) {
+        if (card.hidden) continue;
+        const {category,filename,slug} = card;
+        const warn = message => issues.push({category,filename,message});
+        const index = counts[category] || 0;
+        counts[category] = index + 1;
+        if (filename !== numbered(index,slug)) warn('Expected ' + numbered(index,slug));
+        const html = visible(card.html);
+        if (!heading.test(html) || !card.title) warn('Missing visible heading');
+        if (!/^<div\b/i.test(html.trim())) warn('Check card wrapper');
+        if (TEMPLATES[category] === 'grid' && !/\bgrid-item\b/.test(html)) warn('Missing grid-item');
+        if (/<a\s(?![^>]*\bclass=)[^>]*>/i.test(html)) warn('Unstyled link');
+        if (/<img\s(?![^>]*\balt=)[^>]*>/i.test(html)) warn('Image missing alt attribute');
+        for (const [,raw] of html.matchAll(/\s(?:href|src|data-src|poster|data-zip-root)=["']([^'"]*)["']/gi)) {
+            if (/^(?:[a-z][\w+.-]*:|\/\/|#)/i.test(raw)) continue;
+            let local;
             try {
-                resolve(body ? JSON.parse(body) : {});
-            } catch (err) {
-                reject(err);
+                local = decodeURIComponent(new URL(decode(raw),'http://localhost/').pathname).slice(1);
+            } catch { warn('Invalid URL ' + raw); continue; }
+            const target = path.resolve(assets,local);
+            if (!local || !target.startsWith(assets + path.sep) || !fs.existsSync(target)) {
+                warn('Missing local target ' + raw);
+            } else {
+                linked.add(local.split('/').slice(0,2).join('/').toLowerCase());
             }
-        });
-    });
-}
-
-// Helper: Send JSON response
-function sendJson(res, statusCode, data) {
-    res.writeHead(statusCode, { 'Content-Type': 'application/json' });
-    res.end(JSON.stringify(data));
-}
-
-// Helper: Serve static file
-function serveStatic(res, filePath) {
-    fs.readFile(filePath, (err, content) => {
-        if (err) {
-            res.writeHead(404, { 'Content-Type': 'text/plain' });
-            res.end('404 Not Found');
-            return;
         }
-        
-        let contentType = 'text/html';
-        const ext = path.extname(filePath);
-        if (ext === '.css') contentType = 'text/css';
-        else if (ext === '.js') contentType = 'application/javascript';
-        else if (ext === '.json') contentType = 'application/json';
-        else if (ext === '.png') contentType = 'image/png';
-        else if (ext === '.jpg' || ext === '.jpeg') contentType = 'image/jpeg';
-        else if (ext === '.svg') contentType = 'image/svg+xml';
-        
-        res.writeHead(200, { 'Content-Type': contentType });
-        res.end(content);
-    });
+    }
+    // Limit discovery to immediate project folders. Never crawl toolchains or builds.
+    for (const section of ['Projects','MiniProjects','Work','ESP32Codes','Glue','Hobby']) {
+        const dir = path.join(assets,section);
+        if (!fs.existsSync(dir)) continue;
+        for (const entry of fs.readdirSync(dir,{withFileTypes:true})) {
+            const name = section + '/' + entry.name;
+            if (!entry.isDirectory() || entry.name.startsWith('.') || linked.has(name.toLowerCase())) continue;
+            const pages = fs.readdirSync(path.join(dir,entry.name)).filter(f => /\.html?$/i.test(f));
+            projects.push({name, page: pages.includes('index.html') ? 'index.html' : pages[0] || '', ignored:state.ignored.includes(name)});
+        }
+    }
+    return {issues, projects};
 }
 
-const server = http.createServer(async (req, res) => {
-    // Enable CORS for development convenience
-    res.setHeader('Access-Control-Allow-Origin', '*');
-    res.setHeader('Access-Control-Allow-Methods', 'GET, POST, OPTIONS');
-    res.setHeader('Access-Control-Allow-Headers', 'Content-Type');
+// Stage every changed file first so swaps never overwrite another card.
+function commit(dir, changes) {
+    const staged = [], written = [];
+    try {
+        for (const c of changes) {
+            if (!c.from) continue;
+            c.temp = path.join(dir,'.' + randomUUID() + '.tmp');
+            fs.renameSync(path.join(dir,c.from),c.temp);
+            staged.push(c);
+        }
+        for (const c of changes) {
+            if (!c.to) continue;
+            const dest = path.join(dir,c.to);
+            const fd = fs.openSync(dest,'wx');
+            written.push(dest);
+            try { fs.writeFileSync(fd,c.html); } finally { fs.closeSync(fd); }
+        }
+    } catch (err) {
+        for (const dest of written) fs.unlinkSync(dest);
+        for (const c of staged) fs.renameSync(c.temp,path.join(dir,c.from));
+        throw err;
+    }
+    for (const c of staged) fs.unlinkSync(c.temp);
+}
 
-    if (req.method === 'OPTIONS') {
-        res.writeHead(204);
-        res.end();
+function mutate(state, data) {
+    const {action,category,filename,files} = data;
+    check(data.revision === state.revision,'Content changed. Refresh before saving.');
+    if (action === 'exclude') {
+        const names = new Set(state.ignored);
+        if (names.has(filename)) names.delete(filename);
+        else {
+            check(audit(state).projects.some(p => p.name === filename),'Unknown project');
+            names.add(filename);
+        }
+        const tmp = exclusions + '.tmp';
+        fs.writeFileSync(tmp,JSON.stringify([...names].sort(),null,2) + '\n');
+        fs.renameSync(tmp,exclusions);
         return;
     }
+    check(state.categories.includes(category),'Unknown category');
+    const dir = path.join(CONTENT_DIR,category);
+    const cards = state.cards.filter(c => c.category === category);
+    let active = cards.filter(c => !c.hidden);
+    const card = cards.find(c => c.filename === filename);
+    const changes = [];
+    if (action === 'reorder') {
+        check(Array.isArray(files) && files.length === active.length &&
+            new Set(files).size === active.length && active.every(c => files.includes(c.filename)), 'Invalid order');
+        active = files.map(name => active.find(c => c.filename === name));
+    } else if (action === 'create' || action === 'edit') {
+        const title = data.title?.trim(), slug = data.slug;
+        check(title && title.length <= 250 && typeof slug === 'string' && /^[\w-]{1,100}$/.test(slug),'Check title and slug');
+        check(!cards.some(c => (action === 'create' || c !== card) && c.slug.toLowerCase() === slug.toLowerCase()), 'Slug already in use');
+        if (action === 'create') {
+            active.push({slug,html:getTemplateContent(TEMPLATES[category],escapeHtml(title))});
+        } else {
+            check(card && !card.hidden,'Select an active card');
+            if (title !== card.title) {
+                check(!card.rich && heading.test(card.html),'Edit formatted headings in the HTML file');
+                card.html = card.html.replace(heading,match => match.slice(0,match.indexOf('>')+1) + escapeHtml(title) + '</h2>');
+                card.edited = true;
+            }
+            card.slug = slug;
+        }
+    } else if (action === 'hide' || action === 'delete') {
+        check(card && !card.hidden,'Select an active card');
+        active = active.filter(c => c !== card);
+        changes.push({from:filename,to:action === 'hide' ? filename+'.hidden' : null,html:card.html});
+    } else if (action === 'restore') {
+        check(card?.hidden && !card.commented,'Commented cards must be reviewed in the source first');
+        check(!active.some(c => c.slug.toLowerCase() === card.slug.toLowerCase()),'Slug already active');
+        active.push(card);
+    } else check(action === 'normalize','Unknown action');
+    active.forEach((c,i) => {
+        const to = numbered(i,c.slug);
+        if (to !== c.filename || c.edited) changes.push({from:c.filename,to,html:c.html});
+    });
+    commit(dir, changes);
+}
 
-    const parsedUrl = new URL(req.url, `http://${req.headers.host}`);
-    const pathname = parsedUrl.pathname;
-
+const server = http.createServer(async (req,res) => {
+    const host = req.headers.host;
+    res.setHeader('Cache-Control','no-store');
+    const json = (status,data) => {
+        res.writeHead(status,{'Content-Type':'application/json'});
+        res.end(JSON.stringify(data));
+    };
     try {
-        // --- API ENDPOINTS ---
-
-        // GET /api/categories
-        if (req.method === 'GET' && pathname === '/api/categories') {
-            const categories = Object.keys(TEMPLATES);
-            return sendJson(res, 200, { categories });
+        if (!['localhost:'+PORT,'127.0.0.1:'+PORT].includes(host) ||
+            (req.headers.origin && req.headers.origin !== 'http://'+host)) return json(403,{error:'Local access only'});
+        if (req.method === 'GET' && ['/','/app.js','/style.css'].includes(req.url)) {
+            res.setHeader('Content-Type',({'/':'text/html','/app.js':'text/javascript','/style.css':'text/css'})[req.url] + '; charset=utf-8');
+            return res.end(fs.readFileSync(path.join(PUBLIC_DIR,req.url === '/' ? 'index.html' : req.url)));
         }
-
-        // GET /api/content/:category
-        if (req.method === 'GET' && pathname.startsWith('/api/content/')) {
-            const category = pathname.substring('/api/content/'.length);
-            const targetDir = path.join(CONTENT_DIR, category);
-
-            if (!fs.existsSync(targetDir)) {
-                return sendJson(res, 404, { error: 'Category not found' });
+        if (req.url !== '/api' || !['GET','POST'].includes(req.method)) return json(404,{error:'Unknown route'});
+        if (req.method === 'POST') {
+            check(req.headers['content-type'] === 'application/json','Expected JSON');
+            let body = '';
+            req.setEncoding('utf8');
+            for await (const chunk of req) {
+                body += chunk;
+                check(body.length < 65536,'Request too large');
             }
-
-            const files = fs.readdirSync(targetDir)
-                .filter(file => file.endsWith('.html'))
-                .sort();
-
-            const items = files.map(filename => {
-                const fullPath = path.join(targetDir, filename);
-                const fileContent = fs.readFileSync(fullPath, 'utf8');
-                const title = parseTitle(fileContent);
-                
-                // Parse the filename. Format: XX-slug.html or slug.html
-                const match = filename.match(/^(\d+)-(.*)\.html$/);
-                let prefix = '';
-                let slug = filename.replace(/\.html$/, '');
-                if (match) {
-                    prefix = match[1];
-                    slug = match[2];
-                }
-
-                return {
-                    filename,
-                    prefix,
-                    slug,
-                    title,
-                    rawContent: fileContent
-                };
-            });
-
-            return sendJson(res, 200, { category, items });
+            mutate(snapshot(),JSON.parse(body));
         }
+        const state = snapshot();
+        return json(200,{...state,...audit(state),cards:state.cards.map(({html,...card}) => card)});
+    } catch (err) { json(400,{error:err.message}); }
+});
 
-        // POST /api/reorder
-        if (req.method === 'POST' && pathname === '/api/reorder') {
-            const { category, files } = await readJsonBody(req);
-            if (!category || !Array.isArray(files)) {
-                return sendJson(res, 400, { error: 'Invalid payload' });
-            }
-
-            const targetDir = path.join(CONTENT_DIR, category);
-            if (!fs.existsSync(targetDir)) {
-                return sendJson(res, 404, { error: 'Category not found' });
-            }
-
-            // To avoid collisions when renaming files (e.g. renaming 01-x to 02-x when 02-x exists),
-            // we first rename all files to temporary unique names.
-            const renames = [];
-            const tempNames = [];
-
-            for (let i = 0; i < files.length; i++) {
-                const oldName = files[i];
-                const oldPath = path.join(targetDir, oldName);
-                if (!fs.existsSync(oldPath)) {
-                    return sendJson(res, 400, { error: `File not found: ${oldName}` });
-                }
-
-                // Strip the old prefix to get the clean slug
-                const match = oldName.match(/^\d+-(.*)$/);
-                const slug = match ? match[1] : oldName;
-                
-                const tempName = `temp_${i}_${Date.now()}_${slug}`;
-                const tempPath = path.join(targetDir, tempName);
-
-                fs.renameSync(oldPath, tempPath);
-                tempNames.push({ tempPath, slug });
-            }
-
-            // Now rename from temp names to their final sequenced names
-            for (let i = 0; i < tempNames.length; i++) {
-                const { tempPath, slug } = tempNames[i];
-                const prefix = String(i).padStart(2, '0');
-                const newName = `${prefix}-${slug}`;
-                const newPath = path.join(targetDir, newName);
-
-                fs.renameSync(tempPath, newPath);
-                renames.push({ from: files[i], to: newName });
-            }
-
-            return sendJson(res, 200, { success: true, renames });
-        }
-
-        // POST /api/create
-        if (req.method === 'POST' && pathname === '/api/create') {
-            const { category, title } = await readJsonBody(req);
-            if (!category || !title) {
-                return sendJson(res, 400, { error: 'Category and title are required' });
-            }
-
-            const targetDir = path.join(CONTENT_DIR, category);
-            if (!fs.existsSync(targetDir)) {
-                return sendJson(res, 404, { error: 'Category not found' });
-            }
-
-            // Create clean slug
-            let slug = title.toLowerCase()
-                .replace(/\s+/g, '_')
-                .replace(/,/g, '')
-                .replace(/\./g, '')
-                .replace(/\(/g, '')
-                .replace(/\)/g, '')
-                .replace(/[^a-z0-9_-]/g, '');
-
-            // Find next prefix index
-            const files = fs.readdirSync(targetDir)
-                .filter(file => file.endsWith('.html'));
-            
-            let nextIndex = 0;
-            files.forEach(f => {
-                const match = f.match(/^(\d+)-/);
-                if (match) {
-                    const idx = parseInt(match[1], 10);
-                    if (idx >= nextIndex) {
-                        nextIndex = idx + 1;
-                    }
-                }
-            });
-
-            const prefix = String(nextIndex).padStart(2, '0');
-            const filename = `${prefix}-${slug}.html`;
-            const newPath = path.join(targetDir, filename);
-
-            const templateType = TEMPLATES[category] || 'hobby';
-            const fileContent = getTemplateContent(templateType, title);
-
-            fs.writeFileSync(newPath, fileContent, 'utf8');
-
-            return sendJson(res, 201, { success: true, filename, title });
-        }
-
-        // POST /api/delete
-        if (req.method === 'POST' && pathname === '/api/delete') {
-            const { category, filename } = await readJsonBody(req);
-            if (!category || !filename) {
-                return sendJson(res, 400, { error: 'Category and filename are required' });
-            }
-
-            const filePath = path.join(CONTENT_DIR, category, filename);
-            if (!fs.existsSync(filePath)) {
-                return sendJson(res, 404, { error: 'File not found' });
-            }
-
-            fs.unlinkSync(filePath);
-
-            // Auto-resequence remaining files to close any gaps
-            const targetDir = path.join(CONTENT_DIR, category);
-            const remainingFiles = fs.readdirSync(targetDir)
-                .filter(file => file.endsWith('.html'))
-                .sort();
-
-            const tempNames = [];
-            for (let i = 0; i < remainingFiles.length; i++) {
-                const oldName = remainingFiles[i];
-                const oldPath = path.join(targetDir, oldName);
-                const match = oldName.match(/^\d+-(.*)$/);
-                const slug = match ? match[1] : oldName;
-                const tempName = `temp_${i}_${Date.now()}_${slug}`;
-                const tempPath = path.join(targetDir, tempName);
-                fs.renameSync(oldPath, tempPath);
-                tempNames.push({ tempPath, slug });
-            }
-
-            for (let i = 0; i < tempNames.length; i++) {
-                const { tempPath, slug } = tempNames[i];
-                const prefix = String(i).padStart(2, '0');
-                const newName = `${prefix}-${slug}`;
-                const newPath = path.join(targetDir, newName);
-                fs.renameSync(tempPath, newPath);
-            }
-
-            return sendJson(res, 200, { success: true });
-        }
-
-        // POST /api/rename
-        if (req.method === 'POST' && pathname === '/api/rename') {
-            const { category, filename, newSlug, newTitle } = await readJsonBody(req);
-            if (!category || !filename || !newSlug || !newTitle) {
-                return sendJson(res, 400, { error: 'Category, filename, newSlug and newTitle are required' });
-            }
-
-            const targetDir = path.join(CONTENT_DIR, category);
-            const oldPath = path.join(targetDir, filename);
-            if (!fs.existsSync(oldPath)) {
-                return sendJson(res, 404, { error: 'File not found' });
-            }
-
-            // Get prefix from old file
-            const match = filename.match(/^(\d+)-/);
-            const prefix = match ? match[1] : '';
-            const newFilename = prefix ? `${prefix}-${newSlug}.html` : `${newSlug}.html`;
-            const newPath = path.join(targetDir, newFilename);
-
-            // 1. Read existing content and update <h2> title
-            let content = fs.readFileSync(oldPath, 'utf8');
-            content = content.replace(/<h2[^>]*>([\s\S]*?)<\/h2>/i, `<h2>${newTitle}</h2>`);
-
-            // 2. If it's a rename to a different filename, write to new location and remove old
-            if (oldPath !== newPath) {
-                fs.writeFileSync(newPath, content, 'utf8');
-                fs.unlinkSync(oldPath);
-            } else {
-                fs.writeFileSync(oldPath, content, 'utf8');
-            }
-
-            return sendJson(res, 200, { success: true, filename: newFilename, title: newTitle });
-        }
-
-        // --- STATIC FILES SERVING ---
-        if (req.method === 'GET') {
-            let targetFile = pathname === '/' ? 'index.html' : pathname;
-            // Clean up dot dot paths for security
-            targetFile = targetFile.replace(/\.\./g, '');
-            const filePath = path.join(PUBLIC_DIR, targetFile);
-            return serveStatic(res, filePath);
-        }
-
-        // Unhandled request
-        res.writeHead(404, { 'Content-Type': 'text/plain' });
-        res.end('404 Not Found');
-
-    } catch (err) {
-        console.error(err);
-        sendJson(res, 500, { error: 'Internal Server Error', details: err.message });
+if (require.main === module) server.listen(PORT,'127.0.0.1',() => {
+    const url = 'http://127.0.0.1:' + PORT;
+    console.log('Content Manager listening on ' + url);
+    if (process.argv.includes('--open') && process.platform === 'win32') {
+        require('node:child_process').execFile('rundll32.exe',['url.dll,FileProtocolHandler',url]);
     }
 });
-
-server.listen(PORT, () => {
-    console.log(`Content Manager Server listening on http://localhost:${PORT}`);
-});
+module.exports = {snapshot,audit,mutate,commit};

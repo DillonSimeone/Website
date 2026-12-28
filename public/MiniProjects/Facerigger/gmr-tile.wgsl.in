@@ -1,0 +1,53 @@
+var<workgroup> ax:array<vec4f,256>;
+var<workgroup> bx:array<vec4f,256>;
+${O.declareVariables(...W,U)}
+${O.mainStart([64,1,1])}
+ let lane=local_id.x;
+ let group=global_idx/64u;
+ let columns=uniforms.output_shape[2];
+ let blocks=${i/32}u;
+ let rows=${o*u}u;
+ let top=(group/(columns/8u))*32u;
+ let left=(group%(columns/8u))*8u;
+ let tx=lane%8u;
+ let ty=lane/8u;
+ var s0=vec4f(0);
+ var s1=vec4f(0);
+ var s2=vec4f(0);
+ var s3=vec4f(0);
+ for(var tile=0u;tile<blocks;tile++){
+   for(var j=0u;j<4u;j++){
+     let row=ty+j*8u;
+     ax[row*8u+tx]=a[min(top+row,rows-1u)*blocks*8u+tile*8u+tx];
+   }
+   let base=(left+tx)*4u*blocks+tile;
+   let word=ty%4u;
+   let shift=(ty/4u)*16u;
+   let q=vec4u(b[base][word],b[base+blocks][word],b[base+2u*blocks][word],b[base+3u*blocks][word]);
+   let factor=vec4f(scales[base],scales[base+blocks],scales[base+2u*blocks],scales[base+3u*blocks]);
+   for(var j=0u;j<4u;j++){
+     bx[(word*8u+ty/4u*4u+j)*8u+tx]=(vec4f((q>>vec4u(shift+4u*j))&vec4u(15))-8.0)*factor;
+   }
+   workgroupBarrier();
+   for(var k=0u;k<8u;k++){
+     let a0=ax[ty*8u+k];
+     let a1=ax[ty*8u+64u+k];
+     let a2=ax[ty*8u+128u+k];
+     let a3=ax[ty*8u+192u+k];
+     for(var j=0u;j<4u;j++){
+       let w=bx[(k*4u+j)*8u+tx];
+       s0+=a0[j]*w;
+       s1+=a1[j]*w;
+       s2+=a2[j]*w;
+       s3+=a3[j]*w;
+     }
+   }
+   workgroupBarrier();
+ }
+ let pos=(top+ty)*columns+left+tx;
+ if(top+ty<rows){output[pos]=s0;}
+ if(top+ty+8u<rows){output[pos+8u*columns]=s1;}
+ if(top+ty+16u<rows){output[pos+16u*columns]=s2;}
+ if(top+ty+24u<rows){output[pos+24u*columns]=s3;}
+}
+

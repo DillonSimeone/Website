@@ -11,7 +11,7 @@ Write patterns in the board's Wi-Fi portal and preview them on addressable LEDs.
 **Edit pins & startup** shows GPIO assignments, LED count (`1-1200`), brightness, and microphone controls. Choose a startup pattern (including **White Light** for solid workspace illumination) or add more to loop a playlist. FLASH replaces the firmware and LittleFS, including any patterns stored only on the board.
 
 - **Power cap (450 mA):** Toggleable via `powerCap` (default `true`). When enabled, `showStrip()` limits total channel sum to `kMaxChannelSum = 9000UL` (~450 mA on USB 5V). Turn it off when using a dedicated, power-injected 5V supply.
-- **Local control:** Toggleable via `localControl` in Board Setup with `ssid` and `pass`. On boot, Ember tries `WiFi.begin()` directly (fast boot); if Attempt 1 fails, it runs `WiFi.scanNetworks()` and prints detected 2.4 GHz APs (SSID, RSSI, channel) to serial. After 3 failed attempts, it falls back to AP mode (`Ember-XXXX`).
+- **Local control:** Toggleable via `localControl` in Board Setup with `ssid` and `pass`. On boot, Ember disables Wi-Fi modem sleep (`WIFI_PS_NONE`), enables `WiFi.setAutoReconnect(true)`, and tries `WiFi.begin()` directly (fast boot); if Attempt 1 fails, it runs `WiFi.scanNetworks()` and prints detected 2.4 GHz APs (SSID, RSSI, channel) to serial. After 3 failed attempts, it falls back to AP mode (`Ember-XXXX`). Once connected in STA mode, `serviceWiFiReconnect()` retries every `15s` if the link drops (e.g., nightly router reboots) and re-announces mDNS/OTA on reconnect.
 
 ## Brownout lockout and onboard status LED
 

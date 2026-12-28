@@ -23,8 +23,9 @@ static CRGB spectrum(float hz) {
         CRGB(255,12,4), CRGB(255,54,4), CRGB(246,142,6), CRGB(115,230,18),
         CRGB(5,216,125), CRGB(6,160,255), CRGB(56,50,255), CRGB(169,28,248)
     };
+    if (!std::isfinite(hz)) hz = 62.5f;
     float octave = log2f(fmaxf(62.5f,hz)/62.5f);
-    int i = min(6,(int)octave);
+    int i = constrain((int)octave, 0, 6);
     return blend(stops[i],stops[i+1],safeByte((octave-i)*255));
 }
 

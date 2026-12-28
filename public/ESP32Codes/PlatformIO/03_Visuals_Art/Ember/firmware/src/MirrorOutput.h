@@ -16,6 +16,7 @@ static bool beginPixels() {
 }
 
 static void writePixels(const uint8_t* bytes, int length) {
+    if (!bytes || length <= 0 || length > MAX_PIXELS * 3) return;
     int i = 0;
     for (int j = 0; j < length; ++j) {
         for (int mask = 128; mask; mask >>= 1) {

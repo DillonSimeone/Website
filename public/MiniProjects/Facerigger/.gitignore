@@ -5,3 +5,10 @@
 *.bin
 __pycache__/
 gnm_head.npz
+!mpfb.glb
+!aarav.glb
+!male.glb
+!kenji.glb
+!omar.glb
+!tiger.glb
+dillonfacetest.mkv
