@@ -2,17 +2,25 @@
 # requires-python = ">=3.10,<3.13"
 # dependencies = ["tflite==2.18.0", "onnx==1.17.0", "numpy>=2,<3"]
 # ///
-"""Convert the fixed batch-one, RGB inference signature of Google's GMR v4.0."""
+"""Convert the fixed batch-one, RGB inference signature of Google's GLR or GMR v4.0."""
 from pathlib import Path
+import argparse
 import hashlib
 import numpy as np
 import tflite as t
 import onnx
 from onnx import helper as h, numpy_helper as nh
 root = Path(__file__).resolve().parent
-b=np.memmap(root/'gmr-model.tflite',mode='r',dtype='u1')
-if hashlib.sha256(b).hexdigest() != '6ad55f8ce0404940b7ac1da758ec7a663f7b433de20f6d3146c41506ddf7e877':
-    raise ValueError('Expected the original Google GMR v4.0 head checkpoint')
+parser=argparse.ArgumentParser()
+parser.add_argument('--model',choices=['gmr','glr'],default='gmr')
+parser.add_argument('--fp32',action='store_true')
+args=parser.parse_args()
+glr=args.model=='glr'
+digest=('3bc19356b095dd4973e9781c771eb0838787f7dc5c3e1544b56c7670d01cb174' if glr else
+        '6ad55f8ce0404940b7ac1da758ec7a663f7b433de20f6d3146c41506ddf7e877')
+b=np.memmap(root/(args.model+'-model.tflite'),mode='r',dtype='u1')
+if hashlib.sha256(b).hexdigest()!=digest:
+    raise ValueError('Expected original Google v4.0 head checkpoint')
 m=t.Model.GetRootAsModel(b,0)
 g=m.Subgraphs(0)
 T=g.Tensors
@@ -22,6 +30,7 @@ def name(o):return names[m.OperatorCodes(o.OpcodeIndex()).BuiltinCode()]
 def shape(i):return list(map(int,T(i).ShapeAsNumpy())) if T(i).ShapeLength() else []
 def val(i):
  a=m.Buffers(T(i).Buffer())
+ if a.DataLength():return a.DataAsNumpy().view({0:"f4",2:"i4"}[T(i).Type()]).reshape(shape(i))
  return np.frombuffer(b,dtype={0:'f4',2:'i4'}[T(i).Type()],offset=a.Offset(),count=a.Size()//4).reshape(shape(i))
 def opts(o,cl):
  a=getattr(t,cl+'Options')()
@@ -40,7 +49,7 @@ def key(i):
     return 't'+str(i)
 
 def tensor(i):
-    if m.Buffers(T(i).Buffer()).Size():
+    if m.Buffers(T(i).Buffer()).Size() or m.Buffers(T(i).Buffer()).DataLength():
         return const(key(i),val(i))
     return key(i)
 
@@ -51,7 +60,7 @@ def node(op, inputs, output, **attrs):
 def linear(x, index, out):
     w = val(index)
     n,k = w.shape
-    if n < 1024:
+    if args.fp32 or n < (192 if glr else 1024):
         return node('MatMul',[x,const(key(index),w.T)],out)
     # Signed scale places the largest magnitude on -8. ORT uses implicit zero 8.
     blocks = w.reshape(n,k//32,32)
@@ -78,11 +87,25 @@ for o in ops:
     x = tensor(ids[0])
     if op=='CAST':
         node('Cast',[x],y,to=1)
-    elif op=='CONV_2D':
+    elif op in ('CONV_2D','DEPTHWISE_CONV_2D'):
+        depth=op=='DEPTHWISE_CONV_2D'
+        cfg=opts(o,'DepthwiseConv2D' if depth else 'Conv2D')
+        strides=[cfg.StrideH(),cfg.StrideW()]
+        kernel=shape(ids[1])[1:3]
+        pads=[0]*4
+        if cfg.Padding()==t.Padding.SAME:
+            for axis in range(2):
+                total=max(0,(shape(dst)[axis+1]-1)*strides[axis]+kernel[axis]-shape(ids[0])[axis+1])
+                pads[axis],pads[axis+2]=total//2,total-total//2
         a=node('Transpose',[x],y+'in',perm=[0,3,1,2])
-        w=const(y+'w',val(ids[1]).transpose(0,3,1,2))
-        c=node('Conv',[a,w,tensor(ids[2])],y+'c',strides=[14,14],kernel_shape=[14,14],dilations=[1,1],pads=[0,0,0,0],group=1)
+        w=const(y+'w',val(ids[1]).transpose((3,0,1,2) if depth else (0,3,1,2)))
+        c=node('Conv',[a,w,tensor(ids[2])],y+'c',strides=strides,kernel_shape=kernel,
+               dilations=[1,1],pads=pads,group=shape(ids[0])[-1] if depth else 1)
+        if cfg.FusedActivationFunction()==1:c=node('Relu',[c],y+'relu')
         node('Transpose',[c],y,perm=[0,2,3,1])
+    elif op in ('MINIMUM','SIGN','LESS_EQUAL','SELECT'):
+        kind={'MINIMUM':'Min','SIGN':'Sign','LESS_EQUAL':'LessOrEqual','SELECT':'Where'}
+        node(kind[op],list(map(tensor,ids)),y)
     elif op=='FULLY_CONNECTED':
         if not opts(o,'FullyConnected').KeepNumDims():
             x=node('Reshape',[x,arr('dims',[-1,shape(ids[1])[1]])],y+'in')
@@ -123,12 +146,13 @@ for o in ops:
         node('Max' if op=='MAXIMUM' else op.title(),list(map(tensor,ids)),y)
 
 outputs=[]
-for i,label in zip(g.OutputsAsNumpy(),['expression','rotations','translation','identity']):
+labels=['points','variances'] if glr else ['expression','rotations','translation','identity']
+for i,label in zip(g.OutputsAsNumpy(),labels):
     node('Identity',[tensor(i)],label)
     outputs.append(h.make_tensor_value_info(label,1,shape(i)))
-graph=h.make_graph(nodes,'GMR v4',[h.make_tensor_value_info('t0',2,shape(0))],outputs,list(constants.values()))
+graph=h.make_graph(nodes,args.model.upper()+' v4',[h.make_tensor_value_info('t0',2,shape(0))],outputs,list(constants.values()))
 model=h.make_model(graph,opset_imports=[h.make_opsetid('',17),h.make_opsetid(ms,1)],ir_version=9)
-output = root/'gmr-q4.onnx'
+output = root/(args.model+('-fp32' if args.fp32 else '-q4')+'.onnx')
 onnx.checker.check_model(model)
 onnx.save(model,output)
 

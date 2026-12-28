@@ -1,0 +1,7 @@
+{
+  "name": "WifiPortalLite",
+  "version": "1.0.0",
+  "description": "Reusable ESP32 Wi-Fi STA connect, fallback AP scan, auto-reconnect, and reset reason helpers.",
+  "frameworks": ["arduino"],
+  "platforms": ["espressif32"]
+}

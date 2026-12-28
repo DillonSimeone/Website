@@ -1,0 +1,15 @@
+// Immutable uniform cache for one fixed-shape inference session per worker.
+// Key by every byte (including alignment padding), never by dispatch order.
+let cache=this.fixedUniforms??=new Map();
+let key=x<=4096?String.fromCharCode(...new Uint16Array(I)):null;
+h=key===null?undefined:cache.get(key);
+if(!h){
+  if(key!==null&&cache.size<512){
+    let buffer=this.device.createBuffer({size:x,usage:GPUBufferUsage.COPY_DST|GPUBufferUsage.UNIFORM});
+    this.device.queue.writeBuffer(buffer,0,I,0,x);
+    h={offset:0,size:x,buffer};
+    cache.set(key,h);
+  }else{
+    ORIGINAL
+  }
+}

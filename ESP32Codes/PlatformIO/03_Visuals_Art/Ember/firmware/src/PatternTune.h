@@ -5,28 +5,45 @@ struct PatternTune {
     int threshold=0, peak=7000, ramp=1;
     bool changed=false;
     float response(float mad) const {
-        if (mad<=threshold) return 0;
-        float x=(mad-threshold)/(peak-threshold);
-        if(ramp) return fminf(x,1.f);
+        if (!std::isfinite(mad) || mad<=threshold || peak<=threshold) return 0;
+        float x=(mad-threshold)/(float)(peak-threshold);
+        if(ramp) return fminf(fmaxf(x,0.f),1.f);
         // Half cosine on each side of the adjustable maximum.
-        if(x>1) x=1+(mad-peak)/(30000-peak);
-        return .5f-.5f*cosf(fminf(2.f,x)*3.14159265f);
+        if(x>1 && peak<30000) x=1+(mad-peak)/(float)(30000-peak);
+        return .5f-.5f*cosf(fminf(fmaxf(x,0.f),2.f)*3.14159265f);
     }
     void load(JsonArrayConst a) {
         if (a.size()!=7 && a.size()!=10) return;
-        if(a.size()==10) {
-            threshold=constrain(a[7].as<int>(),0,15000);
-            peak=constrain(a[8].as<int>(),threshold+1,29999);
-            ramp=a[9].as<int>()!=0;
+        int vals[10] = {};
+        for (size_t i = 0; i < a.size(); ++i) {
+            if (!a[i].is<int>() && !a[i].is<long>() && !a[i].is<float>() && !a[i].is<double>()) return;
+            double d = a[i].as<double>();
+            if (!std::isfinite(d)) return;
+            if (d < -100000.0) d = -100000.0;
+            if (d > 100000.0) d = 100000.0;
+            vals[i] = (int)d;
         }
-        speed=constrain(a[0].as<int>(),10,300);
-        gain=constrain(a[1].as<int>(),0,250);
-        saturation=constrain(a[2].as<int>(),0,150);
-        hue=constrain(a[3].as<int>(),0,360);
-        contrast=constrain(a[4].as<int>(),10,250);
-        trail=constrain(a[5].as<int>(),0,900);
-        transition=constrain(a[6].as<int>(),0,6000);
-        changed=true;
+        int nextSpeed=constrain(vals[0],10,300);
+        int nextGain=constrain(vals[1],0,250);
+        int nextSat=constrain(vals[2],0,150);
+        int nextHue=constrain(vals[3],0,360);
+        int nextContrast=constrain(vals[4],10,250);
+        int nextTrail=constrain(vals[5],0,900);
+        int nextTrans=constrain(vals[6],0,6000);
+        int nextThresh=threshold, nextPeak=peak, nextRamp=ramp;
+        if (a.size()==10) {
+            nextThresh=constrain(vals[7],0,15000);
+            nextPeak=constrain(vals[8],nextThresh+1,29999);
+            nextRamp=vals[9]!=0;
+        }
+        if (nextSpeed!=speed || nextGain!=gain || nextSat!=saturation || nextHue!=hue ||
+            nextContrast!=contrast || nextTrail!=trail || nextTrans!=transition ||
+            nextThresh!=threshold || nextPeak!=peak || nextRamp!=ramp) {
+            speed=nextSpeed; gain=nextGain; saturation=nextSat; hue=nextHue;
+            contrast=nextContrast; trail=nextTrail; transition=nextTrans;
+            threshold=nextThresh; peak=nextPeak; ramp=nextRamp;
+            changed=true;
+        }
     }
     void write(JsonArray a) const {
         for(int v:{speed,gain,saturation,hue,contrast,trail,transition,threshold,peak,ramp}) a.add(v);
