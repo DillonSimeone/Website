@@ -1,3 +1,4 @@
+#include <StorageSchema.h>
 #include <Arduino.h>
 #include <WiFi.h>
 #include <esp_now.h>
@@ -286,11 +287,17 @@ void OnDataRecv(const uint8_t * mac, const uint8_t *incomingBytes, int len) {
     executeCommand(incomingData.command);
 }
 
+static bool storageReady = false;
+
 void setup() {
     Serial.begin(115200);
     
     // 1. Load Preferences
-    preferences.begin("robot-config", false);
+    if (!storageSchema::open(preferences, "robot-config", false, 1)) {
+        Serial.println("Storage unavailable or unsupported, startup stopped");
+        return;
+    }
+    storageReady = true;
     currentPins.rf_fwd = preferences.getInt("rf_fwd", defaultPins.rf_fwd);
     currentPins.rf_bwd = preferences.getInt("rf_bwd", defaultPins.rf_bwd);
     currentPins.lf_fwd = preferences.getInt("lf_fwd", defaultPins.lf_fwd);
@@ -487,6 +494,10 @@ void setup() {
 }
 
 void loop() {
+    if (!storageReady) {
+        delay(1000);
+        return;
+    }
     dnsServer.processNextRequest(); // Captive portal DNS handling
     delay(10);
 }

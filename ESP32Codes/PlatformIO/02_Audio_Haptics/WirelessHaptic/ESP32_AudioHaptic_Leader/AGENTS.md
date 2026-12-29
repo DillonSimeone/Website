@@ -5,6 +5,6 @@ This is the **Leader (Sender)** module of the WirelessHaptic system. It reads au
 
 ## Features
 *   **Web UI Configurator**: A LittleFS-hosted web page accessible via the `DillonSimeoneHaptics` AP.
-*   **Performance Toggle**: Set `#define ENABLE_WEB_UI false` to disable the heavy AP/Web server, allowing for maximum FFT/processing performance.
+*   **Performance Toggle**: Set `-DENABLE_WEB_UI=0` in platformio.ini build_flags to disable the heavy AP/Web server, allowing for maximum FFT/processing performance.
 *   **Persistent Memory**: All settings modified in the Web UI are saved to non-volatile memory via `Preferences.h`. These are restored on boot, even if `ENABLE_WEB_UI` is turned off.
 *   **ESP-NOW Broadcast**: Uses the open broadcast MAC (`FF:FF:FF:FF:FF:FF`) to stream a struct containing 4 separate channels of haptic data.

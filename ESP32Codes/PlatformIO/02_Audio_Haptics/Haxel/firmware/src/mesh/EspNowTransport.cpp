@@ -1,24 +1,16 @@
 #include "EspNowTransport.h"
 
 #include <WiFi.h>
-#include <esp_idf_version.h>
+#include <EspNowReceive.h>
 #include <esp_now.h>
 #include <esp_wifi.h>
 
 namespace haxel::mesh {
 
 namespace {
-#if ESP_IDF_VERSION >= ESP_IDF_VERSION_VAL(5, 0, 0)
-void onDataRecv(const esp_now_recv_info_t* info, const uint8_t* data, int len) {
-    if (!info || !data || len <= 0) return;
-    EspNowTransport::instance().onRawRecv(info->src_addr, data, len);
-}
-#else
 void onDataRecv(const uint8_t* mac, const uint8_t* data, int len) {
-    if (!mac || !data || len <= 0) return;
     EspNowTransport::instance().onRawRecv(mac, data, len);
 }
-#endif
 } // namespace
 
 EspNowTransport& EspNowTransport::instance() {
@@ -46,7 +38,10 @@ bool EspNowTransport::begin(uint8_t channel) {
         Serial.println("[MESH] esp_now_init failed");
         return false;
     }
-    esp_now_register_recv_cb(onDataRecv);
+    if (espNowReceive::listen<onDataRecv>() != ESP_OK) {
+        esp_now_deinit();
+        return false;
+    }
 
     // Always register broadcast peer (unencrypted).
     uint8_t bcast[6];

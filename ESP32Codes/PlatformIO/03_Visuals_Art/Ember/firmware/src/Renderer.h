@@ -43,52 +43,16 @@ static bool g_stripIsBlack = false;
 #include "BrownoutGuard.h"
 
 static uint32_t ledFrames = 0;
+
+#include "PixelOutput.h"
 static void showStrip(bool forceSend = false, int countOverride = -1) {
     if (!g_rmtInited) return;
     const int n = constrain((countOverride > 0) ? countOverride : settings.pixelCount, 1, MAX_PIXELS);
-    uint32_t scale = g_brownoutLockout ? 0 : (uint32_t)constrain(settings.brightness, 0, 255);
-
-    uint32_t rawSum = 0;
-    if (scale > 0) {
-        for (int i = 0; i < n; i++) {
-            rawSum += (uint32_t)leds[i].r + (uint32_t)leds[i].g + (uint32_t)leds[i].b;
-        }
+    const bool allBlack = packPixels(leds, g_grbBuf, n, settings.brightness, settings.powerCap, g_brownoutLockout);
+    if (allBlack && g_stripIsBlack && !forceSend) {
+        return;
     }
-
-    bool allBlack = (rawSum == 0 || scale == 0);
-    if (!allBlack) {
-        // Safe power cap for 100 pixels (~450mA USB budget) to prevent 5V rail brownouts
-        if (settings.powerCap) {
-            constexpr uint32_t kMaxChannelSum = 9000UL;
-            uint32_t scaledSum = (rawSum * scale) >> 8;
-            if (scaledSum > kMaxChannelSum) {
-                scale = (kMaxChannelSum << 8) / rawSum;
-            }
-        }
-
-        uint32_t outSum = 0;
-        for (int i = 0; i < n; i++) {
-            uint8_t g = (uint8_t)(((uint32_t)leds[i].g * scale) >> 8);
-            uint8_t r = (uint8_t)(((uint32_t)leds[i].r * scale) >> 8);
-            uint8_t b = (uint8_t)(((uint32_t)leds[i].b * scale) >> 8);
-            g_grbBuf[i * 3 + 0] = g;
-            g_grbBuf[i * 3 + 1] = r;
-            g_grbBuf[i * 3 + 2] = b;
-            outSum += (uint32_t)g + (uint32_t)r + (uint32_t)b;
-        }
-        allBlack = (outSum == 0);
-    }
-
-    if (allBlack) {
-        if (g_stripIsBlack && !forceSend) {
-            return; // Strip is already black; keep LED pin silent so ADC has zero RMT noise
-        }
-        memset(g_grbBuf, 0, n * 3);
-        g_stripIsBlack = true;
-    } else {
-        g_stripIsBlack = false;
-    }
-
+    g_stripIsBlack = allBlack;
     if (g_rmtAdcMu) xSemaphoreTake(g_rmtAdcMu, portMAX_DELAY);
     if (!g_otaInProgress) {
 #ifdef EMBER_C6
@@ -146,20 +110,13 @@ static float shapeGateEnvelope(float lin) {
     return powf(shaped, 2.2f);
 }
 
-static inline uint8_t safeByte(float v) {
-    if (!std::isfinite(v) || v <= 0.0f) return 0;
-    if (v >= 255.0f) return 255;
-    return (uint8_t)v;
-}
-
-// ─── LED render task ─────────────────────────────────────────────────────────
-#include "CymaticRipples.h"
+#include "PixelFrame.h"
 
 static void renderTask(void*) {
     uint32_t frameCounter = 0, previousWrites = ledFrames, activeUs = 0;
     uint32_t         lastFpsTick  = millis();
     uint32_t         lastFrameMs  = millis();
-    float            vars[vm::MAX_VARS];
+    static FrameState frame;
 
     for (;;) {
         if (g_otaInProgress) {
@@ -220,7 +177,10 @@ static void renderTask(void*) {
             env               = 1.0f;
         }
 
-        if (g_stateMu) xSemaphoreTake(g_stateMu, portMAX_DELAY);
+        if (!g_stateMu || xSemaphoreTake(g_stateMu, portMAX_DELAY) != pdTRUE) {
+            vTaskDelay(pdMS_TO_TICKS(2));
+            continue;
+        }
         int n = constrain(settings.pixelCount, 1, MAX_PIXELS);
         int txCount = n;
         if (g_clearTailTo > n) {
@@ -229,10 +189,12 @@ static void renderTask(void*) {
         }
         if (g_stateMu) xSemaphoreGive(g_stateMu);
 
-        if (g_progMu) xSemaphoreTake(g_progMu, portMAX_DELAY);
+        if (!g_progMu || xSemaphoreTake(g_progMu, portMAX_DELAY) != pdTRUE) {
+            vTaskDelay(pdMS_TO_TICKS(2));
+            continue;
+        }
         vm::Program* p = g_program.load(std::memory_order_relaxed);
-        static double clock = 0.0;
-        static float sunHue=0, sunPower=0, sunHz=0;
+
         static PatternTune cachedTune{};
         static int cachedPreset = -1;
         PatternTune tune{};
@@ -246,108 +208,8 @@ static void renderTask(void*) {
                 tune = cachedTune;
             }
         }
-        clock += (double)dt * (double)tune.speed * 0.01;
-        float t = (float)fmod(clock, 86400.0);
-        uint8_t mixAmount=tune.trail?safeByte(255*(1-expf(-dt*1000/tune.trail))):255;
 
-        if (p && p->reactive && !p->sun && tune.threshold>0 && audio::mad()<=tune.threshold) env=0;
-        // Fast-path when completely faded out: clear strip without running VM for 500 pixels
-        if (env <= 0.0005f) {
-            fill_solid(leds, txCount, CRGB::Black);
-        } else if (p && p->cymatic) {
-            cymatic::render(n, dt, env);
-            if (txCount > n) fill_solid(leds+n, txCount-n, CRGB::Black);
-        } else if (p && p->sun) {
-            audio::Snap snap;
-            audio::getSnap(snap);
-            int peak=0;
-            for(int b=1;b<8;b++) if(snap.magnitudes[b]>snap.magnitudes[peak]) peak=b;
-            sunHz=std::isfinite(snap.hz[peak]) ? snap.hz[peak] : 0.0f;
-            if (!std::isfinite(sunHue)) sunHue = 0.0f;
-            if (!std::isfinite(sunPower)) sunPower = 0.0f;
-            if(sunHz>0 && std::isfinite(snap.magnitudes[peak]) && snap.magnitudes[peak]>.001f) {
-                float hue=constrain(log2f(sunHz/62.5f)/7.f,0.f,1.f)*.79f;
-                sunHue+=(hue-sunHue)*(tune.transition?1-expf(-dt*1000/tune.transition):1);
-            }
-            float power=tune.response(snap.mad);
-            if (!std::isfinite(power)) power = 0.0f;
-            // Silence changes the target. Follow it at the same rate in either direction.
-            const float responseRate = 1.25f * exp2f((tune.speed - 10) / 43.f);
-            sunPower += (power - sunPower) * (1.f - expf(-dt * responseRate));
-            // Symmetric coordinates share one radial sample on all five faces.
-            static uint8_t index[64];
-            static float radius[10];
-            static bool mapped=false;
-            if (!mapped) {
-                for (int i=0;i<64;++i) {
-                    int x=abs(2*(i%8)-7)/2, y=abs(2*(i/8)-7)/2;
-                    int row=max(x,y);
-                    index[i]=row*(row+1)/2+min(x,y);
-                    radius[index[i]]=hypotf(x+.5f,y+.5f)/8.f;
-                }
-                mapped=true;
-            }
-            const float light=sqrtf(sunPower);
-            CRGB palette[10];
-            for(int j=0;j<10;++j) {
-                const float r=radius[j];
-                float disk=constrain((sunPower*.78f-r+.12f)*4.2f,0.f,1.f);
-                float v=sunPower>0?constrain((disk-.5f)*tune.contrast*.01f+.5f,0.f,1.f)*light:0;
-                float h=sunHue+tune.hue/360.f+.055f*r+.018f*sinf(t*2-r*8);
-                CRGB color=CHSV(safeByte((h-floorf(h))*255),safeByte((.80f+.32f*r)*tune.saturation*2.55f),
-                    safeByte(v*tune.gain*2.55f*env));
-                palette[j]=color;
-            }
-            for(int i=0;i<min(n,64);++i) {
-                const auto& color=palette[index[i]];
-                leds[i]=mixAmount==255?color:blend(leds[i],color,mixAmount);
-            }
-            for(int i=64;i<n;i++) leds[i]=leds[i%64];
-            if(txCount>n) fill_solid(leds+n,txCount-n,CRGB::Black);
-        } else if (p) {
-            // Initialise frame-constant reserved slots; copy per pixel so user vars reset cleanly.
-            float baseVars[vm::MAX_VARS] = {0};
-            baseVars[vm::VAR_N]          = (float)n;
-            baseVars[vm::VAR_PIXELCOUNT] = (float)n;
-            baseVars[vm::VAR_T]          = t;
-            baseVars[vm::VAR_TIME]       = t;
-            baseVars[vm::VAR_PI]         = (float)M_PI;
-            baseVars[vm::VAR_TAU]        = (float)(2.0 * M_PI);
-            baseVars[vm::VAR_MOTION]     = 0.0f;
-            baseVars[vm::VAR_GATE]       = env;
-            baseVars[vm::VAR_FADE]       = env;
-            const uint8_t varCount = (p->numVars <= vm::MAX_VARS) ? p->numVars : vm::MAX_VARS;
-
-            for (int i = 0; i < n; i++) {
-                memcpy(vars, baseVars, varCount * sizeof(float));
-                vars[vm::VAR_I]     = (float)i;
-                vars[vm::VAR_INDEX] = (float)i;
-                vm::RunResult r;
-                if (vm::exec(p, vars, r)) {
-                    if (r.useRGB) {
-                        leds[i] = CRGB(
-                            safeByte(r.r * env * 255.0f),
-                            safeByte(r.g * env * 255.0f),
-                            safeByte(r.b * env * 255.0f));
-                    } else {
-                        float hh = std::isfinite(r.h) ? (r.h - floorf(r.h)) : 0.0f;
-                        if (hh < 0) hh += 1.0f;
-                        hh+=tune.hue/360.f;
-                        float value=r.v>0?constrain((r.v-.5f)*tune.contrast*.01f+.5f,0.f,1.f):0;
-                        CRGB color=CHSV(safeByte((hh-floorf(hh))*255),
-                            safeByte(r.s*tune.saturation*2.55f),safeByte(value*tune.gain*env*2.55f));
-                        leds[i]=mixAmount==255?color:blend(leds[i],color,mixAmount);
-                    }
-                } else {
-                    leds[i] = CRGB::Black;
-                }
-            }
-            if (txCount > n) {
-                fill_solid(leds + n, txCount - n, CRGB::Black);
-            }
-        } else {
-            fill_solid(leds, txCount, CRGB::Black);
-        }
+        frame.render(p, tune, n, txCount, dt, env);
         const bool showSun=p && p->sun;
         if (g_progMu) xSemaphoreGive(g_progMu);
 
@@ -367,10 +229,10 @@ static void renderTask(void*) {
                 Serial.printf("ledFPS=%.1f activeFPS=%.1f pixels=%d bright=%d cap=%d\n",
                               writes*1000.f/(afterMs-lastFpsTick), activeFps,
                               n, settings.brightness, settings.powerCap ? 1 : 0);
-                if(showSun) Serial.printf("Bass Sun threshold=%d peak=%d ramp=%d fill=%.2f\n",tune.threshold,tune.peak,tune.ramp,sunPower);
+                if(showSun) Serial.printf("Bass Sun threshold=%d peak=%d ramp=%d fill=%.2f\n",tune.threshold,tune.peak,tune.ramp,frame.sunPower);
                 Serial.printf("cpu=%uMHz heap=%u minHeap=%u uptime=%lus\n",ESP.getCpuFreqMHz(),ESP.getFreeHeap(),ESP.getMinFreeHeap(),(unsigned long)(afterMs/1000));
                 Serial.printf("stat: fps=%.1f mad=%.3f rawADC=%d env=%.2f waves=%lu hz=%.0f\n",
-                              (float)g_fps, audio::mad(), audio::rawAdc(), env, (unsigned long)cymatic::onsets, showSun?sunHz:cymatic::lastHz);
+                              (float)g_fps, audio::mad(), audio::rawAdc(), env, (unsigned long)cymatic::onsets, showSun?frame.sunHz:cymatic::lastHz);
             }
 #ifdef EMBER_C6
             if (settings.micSource == 1 && Serial.availableForWrite() >= 64)
@@ -392,4 +254,3 @@ static void renderTask(void*) {
         else vTaskDelay(pdMS_TO_TICKS(n >= 400 ? 2 : 1));
     }
 }
-

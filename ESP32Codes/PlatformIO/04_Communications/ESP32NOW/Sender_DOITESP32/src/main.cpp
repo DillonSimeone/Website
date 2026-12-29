@@ -1,3 +1,4 @@
+#include <EspNowPeer.h>
 #include <Arduino.h>
 #include <esp_now.h>
 #include <WiFi.h>
@@ -27,12 +28,7 @@ void setup() {
   }
 
   // Register peer
-  esp_now_peer_info_t peerInfo;
-  memcpy(peerInfo.peer_addr, receiverMac, 6);
-  peerInfo.channel = 0;  
-  peerInfo.encrypt = false;
-  
-  if (esp_now_add_peer(&peerInfo) != ESP_OK) {
+  if (espNowPeer::addStationPeer(receiverMac) != ESP_OK) {
     Serial.println("Failed to add peer");
     return;
   }

@@ -167,18 +167,18 @@ const boardSetup = (() => {
 
   function hardware() {
     const row=node('div','setup-fields');
-    const max=model.ember?1200:100;
+    const { count, brightness } = model.contract.fields;
     if (model.ember) {
       const layouts=Array.from({length:9},(_,i)=>[String(64*(i+1)),(i+1)+' × 8×8 · '+64*(i+1)+' px']);
       row.append(field('Layout',menu([['','Custom strip'],...layouts],String(state.count),v=>{
         if (v) state.count=+v;
-        else state.count=30;
+        else state.count=count.defaultValue;
       },'Panel layout')));
     }
-    row.append(field('Pixels per line',stepper('pixel count',state.count,1,max,n=>state.count=n)));
+    row.append(field(count.label,stepper('pixel count',state.count,count.min,count.max,n=>state.count=n)));
     if (model.ember) {
       const range=node('input');
-      Object.assign(range,{type:'range',min:1,max:255,value:state.brightness});
+      Object.assign(range,{type:'range',min:brightness.min,max:brightness.max,value:state.brightness});
       const label=field('Brightness · '+state.brightness,range);
       range.setAttribute('aria-label','Brightness');
       range.oninput=()=>{
@@ -319,7 +319,7 @@ const boardSetup = (() => {
     if (category===2 && state.count%64) catalog.append(node('p','hint','Choosing a matrix pattern sets one 64-pixel panel.'));
     const total=queue.reduce((sum,n)=>sum+(times.get(n)||state.cycleSec),0);
     rail.append(node('h3','',queue.length===1?'Playlist · solo':'Playlist · '+total+' s'),
-      field('Set all · seconds',stepper('all durations',state.cycleSec,5,600,n=>{
+      field('Set all · seconds',stepper('all durations',state.cycleSec,model.contract.fields.cycleSec.min,model.contract.fields.cycleSec.max,n=>{
         state.cycleSec=n;state.durations=state.playlist.map(()=>0);save();
       },5)));
     drop(rail);
@@ -335,7 +335,7 @@ const boardSetup = (() => {
       if (i) line.append(button('↑',()=>place(name,queue[i-1]),'Move '+name+' up'));
       if (queue.length>1) line.append(button('×',()=>commit(queue.filter(n=>n!==name)),'Remove '+name));
       slot.append(line);
-      if (queue.length>1) slot.append(stepper(name+' seconds',times.get(name)||state.cycleSec,5,600,n=>{
+      if (queue.length>1) slot.append(stepper(name+' seconds',times.get(name)||state.cycleSec,model.contract.fields.cycleSec.min,model.contract.fields.cycleSec.max,n=>{
         times.set(name,n);commit(queue);
       }),' s');
       drag(slot,name);

@@ -1,4 +1,5 @@
 #pragma once
+#include <StorageSchema.h>
 // ─── Brownout Lockout + Onboard Blue LED Status (GPIO 8, active LOW) ────────
 static Preferences g_pwrPrefs;
 static uint32_t    g_brownoutCount    = 0;
@@ -36,12 +37,12 @@ static void setStatusLedLevel(uint8_t level) {
     analogWrite(kStatusLedPin, 255 - level);
 }
 
-static void initBrownoutGuard() {
+static bool initBrownoutGuard() {
     g_lastResetReason = (int)esp_reset_reason();
     g_bootMs = millis();
-    if (!g_pwrPrefs.begin("ember_pwr", false)) {
-        Serial.println("[pwr] NVS open failed");
-        return;
+    if (!storageSchema::open(g_pwrPrefs, "ember_pwr", false, 1)) {
+        Serial.println("[pwr] NVS unavailable or unsupported");
+        return false;
     }
     g_brownoutCount = g_pwrPrefs.getUInt("brownouts", 0);
 
@@ -76,6 +77,7 @@ static void initBrownoutGuard() {
         pinMode(kStatusLedPin, OUTPUT);
         setStatusLedLevel(0);
     }
+    return true;
 }
 
 static void startBrownoutRamp() {
@@ -161,4 +163,3 @@ static void serviceBrownoutGuard(unsigned long now) {
         Serial.println("[pwr] stable boot: brownout counter cleared");
     }
 }
-

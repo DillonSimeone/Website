@@ -1,3 +1,4 @@
+#include <StorageSchema.h>
 #include "DeviceConfig.h"
 #include <Preferences.h>
 
@@ -16,7 +17,7 @@ void copyString(char* dst, size_t dstLen, const char* src) {
 } // namespace
 
 bool DeviceConfig::begin() {
-    ready_ = prefs.begin("lightbaton", false);
+    ready_ = storageSchema::open(prefs, "lightbaton", false, 1);
     return ready_;
 }
 

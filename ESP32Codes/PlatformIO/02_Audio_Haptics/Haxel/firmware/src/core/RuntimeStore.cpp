@@ -1,3 +1,4 @@
+#include <StorageSchema.h>
 #include "RuntimeStore.h"
 #include "PatternRegistry.h"
 #include <LittleFS.h>
@@ -13,6 +14,8 @@ namespace haxel::core {
 static constexpr const char* kRuntimePath    = "/runtime.json";
 static constexpr const char* kRuntimeTmpPath = "/runtime.json.tmp";
 
+static constexpr uint8_t runtimeVersion = 1;
+static bool runtimeBlocked = false;
 static bool            sDirty = false;
 static uint32_t        sDirtyMs = 0;
 static RuntimeSnapshot sPending{};
@@ -62,12 +65,18 @@ static void snapshotFromState_(const StagedState& s, RuntimeSnapshot& out) {
 
 bool loadRuntime(RuntimeSnapshot& out) {
     File f = LittleFS.open(kRuntimePath, "r");
-    if (!f) return false;
+    if (!f) {
+        runtimeBlocked = LittleFS.exists(kRuntimePath);
+        out.on = !runtimeBlocked;
+        return false;
+    }
     JsonDocument doc;
     DeserializationError err = deserializeJson(doc, f);
     f.close();
-    if (err) {
-        log_e("runtime.json parse failed: %s", err.c_str());
+    runtimeBlocked = err || !storageSchema::accepts<JsonObjectConst>(doc, runtimeVersion);
+    if (runtimeBlocked) {
+        out.on = false;
+        log_e("runtime.json invalid or unsupported (%s)", err.c_str());
         return false;
     }
 
@@ -114,6 +123,10 @@ bool loadRuntime(RuntimeSnapshot& out) {
 
 bool saveRuntime(const RuntimeSnapshot& in) {
     JsonDocument doc;
+    if (runtimeBlocked) {
+        return false;
+    }
+    doc[storageSchema::key] = runtimeVersion;
     doc["on"] = in.on;
     doc["mute"] = in.mute;
     doc["intensity"] = in.intensity;
@@ -129,16 +142,21 @@ bool saveRuntime(const RuntimeSnapshot& in) {
     for (int i = 0; i < in.numBins && i < 5; ++i) bins.add(in.binPatterns[i]);
 
     String serialized;
-    serializeJson(doc, serialized);
+    if (doc.overflowed() || serializeJson(doc, serialized) != measureJson(doc)) {
+        return false;
+    }
     static String sLastSaved;
     if (serialized == sLastSaved) return true;
 
     File f = LittleFS.open(kRuntimeTmpPath, "w");
     if (!f) return false;
-    if (f.print(serialized) == 0) { f.close(); return false; }
+    const size_t written = f.print(serialized);
+    f.flush();
     f.close();
-    LittleFS.remove(kRuntimePath);
-    LittleFS.rename(kRuntimeTmpPath, kRuntimePath);
+    if (written != serialized.length() || !LittleFS.rename(kRuntimeTmpPath, kRuntimePath)) {
+        LittleFS.remove(kRuntimeTmpPath);
+        return false;
+    }
     sLastSaved = serialized;
     return true;
 }

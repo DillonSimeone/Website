@@ -1,3 +1,5 @@
+const { parsePartitionsBin } = require('./partitions');
+const shared = require('./shared-inputs');
 const express = require('express');
 const http = require('http');
 const WebSocket = require('ws');
@@ -90,8 +92,10 @@ function getPioCommand(coreDir) {
 }
 
 const PIO_PATH = getPioCommand(PLATFORMIO_CORE_DIR);
-console.log(`[Uploader Backend] PlatformIO core: ${PLATFORMIO_CORE_DIR}`);
-console.log(`[Uploader Backend] Resolved pio path: ${PIO_PATH}`);
+if (require.main === module) {
+  console.log(`[Uploader Backend] PlatformIO core: ${PLATFORMIO_CORE_DIR}`);
+  console.log(`[Uploader Backend] Resolved pio path: ${PIO_PATH}`);
+}
 
 // Windows cp932 consoles crash PlatformIO when esptool prints Unicode progress bars.
 function childEnv() {
@@ -115,7 +119,10 @@ function metadata(projectDir, env) {
 function buildEnv(projectDir,env) {
   const result = childEnv();
   result.PLATFORMIO_PACKAGES_DIR ||= tools.packageDir(PLATFORMIO_CORE_DIR,metadata(projectDir,env).platform);
-  result.PLATFORMIO_BUILD_CACHE_DIR ||= path.join(PLATFORMIO_CORE_DIR,'uploader','objects');
+  // Shared SCons objects have reused another project's src/main.cpp.o.
+  // Keep incremental builds local and quarantine pre-isolation quick-flash images.
+  delete result.PLATFORMIO_BUILD_CACHE_DIR;
+  result.PLATFORMIO_BUILD_DIR = path.join(projectDir, '.pio', 'uploader');
   return result;
 }
 
@@ -682,7 +689,7 @@ function runPioTargetsAfterPackages(projectDir, env, port, targets, wasMonitorin
     const options = buildEnv(projectDir,env);
     if (files?.['settings.json']?.usbCdc===false) {
       options.EMBER_UART_BOOT='1';
-      options.PLATFORMIO_BUILD_DIR=path.join(projectDir,'.pio','build-uart');
+      options.PLATFORMIO_BUILD_DIR=path.join(projectDir,'.pio','uploader-uart');
     }
     let staged;
     if (target === 'uploadfs' && files) {
@@ -696,10 +703,17 @@ function runPioTargetsAfterPackages(projectDir, env, port, targets, wasMonitorin
         return;
       }
     }
+    const inputs = target === 'upload' && !options.EMBER_UART_BOOT ? shared.sharedInputs(projectDir, env) : '';
     const proc = spawn(PIO_PATH, args, { cwd: projectDir, env: options });
     if (staged) proc.once('close', staged.dispose);
     activeProcesses.build = proc;
+    const checkBudget = target === 'upload'
+      ? require('../budgets').monitor(projectDir, env, text => broadcast({ type: 'log', stream: 'build', text }))
+      : null;
     attachBuildOutput(proc, (chunk) => {
+      if (checkBudget) {
+        checkBudget(chunk);
+      }
       outputTail = (outputTail + chunk).slice(-16384);
     });
 
@@ -726,6 +740,13 @@ function runPioTargetsAfterPackages(projectDir, env, port, targets, wasMonitorin
           text: errMsg ? `\n[System] ${errMsg}\n` : `\n[System] Flash FAILED at target "${target}" (exit ${code}).\n`
         });
         return;
+      }
+      if (inputs && inputs === shared.sharedInputs(projectDir, env)) {
+        try {
+          shared.record(path.join(projectDir, '.pio', 'uploader', env, 'firmware.bin'), inputs);
+        } catch (error) {
+          broadcast({ type: 'log', stream: 'build', text: 'Quick flash disabled: ' + error.message + '\n' });
+        }
       }
       if (target === 'upload' && envNeedsUploadFs(projectDir, env)) {
         broadcast({ type: 'log', stream: 'build', text: '[System] Firmware OK — uploading LittleFS (data/)...\n' });
@@ -825,35 +846,6 @@ function buildEsptoolFlashArgs(resolved, chip, port, flashTargets) {
 
 function getBootloaderOffset(chip) {
   return (chip === 'esp32' || chip === 'esp32s2') ? '0x1000' : '0x0000';
-}
-
-function parsePartitionsBin(binPath) {
-  if (!fs.existsSync(binPath)) return null;
-  try {
-    const buf = fs.readFileSync(binPath);
-    const out = { appOffset: null, otaOffset: null, fsOffset: null };
-    for (let off = 0; off + 32 <= buf.length; off += 32) {
-      if (buf.readUInt16LE(off) !== 0x50AA) break;
-      const type = buf[off + 2];
-      const subtype = buf[off + 3];
-      const partOffset = buf.readUInt32LE(off + 4);
-      const rawName = buf.subarray(off + 12, off + 28);
-      const zeroIdx = rawName.indexOf(0);
-      const name = (zeroIdx >= 0 ? rawName.subarray(0, zeroIdx) : rawName).toString('ascii').toLowerCase();
-      const hex = '0x' + partOffset.toString(16);
-
-      if (type === 0 && (subtype === 0 || (subtype >= 0x10 && subtype <= 0x1f)) && !out.appOffset) {
-        out.appOffset = hex;
-      } else if (type === 1 && (subtype === 0x00 || name === 'otadata') && !out.otaOffset) {
-        out.otaOffset = hex;
-      } else if (type === 1 && (subtype === 0x82 || subtype === 0x81 || name.includes('spiffs') || name.includes('littlefs') || name.includes('fat')) && !out.fsOffset) {
-        out.fsOffset = hex;
-      }
-    }
-    return out;
-  } catch {
-    return null;
-  }
 }
 
 function findBootApp0Bin(packagesDir) {
@@ -1045,8 +1037,8 @@ function planFlash(projectDir,env) {
     : {quick:false,reason:'Building missing firmware or partition files.'};
 }
 
-function getEnvBuildFreshness(projectDir, env, cachedSource) {
-  const binPath = path.join(projectDir, '.pio', 'build', env, 'firmware.bin');
+function getEnvBuildFreshness(projectDir, env, cachedSource, dependencies) {
+  const binPath = path.join(projectDir, '.pio', 'uploader', env, 'firmware.bin');
   if (!fs.existsSync(binPath)) {
     return { exists: false, path: binPath, mtime: null, stale: false, staleFile: null };
   }
@@ -1060,13 +1052,15 @@ function getEnvBuildFreshness(projectDir, env, cachedSource) {
     return { exists: false, path: binPath, mtime: null, stale: false, staleFile: null };
   }
   const srcInfo = cachedSource || collectNewestCodeSource(projectDir);
-  const stale = srcInfo.latestMtimeMs > binMtimeMs;
+  const inputs = dependencies ? dependencies.digest : shared.sharedInputs(projectDir, env);
+  const sharedChanged = !shared.matches(binPath, inputs);
+  const stale = sharedChanged || srcInfo.latestMtimeMs > binMtimeMs;
   return {
     exists: true,
     path: binPath,
     mtime: binMtime,
     stale,
-    staleFile: stale ? srcInfo.latestFile : null,
+    staleFile: sharedChanged ? 'shared sources or missing build record' : stale ? srcInfo.latestFile : null,
     sourceMtime: srcInfo.latestMtimeMs ? new Date(srcInfo.latestMtimeMs) : null
   };
 }
@@ -1208,7 +1202,7 @@ function runQuickFlash(projectDir, env, port, wasMonitoring, runId, options = {}
   const iniPath = path.join(projectDir, 'platformio.ini');
   const iniContent = fs.existsSync(iniPath) ? fs.readFileSync(iniPath, 'utf8') : '';
   const chip = detectChipFromEnv(iniContent, projectDir, env);
-  const buildDir = path.join(projectDir, '.pio', 'build', env);
+  const buildDir = path.join(projectDir, '.pio', 'uploader', env);
   const partitionsBin = path.join(buildDir, 'partitions.bin');
   const binParts = parsePartitionsBin(partitionsBin);
   const appOffset = (binParts && binParts.appOffset) || getAppPartitionOffset(projectDir, iniContent, env);
@@ -1411,6 +1405,16 @@ function killProcess(type, notify = true) {
   }
 }
 
+require('./regression-route').install(app);
+require('./benchmark-route').install(app, {
+  metadata,
+  busy: () => activeProcesses.benchmark || activeProcesses.build || pendingBuildTimer || probing,
+  executable: PIO_PATH,
+  options: buildEnv,
+  active: activeProcesses,
+  broadcast
+});
+
 // API: List PlatformIO projects
 app.get('/api/projects', (req, res) => {
   const searchDir = path.join(WORKSPACE_DIR, 'public/ESP32Codes');
@@ -1446,19 +1450,19 @@ app.get('/api/projects', (req, res) => {
         const iniPath = path.join(dir, 'platformio.ini');
         const iniContent = fs.readFileSync(iniPath, 'utf8');
         const parsed = parsePlatformioIni(iniContent, dir);
-        envs = parsed.envs;
+        envs = [...parsed.envs].sort((a, b) => Number(parsed.envMeta[b].chip === 'esp32c3') - Number(parsed.envMeta[a].chip === 'esp32c3'));
         envMeta = parsed.envMeta;
         libs = parsed.libs;
 
         // Look for generated firmware.bin files and check staleness against current source files
         const cachedSource = collectNewestCodeSource(dir);
         envs.forEach(env => {
-          firmwareStatus[env] = getEnvBuildFreshness(dir, env, cachedSource);
+          const inputs = require('./dependencies').dependencies(dir, env);
+          envMeta[env].modules = inputs.modules;
+          firmwareStatus[env] = getEnvBuildFreshness(dir, env, cachedSource, inputs);
         });
 
-        // Guess board / chip type
-        const boardMatch = iniContent.match(/^\s*board\s*=\s*(.+)$/m);
-        if (boardMatch) board = boardMatch[1].trim();
+        board = envMeta[envs[0]]?.board || board;
       } else if (hasMicroPython) {
         board = 'MicroPython Device';
         envs = ['micropython'];
@@ -1483,6 +1487,7 @@ app.get('/api/projects', (req, res) => {
       projects.push({
         name: path.relative(WORKSPACE_DIR, dir).replace(/\\/g, '/'),
         path: dir,
+        ...require('./catalog').describe(relToSearch, envMeta),
         folder,
         isPlatformIO: hasPio,
         envs,
@@ -1740,7 +1745,10 @@ app.post('/api/project/open-explorer', (req, res) => {
 // WebSocket Handler
 wss.on('connection', ws => {
   console.log('[WS] Client connected');
-  ws.send(JSON.stringify({ type: 'status', stream: 'build', active: !!activeProcesses.build }));
+  ws.send(JSON.stringify({ type: 'benchmark', active: !!activeProcesses.benchmark }));
+  if (!activeProcesses.benchmark) {
+    ws.send(JSON.stringify({ type: 'status', stream: 'build', active: !!activeProcesses.build }));
+  }
   ws.send(JSON.stringify({ type: 'status', stream: 'monitor', active: !!activeProcesses.monitor }));
   if (activeProcesses.build && buildLogHistory) {
     ws.send(JSON.stringify({
@@ -1758,6 +1766,12 @@ wss.on('connection', ws => {
       return;
     }
 
+    if (msg.type === 'stop-benchmark') {
+      if (activeProcesses.benchmark && activeProcesses.build === activeProcesses.benchmark) {
+        killProcess('build', false);
+      }
+      return;
+    }
     if (msg.type === 'start-monitor') {
       killProcess('monitor');
 
@@ -1805,7 +1819,7 @@ wss.on('connection', ws => {
 
       let files;
       let meta = metadata(resolvedProj,env);
-      if (!meta?.flashable || activeProcesses.build || pendingBuildTimer || probing) {
+      if (!meta?.flashable || activeProcesses.benchmark || activeProcesses.build || pendingBuildTimer || probing) {
         ws.send(JSON.stringify({type:'log',stream:'build',text:'Check environment or wait for the current job.\n'}));
         return;
       }
@@ -1919,7 +1933,7 @@ app.post('/api/shutdown', (req, res) => {
   }, 500);
 });
 
-module.exports = {planFlash,parsePlatformioIni, buildEnv, resolveEsptool, uniqueUsbPort, server, hardware};
+module.exports = {PIO_PATH,planFlash,parsePlatformioIni, buildEnv, resolveEsptool, uniqueUsbPort, server, hardware};
 if (require.main === module) server.listen(PORT, () => {
   console.log(`==================================================`);
   console.log(`[Uploader Server] Running at http://localhost:${PORT}`);

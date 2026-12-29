@@ -5,34 +5,8 @@
 // extracts an RMS level, dominant pitch, MAD (DeafDoorbell metric), and 8
 // logarithmic bands, and writes them into `g_snap` (guarded by `g_snapMu`).
 //
+#include "AudioAnalysis.h"
 namespace audio {
-
-constexpr int   SAMPLE_RATE      = 16000;
-constexpr int   FFT_N            = 256;
-constexpr int   BAND_COUNT       = 8;
-constexpr float DC_BLOCK         = 0.997f;   // HPF to kill DC offset from MAX4466
-constexpr float ANALOG_MAD_SCALE = 8.0f;     // Matches DeafDoorbell's 0..30000 MAD scale
-
-// Band edges as FFT bin indices. With 16 kHz / 256 = 62.5 Hz/bin, this gives:
-//   0: 62-187 Hz, 1: 187-375, 2: 375-687, 3: 687-1250,
-//   4: 1250-2375, 5: 2375-4500, 6: 4500-7500, 7: 7500-8000
-static const uint8_t kBandEdge[BAND_COUNT + 1] =
-    { 1, 3, 6, 11, 20, 38, 72, 120, 128 };
-
-struct Snap {
-    float vu      = 0.0f;
-    float peak    = 0.0f;
-    float pitch   = 0.0f;
-    float beat    = 0.0f;
-    float mad     = 0.0f;
-    float madPeak = 0.0f;
-    int   rawAdc  = 0;
-    float bands[BAND_COUNT] = {0};
-    float hz[BAND_COUNT] = {0};
-    float magnitudes[BAND_COUNT] = {0};
-    uint32_t sequence = 0;
-};
-
 static Snap                g_snap;
 static portMUX_TYPE        g_snapMu = portMUX_INITIALIZER_UNLOCKED;
 static volatile bool       g_audioRunning = false;
@@ -155,16 +129,7 @@ static bool sampleI2S(float* out, float& dcState, float& rawMadOut) {
     }
     if (got < FFT_N) return false;
 #endif
-    float madSum = 0.0f;
-    for (int i = 0; i < FFT_N; i++) {
-        float s = (float)(i2sBuf[i] >> 8);        // -2^23..2^23
-        float x = s - dcState;
-        dcState = dcState + (1.0f - DC_BLOCK) * x;
-        float norm = x * (1.0f / 8388608.0f);    // → ~[-1, 1]
-        out[i] = norm;
-        madSum += fabsf(norm) * 2048.0f;
-    }
-    rawMadOut = (madSum / (float)FFT_N) * ANALOG_MAD_SCALE * settings.micGain;
+    rawMadOut = normalizeBlock(i2sBuf, out, dcState, settings.micGain);
     return true;
 }
 
@@ -214,11 +179,6 @@ static bool sampleADC(float* out, float& dcState, float& iirPrevIn, float& iirPr
     return true;
 }
 
-// ── Task ──
-static float vReal[FFT_N];
-static float vImag[FFT_N];
-static ArduinoFFT<float> g_fft(vReal, vImag, FFT_N, (float)SAMPLE_RATE);
-
 static void audioTask(void*) {
     if (g_rmtAdcMu && settings.micSource == 2) xSemaphoreTake(g_rmtAdcMu, portMAX_DELAY);
     float dcState = 0;
@@ -233,12 +193,8 @@ static void audioTask(void*) {
     if (g_rmtAdcMu && settings.micSource == 2) xSemaphoreGive(g_rmtAdcMu);
     float iirPrevIn  = dcState;
     float iirPrevOut = 0.0f;
-    float bandsSmoothed[BAND_COUNT] = {0};
-    float vuSmoothed  = 0.0f;
-    float madSmoothed = 0.0f;
-    float peakLevel   = 0.0f;
-    float beatLevel   = 0.0f;
-    float prevVU      = 0.0f;
+    Analysis analysis;
+    Snap frame;
     uint32_t lastAudioMs = millis();
 
     g_audioRunning = true;
@@ -260,74 +216,13 @@ static void audioTask(void*) {
         if (dt > 0.5f) dt = 0.5f;
         lastAudioMs = nowMs;
 
-        if (rawMad > 65000.0f) rawMad = 65000.0f;
-
-        // FFT setup: imag = 0, then window/compute/magnitudes.
-        memset(vImag, 0, sizeof(vImag));
-        g_fft.windowing(FFTWindow::Hamming, FFTDirection::Forward);
-        g_fft.compute(FFTDirection::Forward);
-        g_fft.complexToMagnitude();
-
-        float bandsNew[BAND_COUNT], hz[BAND_COUNT], magnitudes[BAND_COUNT];
-        float bandSum = 0;
-        int   bandPeakIdx = 0;
-        float bandPeak    = 0;
-        for (int b = 0; b < BAND_COUNT; b++) {
-            int  a = kBandEdge[b], z = kBandEdge[b+1];
-            float sum = 0;
-            int strongest = a;
-            for (int k = a; k < z; k++) {
-                sum += vReal[k];
-                if (vReal[k]>vReal[strongest]) strongest = k;
-            }
-            hz[b] = strongest * ((float)SAMPLE_RATE / FFT_N);
-            magnitudes[b] = vReal[strongest];
-            float mag = sum / (float)(z - a);
-            // Samples are normalized in [-1, 1], so scale normalized FFT magnitudes into usable curves.
-            float shaped = log1pf(mag * 0.85f) * settings.micGain;
-            if (shaped < 0) shaped = 0;
-            if (shaped > 1) shaped = 1;
-            bandsNew[b] = shaped;
-            bandSum += shaped;
-            if (shaped > bandPeak) { bandPeak = shaped; bandPeakIdx = b; }
-        }
-
-        float vuNew = bandSum / (float)BAND_COUNT;
-        float pitchNew = (float)bandPeakIdx / (float)(BAND_COUNT - 1);
-
-        // EMA smoothing (settings.micSmoothing in 0..0.95).
-        float a = settings.micSmoothing;
-        if (a < 0) a = 0; if (a > 0.95f) a = 0.95f;
-        float oneMinusA = 1.0f - a;
-        for (int b = 0; b < BAND_COUNT; b++) {
-            bandsSmoothed[b] = bandsSmoothed[b] * a + bandsNew[b] * oneMinusA;
-        }
-        vuSmoothed  = vuSmoothed  * a + vuNew  * oneMinusA;
-        madSmoothed = madSmoothed * 0.45f + rawMad * 0.55f;
-
-        // Peak with dt-scaled slow decay.
-        if (vuSmoothed > peakLevel) peakLevel = vuSmoothed;
-        else                        peakLevel *= expf(-dt * 2.5f);
-
-        // Beat: trigger when level rises sharply, then decay quickly (dt-scaled).
-        float dv = vuSmoothed - prevVU;
-        if (dv > 0.08f) beatLevel = 1.0f;
-        else            beatLevel *= expf(-dt * 8.0f);
-        prevVU = vuSmoothed;
-
-        // Publish.
+        frame.madPeak = 0;
+        analysis.process(frame, rawMad, lastAdc, dt, settings.micGain, settings.micSmoothing);
         portENTER_CRITICAL(&g_snapMu);
-        g_snap.vu     = vuSmoothed;
-        g_snap.peak   = peakLevel;
-        g_snap.pitch  = pitchNew;
-        g_snap.beat   = beatLevel;
-        ++g_snap.sequence;
-        memcpy(g_snap.hz,hz,sizeof(hz));
-        memcpy(g_snap.magnitudes,magnitudes,sizeof(magnitudes));
-        g_snap.mad    = madSmoothed;
-        g_snap.rawAdc = lastAdc;
-        if (rawMad > g_snap.madPeak) g_snap.madPeak = rawMad;
-        for (int b = 0; b < BAND_COUNT; b++) g_snap.bands[b] = bandsSmoothed[b];
+        if (g_snap.madPeak > frame.madPeak) {
+            frame.madPeak = g_snap.madPeak;
+        }
+        g_snap = frame;
         portEXIT_CRITICAL(&g_snapMu);
 
         // CRITICAL on single-core ESP32-C3: yield to FreeRTOS scheduler so
@@ -420,44 +315,3 @@ static void start() {
 }
 
 } // namespace audio
-
-// ─── Live program (atomic swap) ──────────────────────────────────────────────
-std::atomic<vm::Program*> g_program{nullptr};
-
-static void installProgram(vm::Program* p) {
-    if (g_progMu) xSemaphoreTake(g_progMu, portMAX_DELAY);
-    vm::Program* old = g_program.exchange(p, std::memory_order_relaxed);
-    if (g_progMu) xSemaphoreGive(g_progMu);
-    if (old) delete old;
-}
-
-static bool recompile(const String& source, String& errOut) {
-    String command = source;
-    command.trim();
-    if (command == "cymaticCube();") {
-        auto p = new vm::Program();
-        p->cymatic = true;
-        installProgram(p);
-        errOut = "";
-        return true;
-    }
-    vm::Compiler c(source);
-    for (int i=0;i<kShowcaseCount;i++) {
-        if (command==kShowcasePatterns[i].code) {
-            c.prog.preset=i;
-            c.prog.reactive=command.indexOf("band(")>=0 || command.indexOf("vu(")>=0 ||
-                command.indexOf("beat(")>=0 || command.indexOf("pitch(")>=0 ||
-                command.indexOf("bass(")>=0 || command.indexOf("mid(")>=0 || command.indexOf("treble(")>=0;
-            c.prog.sun=!strcmp(kShowcasePatterns[i].name,"Bass Sun");
-            break;
-        }
-    }
-    if (!c.compile()) {
-        errOut = c.err;
-        return false;
-    }
-    installProgram(new vm::Program(std::move(c.prog)));
-    errOut = "";
-    return true;
-}
-

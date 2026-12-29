@@ -6,6 +6,7 @@
 #endif
 
 #if HAXEL_FEATURE_AUDIO
+#include <AudioProcessing.h>
 
 #include <arduinoFFT.h>
 #include <esp_idf_version.h>
@@ -217,7 +218,7 @@ void AudioAnalyzer::processOneFrame() {
         if (n > kWindow) n = kWindow;
         for (size_t i = 0; i < n; ++i) {
             // 32-bit MEMS samples are left-justified, sign-extended.
-            samples_[i] = (i2sRaw_[i] >> 14) * (1.0f / 131072.0f) * cfg_.gain;
+            samples_[i] = audioProcessing::alignedSample(i2sRaw_[i]) * (1.0f / 131072.0f) * cfg_.gain;
         }
         for (size_t i = n; i < kWindow; ++i) samples_[i] = 0.0f;
     } else if (cfg_.source == AudioConfig::ADC) {
@@ -236,19 +237,14 @@ void AudioAnalyzer::processOneFrame() {
     }
 
     // 2. RMS + peak.
-    float sumSq = 0, peak = 0;
-    for (size_t i = 0; i < kWindow; ++i) {
-        float s = samples_[i];
-        sumSq += s * s;
-        if (fabsf(s) > peak) peak = fabsf(s);
-    }
-    float rms = sqrtf(sumSq / kWindow);
-    float peakDb = 20.0f * log10f(peak + 1e-9f);
+    const auto levels = audioProcessing::levels(kWindow, [this](size_t i) {
+        return samples_[i];
+    });
+    const float peakDb = 20.0f * log10f(levels.peak + 1e-9f);
 
     // 3. Envelope follower with fast attack, slow release.
     const float attack = 0.35f, release = 0.05f;
-    float coef = (rms > envelope_) ? attack : release;
-    envelope_ = envelope_ + coef * (rms - envelope_);
+    envelope_ = audioProcessing::smooth(envelope_, levels.rms, attack, release);
 
     // 4. FFT.
     for (size_t i = 0; i < kWindow; ++i) {

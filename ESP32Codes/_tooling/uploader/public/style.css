@@ -133,3 +133,80 @@ input[type=range] {box-shadow:0 0 0 2px var(--black)}
 #flash-error {background:#ff8196;color:#22091c;box-shadow:3px 3px var(--black)}
 #telemetry {background:#102f31;color:var(--mint);font:600 14px/1.6 Consolas,monospace}
 #target-result {font-weight:700}
+
+.catalog-filters {
+  display: grid;
+  gap: 6px;
+}
+.project-tags {
+  font-size: 11px;
+  color: var(--mint);
+  margin-top: 4px;
+  word-spacing: 4px;
+}
+@media (max-width: 980px) {
+  .catalog-panel {
+    height: 350px;
+  }
+}
+
+#benchmark-panel {
+  overflow-x: auto;
+}
+#benchmark-panel p {
+  color: var(--muted);
+  margin: 8px 0;
+}
+.benchmark-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+#benchmark-sizes {
+  width: 100%;
+  font-variant-numeric: tabular-nums;
+  text-align: right;
+}
+#benchmark-sizes :is(td, th) {
+  padding: 6px;
+  border-bottom: 1px solid var(--line);
+}
+#benchmark-sizes :first-child:is(td, th) {
+  text-align: left;
+  color: var(--mint);
+}
+
+.neo-header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  margin-bottom: 18px;
+  flex-wrap: wrap;
+  gap: 12px;
+}
+.neo-header .neo-title {
+  margin-bottom: 0;
+}
+#regression-result {
+  padding: 10px;
+  margin-bottom: 16px;
+  background: var(--panel);
+  color: var(--ink);
+  border: 2px solid var(--line);
+  border-radius: 10px;
+}
+#regression-output {
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+  max-height: 32vh;
+  overflow: auto;
+}
+
+#benchmark-panel #benchmark-budget {
+  color: var(--mint);
+}
+#benchmark-panel #benchmark-budget.over-budget,
+#benchmark-sizes .over-budget td:last-child {
+  color: var(--primary-pink);
+  font-weight: 700;
+}

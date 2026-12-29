@@ -9,7 +9,7 @@ function target(sections, name) {
     if (depth > 10 || !Object.hasOwn(sections,section)) return {};
     const local = {};
     for (const raw of sections[section].lines) {
-      const m = raw.match(/^\s*(platform|board|board_build\.mcu|extends)\s*=\s*([^;#]+)/i);
+      const m = raw.match(/^\s*(platform|monitor_speed|board|board_build\.mcu|extends)\s*=\s*([^;#]+)/i);
       if (m) local[m[1].toLowerCase()] = m[2].trim();
     }
     const parents = (local.extends || '').split(',').map(s=>inherit(s.trim(),depth+1));
@@ -20,7 +20,7 @@ function target(sections, name) {
   const id = (options['board_build.mcu'] || board).toLowerCase().replace(/[-_]/g,'');
   const chip = id.match(/esp32(c[236]|s[23]|h2|p4)/)?.[0] ||
     (/^(esp32dev|esp32doit|esp32wrover|nodemcu32)/.test(id) ? 'esp32' : '');
-  return {chip, board, platform:options.platform || ''};
+  return {chip, board, platform:options.platform || '', monitor_speed: options.monitor_speed};
 }
 
 function chipName(output) {
@@ -64,9 +64,8 @@ function satisfies(actual, requested) {
 async function prepare(core, meta, env, log) {
   const dest = env.PLATFORMIO_PACKAGES_DIR || packageDir(core,meta.platform);
   env.PLATFORMIO_PACKAGES_DIR = dest;
-  env.PLATFORMIO_BUILD_CACHE_DIR ||= path.join(core,'uploader','objects');
   const source = path.join(core,'packages');
-  log('Shared packages: '+dest+'\nCompiled objects: '+env.PLATFORMIO_BUILD_CACHE_DIR);
+  log('Shared packages: ' + dest);
   if (dest===source || dest!==packageDir(core,meta.platform)) return;
   await fs.promises.mkdir(dest,{recursive:true});
   // Seed only compatible installed registry packages. Leave all fetching,

@@ -1,3 +1,4 @@
+#include <EspNowReceive.h>
 #include <Arduino.h>
 #include <WiFi.h>
 #include <esp_now.h>
@@ -18,22 +19,10 @@
 #define PWM_BITS 8
 
 // ESP-NOW Struct definitions (Must match Leader)
-#define MAX_CHANNELS 4
-#define HAPTIC_FILTER_STR "HAPTIC"
-#define HAPTIC_FILTER_LEN 6
+#include "HapticProtocol.h"
 
-typedef struct {
-    uint8_t mode;          // 0: OFF, 1: Forward, 2: Reverse, 3: Alternating
-    uint8_t intensity;     // 0-255 for motor speed / haptic amplitude
-    uint8_t dayTonPattern; // 1-123 for DRV2605L (Ignored here)
-} HapticCommand;
-
-typedef struct __attribute__((packed)) {
-    char filter[HAPTIC_FILTER_LEN];
-    HapticCommand channels[MAX_CHANNELS];
-} struct_message;
-
-struct_message myData;
+static espNowReceive::Latest<HapticMessage, decodeHapticMessage> inbox;
+static_assert(MY_CHANNEL_ID >= 0 && MY_CHANNEL_ID < MAX_CHANNELS, "Invalid haptic channel");
 float smoothIntensity = 0;
 unsigned long lastAltTime = 0;
 bool altState = false;
@@ -70,9 +59,7 @@ void setMotor(uint8_t mode, uint8_t duty) {
 }
 
 void OnDataRecv(const uint8_t * mac, const uint8_t *incomingData, int len) {
-    if (len < (int)sizeof(myData)) return;
-    if (memcmp(incomingData, HAPTIC_FILTER_STR, HAPTIC_FILTER_LEN) != 0) return;
-    memcpy(&myData, incomingData, sizeof(myData));
+    inbox.receive(incomingData, len);
 }
 
 void setup() {
@@ -96,13 +83,16 @@ void setup() {
         return;
     }
     
-    esp_now_register_recv_cb(OnDataRecv);
+    if (espNowReceive::listen<OnDataRecv>() != ESP_OK) {
+        Serial.println("ESP-NOW receive setup failed");
+        return;
+    }
     
     Serial.println("Follower (Simple) Ready.");
 }
 
 void loop() {
-    HapticCommand cmd = myData.channels[MY_CHANNEL_ID];
+    HapticCommand cmd = inbox.snapshot().channels[MY_CHANNEL_ID];
     
     // ASYMMETRIC ENVELOPE: Instant Attack, Slow Decay
     float target = (cmd.mode == 0) ? 0 : (float)cmd.intensity;

@@ -1,3 +1,4 @@
+#include <StorageSchema.h>
 #pragma once
 #include <Arduino.h>
 #include <Preferences.h>
@@ -163,7 +164,7 @@ inline int loadedDurationMs = defaultDurationMs;
 
 inline void loadSettings() {
     nvsFault = false;
-    if (!prefs.begin("doorbell", false)) {
+    if (!storageSchema::open(prefs, "doorbell", false, 1)) {
         nvsFault = true;
         threshold = clampThreshold(threshold);
         return;
@@ -211,7 +212,7 @@ inline void loadSettings() {
 }
 
 inline void saveSettings() {
-    if (!prefs.begin("doorbell", false)) {
+    if (!storageSchema::open(prefs, "doorbell", false, 1)) {
         nvsFault = true;
         return;
     }
@@ -237,7 +238,10 @@ inline void saveSettings() {
 }
 
 inline void resetWifiCredentials() {
-    prefs.begin("doorbell", false);
+    if (!storageSchema::open(prefs, "doorbell", false, 1)) {
+        nvsFault = true;
+        return;
+    }
     prefs.remove("ap_ssid");
     prefs.remove("ap_pass");
     prefs.end();
@@ -259,7 +263,7 @@ inline void serviceSettingsPersistence(unsigned long now) {
 
 inline void loadPairedFollowers() {
     Preferences pPrefs;
-    if (!pPrefs.begin("db_peers", true)) {
+    if (!storageSchema::open(pPrefs, "db_peers", true, 1)) {
         nvsFault = true;
         return;
     }
@@ -284,7 +288,7 @@ inline void loadPairedFollowers() {
 
 inline void savePairedFollowers() {
     Preferences pPrefs;
-    if (!pPrefs.begin("db_peers", false)) {
+    if (!storageSchema::open(pPrefs, "db_peers", false, 1)) {
         nvsFault = true;
         return;
     }

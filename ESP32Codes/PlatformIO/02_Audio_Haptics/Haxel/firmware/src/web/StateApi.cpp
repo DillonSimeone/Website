@@ -455,7 +455,7 @@ void applyConfigPatch(JsonObjectConst patch, Config* config, Engine* engine, boo
         JsonObjectConst l = patch["led"].as<JsonObjectConst>();
         if (l["enabled"].is<bool>()) lc.enabled = l["enabled"];
         if (l["pin"].is<int>())      lc.pin     = l["pin"];
-        if (l["count"].is<int>())    lc.count   = l["count"];
+        lc.setCount(l["count"] | static_cast<int>(lc.count));
         config->setLedConfig(lc);
     }
     if (patch["audio"].is<JsonObjectConst>()) {

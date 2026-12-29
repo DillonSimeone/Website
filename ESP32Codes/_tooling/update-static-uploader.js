@@ -1,3 +1,4 @@
+const { parsePartitionsBin } = require('./uploader/partitions');
 const fs = require('fs');
 const path = require('path');
 
@@ -16,31 +17,7 @@ function sanitizeFilename(name) {
     return name.replace(/[^a-zA-Z0-9_\-\.]/g, '_');
 }
 
-function parsePlatformioIni(iniPath) {
-    if (!fs.existsSync(iniPath)) return {};
-    const content = fs.readFileSync(iniPath, 'utf8');
-    const lines = content.split(/\r?\n/);
-    const envs = {};
-    let currentEnv = null;
-
-    for (const line of lines) {
-        const trimmed = line.trim();
-        if (trimmed.startsWith(';') || trimmed.startsWith('#')) continue;
-
-        const envMatch = trimmed.match(/^\[env:([^\]]+)\]/);
-        if (envMatch) {
-            currentEnv = envMatch[1].trim();
-            envs[currentEnv] = { name: currentEnv, options: {} };
-            continue;
-        }
-
-        if (currentEnv && trimmed.includes('=')) {
-            const [key, ...vals] = trimmed.split('=');
-            envs[currentEnv].options[key.trim()] = vals.join('=').trim();
-        }
-    }
-    return envs;
-}
+const { environments } = require('./environments');
 
 function detectChip(boardStr, platformStr, envName) {
     const combined = `${boardStr || ''} ${platformStr || ''} ${envName || ''}`.toLowerCase();
@@ -290,7 +267,7 @@ function main() {
         const categoryName = rawCategory.replace(/^\d+_/, '').replace(/_/g, ' ');
         const projectName = pathParts.slice(1).join(' / ') || path.basename(projDir);
 
-        const envs = parsePlatformioIni(iniPath);
+        const envs = environments(fs.readFileSync(iniPath, 'utf8'));
         const envNames = Object.keys(envs);
         const defaultEnv = envNames[0] || 'default';
         const envData = envs[defaultEnv] || { options: {} };
@@ -311,6 +288,12 @@ function main() {
                 .map(d => d.name);
 
             for (const bEnv of builtEnvs) {
+                const built = envs[bEnv]?.options;
+                if (!built?.board) {
+                    continue;
+                }
+                const builtChip = built.chip || detectChip(built.board, built.platform, bEnv);
+                const builtPins = extractPinout(sourceText, builtChip);
                 const binFile = path.join(buildDir, bEnv, 'firmware.bin');
                 if (fs.existsSync(binFile)) {
                     foundBin = true;
@@ -331,16 +314,16 @@ function main() {
                         category: categoryName,
                         rawCategory,
                         env: bEnv,
-                        chip: detectChip(envData.options.board, envData.options.platform, bEnv),
-                        board: envData.options.board || 'esp32',
-                        baudRate,
-                        flashOffset: chip === 'esp32c3' || chip === 'esp32s3' ? '0x0' : '0x10000',
+                        chip: builtChip,
+                        board: built.board,
+                        baudRate: parseInt(built.monitor_speed, 10) || 115200,
+                        flashOffset: parsePartitionsBin(path.join(buildDir, bEnv, 'partitions.bin'))?.appOffset || '0x10000',
                         binPath: relativeBinUrl,
                         fileSize: stat.size,
                         hasBinary: true,
                         status: 'Ready to Flash',
-                        description: desc,
-                        pinout,
+                        description: generateDetailedDescription(projectName, categoryName, sourceText, builtChip, builtPins),
+                        pinout: builtPins,
                         sourcePath: `/ESP32Codes/PlatformIO/${relPath.replace(/\\/g, '/')}`,
                         lastModified: stat.mtime.toISOString()
                     });

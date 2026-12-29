@@ -1,3 +1,4 @@
+#include <StorageSchema.h>
 #pragma once
 #include <Arduino.h>
 #include <FastLED.h>
@@ -133,7 +134,9 @@ inline uint16_t getMatrixIndex(uint8_t x, uint8_t y) {
 //  NVS Storage Helpers
 // ============================================================
 inline void loadSettings() {
-    prefs.begin("doorbell", false);
+    if (!storageSchema::open(prefs, "doorbell", false, 1)) {
+        return;
+    }
     myNetworkId   = prefs.getUShort("netId", 0);
     myTriggerArea = prefs.getUChar("trigArea", 0);
     prefs.end();
@@ -145,7 +148,9 @@ inline void loadSettings() {
 inline void saveNetworkId(uint16_t id) {
     myNetworkId = id;
     isPaired = (id != 0);
-    prefs.begin("doorbell", false);
+    if (!storageSchema::open(prefs, "doorbell", false, 1)) {
+        return;
+    }
     prefs.putUShort("netId", myNetworkId);
     prefs.end();
     DEBUG_PRINTF("Saved NVS: networkId=0x%04X\n", myNetworkId);
@@ -153,7 +158,9 @@ inline void saveNetworkId(uint16_t id) {
 
 inline void saveTriggerArea(uint8_t area) {
     myTriggerArea = area;
-    prefs.begin("doorbell", false);
+    if (!storageSchema::open(prefs, "doorbell", false, 1)) {
+        return;
+    }
     prefs.putUChar("trigArea", myTriggerArea);
     prefs.end();
     DEBUG_PRINTF("Saved NVS: triggerArea=%d\n", myTriggerArea);

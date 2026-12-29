@@ -69,8 +69,16 @@ bool PatternRegistry::copyIdIfValid(const IPattern* p, char* out, size_t cap) co
 }
 
 void PatternRegistry::registerPattern(IPattern* p) {
-    if (!p) return;
+    if (!p || !p->id() || !*p->id()) {
+        return;
+    }
     lockData_();
+    for (const auto* existing : patterns_) {
+        if (strcmp(existing->id(), p->id()) == 0) {
+            unlockData_();
+            return;
+        }
+    }
     patterns_.push_back(p);
     unlockData_();
 }
