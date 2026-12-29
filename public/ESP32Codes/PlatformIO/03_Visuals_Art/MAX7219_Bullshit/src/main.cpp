@@ -1,3 +1,4 @@
+#include <StorageSchema.h>
 #include <Arduino.h>
 #include <MD_Parola.h>
 #include <MD_MAX72xx.h>
@@ -120,13 +121,19 @@ void handleNotFound() {
   server.send(302, "text/plain", "Redirecting to portal");
 }
 
+static bool storageReady = false;
+
 void setup() {
   Serial.begin(115200);
   delay(1000);
   Serial.println("\nMAX7219 + Captive Portal Init");
 
   // Load preferences
-  preferences.begin("max7219", false);
+  if (!storageSchema::open(preferences, "max7219", false, 1)) {
+      Serial.println("Storage unavailable or unsupported, startup stopped");
+      return;
+  }
+    storageReady = true;
   displayText = preferences.getString("text", "PUNK-SYS");
   animSpeed = preferences.getInt("speed", 40);
   strncpy(displayBuffer, displayText.c_str(), sizeof(displayBuffer) - 1);
@@ -181,6 +188,10 @@ void setup() {
 }
 
 void loop() {
+    if (!storageReady) {
+        delay(1000);
+        return;
+    }
   dnsServer.processNextRequest();
   server.handleClient();
 

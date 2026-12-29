@@ -1,3 +1,4 @@
+#include <StorageSchema.h>
 #include "Config.h"
 #include <LittleFS.h>
 #include <ArduinoJson.h>
@@ -8,6 +9,8 @@
 #endif
 
 namespace haxel {
+
+static constexpr uint8_t configVersion = 1;
 
 static constexpr const char* kPath    = "/config.json";
 static constexpr const char* kTmpPath = "/config.json.tmp";
@@ -64,7 +67,7 @@ void Config::applyDefaults_() {
 #elif defined(HAXEL_TARGET_CLASSIC) || (defined(CONFIG_IDF_TARGET_ESP32) && !defined(HAXEL_TARGET_S3))
     driverConfig_.pins[0] = 4;  // Safe PWM pin on Classic ESP32 (GPIO 6..11 are SPI flash)
 #else
-    driverConfig_.pins[0] = 6;  // MOSFET Motor Pin (ESP32-C3 SuperMini default)
+    driverConfig_.pins[0] = boardContract::gateDefault;  // MOSFET Motor Pin (ESP32-C3 SuperMini default)
 #endif
     driverConfig_.pwmHz = 20000;
     driverConfig_.pwmBits = 10;
@@ -77,9 +80,9 @@ void Config::applyDefaults_() {
 #ifdef HAXEL_DEFAULT_LED_PIN
     led_.pin = HAXEL_DEFAULT_LED_PIN;
 #else
-    led_.pin = 5;
+    led_.pin = boardContract::pinDefault;
 #endif
-    led_.count = 20;
+    led_.count = boardContract::countDefault;
 #else
     led_.enabled = false;
     led_.pin = -1;
@@ -165,8 +168,14 @@ void Config::setApSsid(const String& requested) {
 bool Config::load() {
     Lock lk(this);
     applyDefaults_();
+    storageBlocked_ = false;
     File f = LittleFS.open(kPath, "r");
     if (!f) {
+        if (LittleFS.exists(kPath)) {
+            storageBlocked_ = true;
+            log_e("Cannot read config.json");
+            return false;
+        }
         log_i("No config.json — writing factory defaults");
         save();
         return false;
@@ -175,9 +184,9 @@ bool Config::load() {
     JsonDocument doc;
     DeserializationError err = deserializeJson(doc, f);
     f.close();
-    if (err) {
-        log_e("config.json parse failed: %s", err.c_str());
-        save(); // rewrite known-good defaults
+    if (err || !storageSchema::accepts<JsonObjectConst>(doc, configVersion)) {
+        storageBlocked_ = true;
+        log_e("config.json invalid or unsupported (%s)", err.c_str());
         return false;
     }
 
@@ -254,10 +263,13 @@ bool Config::load() {
     if (doc["led"].is<JsonObjectConst>()) {
         led_.enabled = doc["led"]["enabled"] | led_.enabled;
         if (doc["led"]["pin"].is<int>())   led_.pin   = doc["led"]["pin"].as<int>();
-        if (doc["led"]["count"].is<int>()) led_.count = doc["led"]["count"].as<int>();
+        const int requested = doc["led"]["count"] | static_cast<int>(led_.count);
+        led_.setCount(requested);
+        if (requested != led_.count) {
+            migrated = true;
+        }
         if (led_.enabled) {
-            if (led_.pin < 0) { led_.pin = 5; migrated = true; }
-            if (led_.count == 0) { led_.count = 20; migrated = true; }
+            if (led_.pin < 0) { led_.pin = boardContract::pinDefault; migrated = true; }
         }
     }
     // else keep applyDefaults_() (enabled, pin 5, count 20)
@@ -305,7 +317,9 @@ bool Config::load() {
     }
 
     // Persist migrated corrections so the portal sees them next load.
-    if (migrated) save();
+    if (migrated && !save()) {
+        markDirty();
+    }
     return true;
 }
 
@@ -386,10 +400,16 @@ void Config::toJson(JsonObject root, bool includeSecrets) const {
 bool Config::save() {
     Lock lk(this);
     JsonDocument doc;
+    if (storageBlocked_) {
+        return false;
+    }
     toJson(doc.to<JsonObject>(), true);
+    doc[storageSchema::key] = configVersion;
 
     String serialized;
-    serializeJson(doc, serialized);
+    if (doc.overflowed() || serializeJson(doc, serialized) != measureJson(doc)) {
+        return false;
+    }
     if (serialized == lastSavedJson_) {
         dirty_ = false;
         lastDirtyMs_ = 0;
@@ -398,10 +418,13 @@ bool Config::save() {
 
     File f = LittleFS.open(kTmpPath, "w");
     if (!f) return false;
-    if (f.print(serialized) == 0) { f.close(); return false; }
+    const size_t written = f.print(serialized);
+    f.flush();
     f.close();
-    LittleFS.remove(kPath);
-    LittleFS.rename(kTmpPath, kPath);
+    if (written != serialized.length() || !LittleFS.rename(kTmpPath, kPath)) {
+        LittleFS.remove(kTmpPath);
+        return false;
+    }
     lastSavedJson_ = serialized;
     dirty_ = false;
     lastDirtyMs_ = 0;

@@ -2,12 +2,7 @@ let ws;
 let projects = [];
 let selectedProject = null;
 let currentTab = 'build';
-const openFolders = new Set();
 let isFlashing = false;
-
-const SVG_PLATFORMIO = `<svg class="folder-logo" viewBox="0 0 24 24" xmlns="http://www.w3.org/2000/svg"><title>PlatformIO</title><path d="M12 23.992c1.25.211 7.051-3.743 9.113-8.217.253-.686.61-1.198.746-2.5.21-2.016-.41-3.912-1.59-5.419-.987-1.163-2.305-2.004-3.88-2.532l.683-2.583a1.371 1.371 0 1 0-.76-.189L15.64 5.1c-1.109-.288-2.328-.437-3.64-.444m5.978 11.667c-1.548 1.346-2.525 1.488-3.045 1.467-.274-.034-.75-.558-.919-1.104-.188-.612-.28-1.282-.273-2.2-.199-2.476 1.465-5.624 3.937-6.041 1.003-.186 2.39.493 2.889 2.088.506 1.422-.645 4.147-2.589 5.79zM12 4.656c-1.315.007-2.538.156-3.65.447l-.675-2.56A1.37 1.37 0 0 0 6.962 0a1.372 1.372 0 0 0-.044 2.742L7.6 5.328c-1.57.528-2.885 1.367-3.871 2.528-1.179 1.507-1.8 3.403-1.588 5.419.136 1.302.492 1.814.745 2.5 2.062 4.474 7.862 8.428 9.113 8.217m-1.507-9.507c.007.92-.086 1.589-.274 2.201-.167.546-.644 1.07-.918 1.104-.52.021-1.498-.121-3.045-1.467-1.944-1.643-3.095-4.368-2.589-5.79.5-1.595 1.886-2.274 2.889-2.088 2.471.417 4.136 3.565 3.937 6.04zm6.45-2.19a1.24 1.24 0 1 0 0 2.48 1.24 1.24 0 0 0 0-2.48zm.416 1.149a.325.325 0 1 1 0-.65.325.325 0 0 1 0 .65zM7.25 12.294a1.24 1.24 0 1 0 0 2.48 1.24 1.24 0 0 0 0-2.48zm-.418 1.15a.325.325 0 1 1 0-.65.325.325 0 0 1 0 .65z"/></svg>`;
-
-const SVG_MICROPYTHON = `<svg class="folder-logo" viewBox="0 0 24 24" xmlns="http://www.w3.org/2000/svg"><title>MicroPython</title><path d="M0 0h11.509v18.737h.982V0H24v24h-5.263V5.263h-.983V24H6.246V5.263l-.983.035V24H0zm22.246 19.509h-1.404v2.386h1.404z"/></svg>`;
 
 // DOM Elements
 const projectListEl = document.getElementById('project-list');
@@ -74,6 +69,11 @@ function connectWS() {
       return;
     }
 
+    if (msg.type === 'benchmark') {
+      benchmarkPanel.busy(msg.active);
+      btnBuildFlash.disabled = msg.active || !selectedProject?.isPlatformIO;
+      return;
+    }
     if (msg.type === 'identified' && selectedProject?.path===msg.projectDir) {
       detectedChip=msg.chip;
       if (msg.auto && msg.env!==envSelectEl.value) {
@@ -195,6 +195,12 @@ async function loadProjects(options = {}) {
   try {
     const res = await fetch('/api/projects', { cache: 'no-store' });
     projects = await res.json();
+    const previousTag = projectTag.value;
+    const tags = [...new Set(projects.flatMap(project => project.tags))].sort();
+    projectTag.replaceChildren(new Option('All tags', ''), ...tags.map(tag => new Option(tag, tag)));
+    if (tags.includes(previousTag)) {
+      projectTag.value = previousTag;
+    }
     for (const project of projects) {
       if (project.name.endsWith('/Ember/firmware')) project.envs=project.envs.filter(e=>e!=='audio');
     }
@@ -216,7 +222,11 @@ async function loadProjects(options = {}) {
   }
 }
 
-// Render projects grouped by folder accordion
+const projectSearch = document.getElementById('project-search');
+const projectTag = document.getElementById('project-tag');
+projectSearch.addEventListener('input', renderProjects);
+projectTag.addEventListener('change', renderProjects);
+
 function renderProjects() {
   projectListEl.innerHTML = '';
   if (projects.length === 0) {
@@ -243,110 +253,51 @@ function renderProjects() {
   }
   if (shortcuts.childElementCount) projectListEl.append(shortcuts);
 
-  // Group projects by folder
-  const groups = {};
-  projects.forEach(project => {
-    const folder = project.folder || '.';
-    if (!groups[folder]) {
-      groups[folder] = [];
-    }
-    groups[folder].push(project);
-  });
+  const terms = projectSearch.value.toLowerCase().trim().split(/\s+/);
+  const matches = projects.filter(project => {
+    const text = [project.title, ...project.tags, ...project.envs].join(' ').toLowerCase();
+    return (!projectTag.value || project.tags.includes(projectTag.value)) &&
+      terms.every(term => text.includes(term));
+  }).sort((a, b) => a.title.localeCompare(b.title));
+  if (!matches.length) {
+    const empty = document.createElement('p');
+    empty.textContent = 'No matching projects. Try another name or tag.';
+    projectListEl.append(empty);
+  }
+  for (const project of matches) {
+    const card = document.createElement('div');
+    card.className = 'project-card';
+    card.title = project.name;
+    card.classList.toggle('active', selectedProject?.path === project.path);
+    const displayName = project.title;
 
-  // Render spoilers
-  Object.keys(groups).sort().forEach(folderName => {
-    const displayFolderName = folderName === '.' ? 'Root / General' : folderName;
-    const isFolderOpen = openFolders.has(folderName);
+    const allEnvs = project.envs || [];
+    const visibleEnvs = allEnvs.slice(0, 3).map(e => {
+      const m = project.envMeta && project.envMeta[e];
+      return m && m.flagLabels && m.flagLabels.length
+        ? `${e} (${m.flagLabels.join('+')})`
+        : e;
+    });
+    const extraCount = allEnvs.length - 3;
+    const envsDisplay = visibleEnvs.join(', ') + (extraCount > 0 ? `, ... (${extraCount} more envs)` : '');
 
-    const spoiler = document.createElement('div');
-    let extraClass = '';
-    let iconHtml = '📁';
-    let cleanFolderName = displayFolderName;
-    if (folderName.toLowerCase().includes('platformio')) {
-      extraClass = 'folder-spoiler-platformio';
-      iconHtml = SVG_PLATFORMIO;
-      cleanFolderName = displayFolderName.replace(/^platformio\/?/i, '');
-    } else if (folderName.toLowerCase().includes('micropython')) {
-      extraClass = 'folder-spoiler-micropython';
-      iconHtml = SVG_MICROPYTHON;
-      cleanFolderName = displayFolderName.replace(/^micropython\/?/i, '');
-    }
-    spoiler.className = `folder-spoiler ${extraClass} ${isFolderOpen ? 'open' : ''}`;
-
-    const header = document.createElement('div');
-    header.className = 'folder-header';
-    header.innerHTML = `
-      <span style="display: flex; align-items: center; gap: 8px; min-width: 0; overflow: hidden;">
-        ${iconHtml}
-        <span style="white-space: nowrap; overflow: hidden; text-overflow: ellipsis;">${escapeHtml(cleanFolderName)} (${groups[folderName].length})</span>
-      </span>
-      <span class="folder-icon" style="flex-shrink: 0;">▶</span>
+    const boardLabel = BoardProfiles.board(project.path,"c6") || BoardProfiles.board(project.path,"c6WIFI") ? "Multi-board · USB scan" : project.board;
+    card.innerHTML = `
+      <h3>${escapeHtml(displayName)}</h3>
+      <p class="project-tags">${escapeHtml(project.tags.join(" "))}</p>
+      <span class="board-tag">${escapeHtml(boardLabel)}</span>
+      <p style="margin-top: 8px; opacity: 0.8; font-size: 0.8rem;">Envs: ${escapeHtml(envsDisplay)}</p>
     `;
 
-    const content = document.createElement('div');
-    content.className = 'folder-content';
-
-    const wrapper = document.createElement('div');
-    wrapper.className = 'folder-projects-wrapper';
-
-    groups[folderName].forEach(project => {
-      const card = document.createElement('div');
-      card.className = 'project-card';
-      if (selectedProject && selectedProject.path === project.path) {
-        card.classList.add('active');
-      }
-
-      const prefix = folderName === '.' ? 'public/ESP32Codes/' : `public/ESP32Codes/${folderName}/`;
-      let displayName = project.name;
-      if (displayName.startsWith(prefix)) {
-        displayName = displayName.substring(prefix.length);
-      } else {
-        displayName = displayName.split('/').pop();
-      }
-
-      const allEnvs = project.envs || [];
-      const visibleEnvs = allEnvs.slice(0, 3).map(e => {
-        const m = project.envMeta && project.envMeta[e];
-        return m && m.flagLabels && m.flagLabels.length
-          ? `${e} (${m.flagLabels.join('+')})`
-          : e;
-      });
-      const extraCount = allEnvs.length - 3;
-      const envsDisplay = visibleEnvs.join(', ') + (extraCount > 0 ? `, ... (${extraCount} more envs)` : '');
-
-      const boardLabel = BoardProfiles.board(project.path,"c6") || BoardProfiles.board(project.path,"c6WIFI") ? "Multi-board · USB scan" : project.board;
-      card.innerHTML = `
-        <h3>${escapeHtml(displayName)}</h3>
-        <span class="board-tag">${escapeHtml(boardLabel)}</span>
-        <p style="margin-top: 8px; opacity: 0.8; font-size: 0.8rem;">Envs: ${escapeHtml(envsDisplay)}</p>
-      `;
-
-      card.addEventListener('click', (e) => {
-        e.stopPropagation();
-        selectProject(project);
-        document.querySelectorAll('.project-card').forEach(c => c.classList.remove('active'));
-        card.classList.add('active');
-      });
-
-      wrapper.appendChild(card);
+    card.addEventListener('click', (e) => {
+      e.stopPropagation();
+      selectProject(project);
+      document.querySelectorAll('.project-card').forEach(c => c.classList.remove('active'));
+      card.classList.add('active');
     });
 
-    content.appendChild(wrapper);
-    spoiler.appendChild(header);
-    spoiler.appendChild(content);
-
-    header.addEventListener('click', () => {
-      if (spoiler.classList.contains('open')) {
-        spoiler.classList.remove('open');
-        openFolders.delete(folderName);
-      } else {
-        spoiler.classList.add('open');
-        openFolders.add(folderName);
-      }
-    });
-
-    projectListEl.appendChild(spoiler);
-  });
+    projectListEl.appendChild(card);
+  }
 }
 
 function syncWorkspaceFromSelectedProject(preferredEnv, { refreshReadme = true } = {}) {
@@ -370,7 +321,7 @@ function syncWorkspaceFromSelectedProject(preferredEnv, { refreshReadme = true }
     envSelectEl.value = preferredEnv;
   }
 
-  btnBuildFlash.disabled = !isFlashing && !selectedProject.isPlatformIO;
+  btnBuildFlash.disabled = benchmarkPanel.running() || (!isFlashing && !selectedProject.isPlatformIO);
   if (!selectedProject.isPlatformIO) {
     btnBuildFlash.title = 'Not a PlatformIO project (missing platformio.ini)';
   } else {
@@ -407,6 +358,12 @@ function renderLibraries() {
   const rawLibs = (meta && meta.libs && meta.libs.length > 0) ? meta.libs : (selectedProject.libs || []);
   const validLibs = rawLibs.filter(l => l && !l.includes('${'));
 
+  for (const name of meta?.modules || []) {
+    const tag = document.createElement('span');
+    tag.className = 'lib-tag';
+    tag.textContent = 'Local / ' + name;
+    libraryTagsEl.appendChild(tag);
+  }
   if (validLibs.length > 0) {
     validLibs.forEach(lib => {
       const cleanName = lib.split('@')[0].trim();
@@ -437,6 +394,7 @@ function onEnvChanged() {
 }
 
 function updateEnvFlags() {
+  benchmarkPanel.select(selectedProject, envSelectEl.value);
   const transport=document.getElementById('transport');
   const variant=envSelectEl.value.replace(/(WIFI|BLU)$/,'');
   addEnvSelectEl.hidden=/\/(Ember|Haxel)\/firmware$/.test(selectedProject.name);

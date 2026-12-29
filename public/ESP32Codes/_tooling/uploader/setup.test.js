@@ -55,10 +55,12 @@ test('invalid assignments stop before upload',()=>{
 test('C3 and Haxel profiles use firmware-specific keys',()=>{
   for (const env of ['audio','esp32c3']) {
     const cfg=setup.prepare(ember,env,profiles.board(ember,env).defaults)['settings.json'];
+    assert.equal(cfg.schemaVersion,1);
     assert.equal(cfg.micSrc,env==='audio'?2:0);
   }
   for (const env of ['c6WIFI','c3WIFI']) {
     const cfg=setup.prepare(haxel,env,profiles.board(haxel,env).defaults)['config.json'];
+    assert.equal(cfg.schemaVersion,1);
     assert.deepEqual(cfg.driver.pins,env==='c6WIFI'?[-1,16,17,-1,19,20]:[6]);
   }
 });
@@ -214,4 +216,85 @@ test('localControl validates and emits Wi-Fi STA credentials', () => {
   assert.equal(encode({}).powerCap, true);
   assert.equal(encode({powerCap: false, count: 1000}).powerCap, false);
   assert.throws(() => encode({powerCap: 'off'}), /network switches/);
+});
+
+test('board contracts expose only supported roles and enforce group dependencies', () => {
+  const { validatePins } = require('./public/contracts');
+  const model = profiles.board(ember, 'esp32c3');
+  const { fields } = model.contract;
+  assert.equal(fields.micData.direction, 'input');
+  assert.equal(fields.micBCLK.direction, 'output');
+  assert.equal(fields.mirrorA, undefined);
+  assert.deepEqual(fields.micADC.choices, [0, 1, 2, 3, 4]);
+  assert.throws(() => validatePins(model.contract, { pin: 5, micWS: 2 }), /together/);
+  assert.throws(() => validatePins(model.contract, { pin: 5, micSel: 2 }), /matching/);
+  fields.pin.editable = false;
+  assert.equal(validatePins(model.contract, { pin: 4 }).pins.pin, fields.pin.defaultValue);
+  assert.equal(profiles.board(haxel, 'c3BLU'), null);
+  const haptic = profiles.board(haxel, 'c3WIFI');
+  assert.equal(haptic.contract.fields.count.max, 100);
+  assert.equal(haptic.contract.fields.brightness, undefined);
+  assert.throws(() => setup.prepare(haxel, 'c3WIFI', { ...haptic.defaults, count: 101 }), /count/);
+});
+
+test('generated firmware contracts match current profiles and device defaults', () => {
+  const generator = require('./generate-contracts');
+  for (const product of ['Ember', 'Haxel']) {
+    assert.ok(generator.current(product), 'Run node generate-contracts.js for ' + product);
+  }
+  const source = generator.generate('Ember').text;
+  assert.match(source, /cycleSecDefault = 5;/);
+  assert.match(source, /brightnessMin = 0;/);
+  assert.match(source, /countMax = 1200;/);
+  assert.match(generator.generate('Haxel').text, /countMax = 100;/);
+});
+
+test('regression route restricts execution, reports failures and allows retries', () => {
+  let post;
+  let finish;
+  let runs = 0;
+  require('./regression-route').install({
+    post(url, handler) {
+      assert.equal(url, '/api/regression');
+      post = handler;
+    }
+  }, (exe, args, options, callback) => {
+    assert.equal(exe, process.execPath);
+    assert.deepEqual(args, runs === 2 ? ['regression.js', '--changed'] : ['regression.js']);
+    assert.equal(options.cwd, path.resolve(__dirname, '..'));
+    finish = callback;
+    runs++;
+  });
+  const req = { is: () => true, get: () => 'same-origin', body: { command: 'ignored' } };
+  const res = {
+    sendStatus(code) {
+      this.code = code;
+    },
+    status(code) {
+      this.code = code;
+      return this;
+    },
+    json(body) {
+      this.body = body;
+    }
+  };
+  post({ ...req, get: () => 'cross-site' }, res);
+  assert.equal(res.code, 403);
+  post({ ...req, is: () => false }, res);
+  assert.equal(res.code, 403);
+  post(req, res);
+  post(req, res);
+  assert.equal(res.code, 409);
+  assert.equal(runs, 1);
+  finish(Error('failed'), 'suite', 'mismatch');
+  assert.equal(res.code, 500);
+  assert.match(res.body.output, /suite\nmismatch/);
+  post(req, res);
+  finish(null, 'passed', '');
+  assert.equal(runs, 2);
+  assert.equal(res.code, 200);
+  assert.equal(res.body.output, 'passed');
+  post({ ...req, body: { mode: 'changed', paths: ['untrusted'], command: 'ignored' } }, res);
+  finish(null, 'selected', '');
+  assert.equal(res.body.output, 'selected');
 });

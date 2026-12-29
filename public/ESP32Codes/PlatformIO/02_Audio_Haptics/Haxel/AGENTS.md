@@ -77,7 +77,7 @@ pio run -e c6WIFI -t uploadfs
 
 ## Runtime overview
 
-- **Engine** (~1 kHz FreeRTOS task): pattern → duty; LEDs use pre-floor pattern amp (`getPatternValue()`), not motor startup floor. Followers may inject mesh audio via `Engine::pushRemoteAudio()`.
+- **Engine** (250 Hz FreeRTOS task): pattern → duty; LEDs use pre-floor pattern amp (`getPatternValue()`), not motor startup floor. Followers may inject mesh audio via `Engine::pushRemoteAudio()`.
 - **HAL:** `IHapticDriver` + factory (MOSFET PWM, DRV2605L, etc.).
 - **WiFi:** open AP `Haxel-XXXX` (MAC suffix), captive DNS → `192.168.4.1`, LittleFS UI in `firmware/data/`.
 - **BLE:** GATT device uses the same `Haxel-XXXX` name as the SoftAP SSID; control from `Projects/Haxel/bluetooth.html` (**CONNECT BLE** in Chrome/Edge). Hosted BLE page loads `bluetooth.js` (safe `sync-request` hydration).
@@ -130,3 +130,25 @@ Implementation: `firmware/src/web/CaptivePortal.cpp`, `WebServer.cpp`, `Config.c
 - BLE control is read-only during connection: the portal sends `sync-request`, receives multipart config plus current state, hydrates all controls, and only then unlocks writes. Never send browser defaults during connect.
 - BLE custom patterns use chunked `{type:"custom-pattern", seq, total}` (not legacy `savePattern`).
 - Driver kind integers must match `hal::DriverKind` (`MOSFET=4`, `DRV2605L=3`, …).
+
+## Pattern and BLE ownership
+
+- Add built-ins to one family in firmware/src/patterns (Rhythm, Alerts, Textures, Evolving or AudioReactive). Use PatternMath.h for parameter clamping. Add one entry to the catalog in Patterns.cpp. Its order is observable by the knob and display. Keep IDs stable and update the portal previews and host fixture together.
+- PatternRegistry owns custom instances only. Repeating built-in registration must leave the catalog unchanged. A snapshot copies pointers, so validate custom entries under the evaluation lock before dereferencing them. Copy borrowed strings before releasing the lock. Never keep it held for filesystem or radio I/O. PatternStorage.cpp shares custom JSON serialization between the API and LittleFS.
+- BleServer.cpp owns connection callbacks, the receive queue and pump. BleCommands.cpp handles messages on the housekeeping task. BleTelemetry.cpp sends notifications. Exclude all three from Wi-Fi environments. Keep state and configuration patch behavior in StateApi.cpp.
+- A BLE write holds at most 511 bytes of JSON. Larger writes are dropped whole. PatternUpload.h accepts single messages or ordered chunks with stable id and total, up to 16384 code bytes. After rejection or disconnect, restart at sequence zero. The portal currently sends 48 characters per piece. Preserve sync-request and config-start/config-complete sequencing.
+- Run node _tooling/regression.js from ESP32Codes with a C++17 capable host compiler. The catalog fixture tests 37 built-ins, 48 sample times each, and six stored pre-refactor values per pattern. Do not refresh these values without checking intended behavior. See [build and bench notes](../../Modularization.md#flagship-firmware).
+
+## Startup and timing
+
+- Keep device-lifetime objects in firmware/src/main.cpp in construction order. app/Startup.cpp mounts storage, loads settings, initializes the driver, restores playback and starts peripherals. app/Transport.cpp selects BLE or Wi-Fi and owns mesh roles, AP fallback, retries and broadcasts.
+- app/Tasks.cpp owns FreeRTOS priorities, affinity, stacks, watchdog and deferred reboot. app/Cadence.h schedules 4 ms engine and 33 ms LED periods. Housekeeping pumps transport every 20 ms, polls controls and the active-low stop every 100 ms, refreshes display and broadcasts every 200 ms and checks Wi-Fi power every 30 seconds. These are nominal periods. The GPIO stop is polled.
+- Run the cadence test through node _tooling/regression.js at ESP32Codes. Verify both c3BLU and c3WIFI budgets before promotion. On the bench check cold boot and restored playback, stop press/hold/release, mesh roles, AP recovery and BLE reconnect.
+
+## Settings migration tests
+
+Use node _tooling/test-modules.js haxel-settings from ESP32Codes after building c3BLU. The host compiles core/Config.cpp with ArduinoJson, a deterministic clock and an in-memory filesystem. Preserve real multi-pin H-bridge configurations. Only persist successful corrections. Check short writes and rename failures before updating lastSavedJson_. Keep unreadable and malformed input available for recovery.
+
+## Boot and schema checks
+
+app/Boot.h owns system, filesystem, configuration, hardware, transport and task ordering. An unreadable or incompatible config stops startup before motor initialization. An invalid runtime snapshot suppresses autoplay and runtime writes. Preserve the legacy custom pattern array reader and the portal array format when editing the versioned file envelope. Run node _tooling/test-modules.js haxel-boot haxel-settings haxel-runtime haxel-custom from ESP32Codes.

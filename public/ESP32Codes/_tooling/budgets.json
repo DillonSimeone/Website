@@ -1,0 +1,25 @@
+{
+  "defaultPercent": 95,
+  "environments": {
+    "02_Audio_Haptics/Haxel/firmware": {
+      "c3BLU": {
+        "Flash": 1212416,
+        "RAM": 54272
+      },
+      "c3WIFI": {
+        "Flash": 1622016,
+        "RAM": 73728
+      }
+    },
+    "03_Visuals_Art/Ember/firmware": {
+      "esp32c3": {
+        "Flash": 1028096,
+        "RAM": 61440
+      },
+      "audio": {
+        "Flash": 1028096,
+        "RAM": 61440
+      }
+    }
+  }
+}

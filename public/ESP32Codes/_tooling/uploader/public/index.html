@@ -21,7 +21,20 @@
         <svg class="header-logo" viewBox="0 0 24 24" xmlns="http://www.w3.org/2000/svg"><title>PlatformIO</title><path d="M12 23.992c1.25.211 7.051-3.743 9.113-8.217.253-.686.61-1.198.746-2.5.21-2.016-.41-3.912-1.59-5.419-.987-1.163-2.305-2.004-3.88-2.532l.683-2.583a1.371 1.371 0 1 0-.76-.189L15.64 5.1c-1.109-.288-2.328-.437-3.64-.444m5.978 11.667c-1.548 1.346-2.525 1.488-3.045 1.467-.274-.034-.75-.558-.919-1.104-.188-.612-.28-1.282-.273-2.2-.199-2.476 1.465-5.624 3.937-6.041 1.003-.186 2.39.493 2.889 2.088.506 1.422-.645 4.147-2.589 5.79zM12 4.656c-1.315.007-2.538.156-3.65.447l-.675-2.56A1.37 1.37 0 0 0 6.962 0a1.372 1.372 0 0 0-.044 2.742L7.6 5.328c-1.57.528-2.885 1.367-3.871 2.528-1.179 1.507-1.8 3.403-1.588 5.419.136 1.302.492 1.814.745 2.5 2.062 4.474 7.862 8.428 9.113 8.217m-1.507-9.507c.007.92-.086 1.589-.274 2.201-.167.546-.644 1.07-.918 1.104-.52.021-1.498-.121-3.045-1.467-1.944-1.643-3.095-4.368-2.589-5.79.5-1.595 1.886-2.274 2.889-2.088 2.471.417 4.136 3.565 3.937 6.04zm6.45-2.19a1.24 1.24 0 1 0 0 2.48 1.24 1.24 0 0 0 0-2.48zm.416 1.149a.325.325 0 1 1 0-.65.325.325 0 0 1 0 .65zM7.25 12.294a1.24 1.24 0 1 0 0 2.48 1.24 1.24 0 0 0 0-2.48zm-.418 1.15a.325.325 0 1 1 0-.65.325.325 0 0 1 0 .65z"/></svg>
         <span>PlatformIO Uploader</span>
       </h1>
+      <div class="benchmark-actions">
+        <button type="button" id="regression-affected" class="neo-btn neo-btn-cyan btn-small"
+          title="Use during development to test uncommitted ESP32 changes and shared consumers. Uncertain coverage runs the full suite. No compilation of board targets or flashing.">Test affected</button>
+        <button type="button" id="regression-run" class="neo-btn neo-btn-cyan btn-small"
+          title="Run after uploader, shared module or audio changes and before promotion. Checks uploader logic, boot sequences, settings migration, simulated hardware failures and recorded audio replay including Ember visuals. No board or flashing required.">Run regression tests</button>
+      </div>
     </header>
+    <section id="regression-result" hidden>
+      <strong role="status" id="regression-status"></strong>
+      <details id="regression-details">
+        <summary>Test output</summary>
+        <pre id="regression-output"></pre>
+      </details>
+    </section>
 
     <div class="neo-main-layout">
       <!-- Left Column: Project Catalog -->
@@ -29,6 +42,10 @@
         <div class="panel-header">
           <h2>Projects</h2>
           <button class="neo-btn neo-btn-cyan" id="btn-refresh-projects">Refresh</button>
+        </div>
+        <div class="catalog-filters">
+          <input type="search" id="project-search" aria-label="Search projects and tags" placeholder="Name or tags, e.g. motor ble">
+          <select id="project-tag" aria-label="Filter by tag"></select>
         </div>
         <div class="project-list" id="project-list">
           <p class="loading-text">Scanning public/ESP32Codes for projects...</p>
@@ -93,6 +110,22 @@
             <button class="neo-btn neo-btn-cyan action-large" id="btn-build-flash">FLASH</button>
           </div>
 
+          <details id="benchmark-panel" class="project-notes" hidden>
+            <summary>Benchmark C3 firmware</summary>
+            <p id="benchmark-target"></p>
+            <p>Checks flash and static RAM budgets. Uses the firmware defaults without staging Board Setup or touching the device.</p>
+            <div class="benchmark-actions">
+              <button id="benchmark-run">Build &amp; measure</button>
+              <button id="benchmark-save" disabled>Save reference</button>
+              <button id="benchmark-stop" hidden>Stop build</button>
+            </div>
+            <p role="status" id="benchmark-status"></p>
+            <p role="status" id="benchmark-budget" hidden></p>
+            <table id="benchmark-sizes" hidden>
+              <thead><tr><th>Bytes</th><th>Reference</th><th>Current</th><th>Change</th><th>Device free</th><th>Budget</th><th>Budget left</th></tr></thead>
+              <tbody></tbody>
+            </table>
+          </details>
           <details class="project-notes"><summary>Project notes &amp; dependencies</summary>
           <div class="library-section">
             <h3>LIBRARIES USED</h3>
@@ -142,11 +175,15 @@
     </div>
   </div>
 
+  <script src="contracts.js"></script>
   <script src="profiles.js"></script>
   <script src="pattern-preview.js"></script>
   <script src="/api/ember/response.js"></script>
   <script src="preview.js"></script>
   <script src="board.js"></script>
+  <script src="comparison.js"></script>
+  <script src="regression.js"></script>
+  <script src="benchmark.js"></script>
   <script src="script.js"></script>
 </body>
 

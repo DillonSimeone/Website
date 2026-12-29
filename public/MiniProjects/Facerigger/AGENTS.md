@@ -5,10 +5,11 @@
 Facerigger is a working standalone browser avatar tracker. The open goal is
 **30 accepted, fully fitted GNM predictions per second** with responsive
 motion, stable expressions and a smooth preview. The best measured run was
-12.50 fitted FPS (12.48 repeat) with Batched FP32 and two lanes at 50 ms. The depth and resolution experiments are complete.
+13.60 fitted FPS with Native GMR on Sculpt at 2 lanes / 33 ms. Two lanes
+at 50 ms reached 12.31–13.56 FPS with 164–169 ms median time to mesh. The depth and resolution experiments are complete.
 See README.md for the detailed Chrome replay results. Keep 252 px full
 depth as the default. Removing blocks and resampling position embeddings
-did not close the gap to 30 FPS. See the batched GPU results at the end of README.md. Profile GMR and browser scheduling next.
+did not close the gap to 30 FPS. See the batched GPU results at the end of README.md. Prioritize Q4 compute and GPU contention next.
 
 Keep changes inside this folder. Follow the portfolio instructions. Do not
 run the production build, add portfolio cards or use browser subagents.
@@ -28,8 +29,8 @@ the clip and generated model binaries may be absent.
 
 - index.html, style.css and app.js provide the Three.js preview, webcam,
   muted looping local video, GLB import, pose controls and profiler.
-  MediaPipe is the default mode. It supplies crop bounds and head rotation
-  in GNM mode too. Motion assist applies fitted corrections to fast live
+  GNM tracking and GNM Sculpt are selected on load. MediaPipe still
+  supplies crop bounds and head rotation. Motion assist applies fitted corrections to fast live
   signals using the scores from the matching crop. Smoothing, brief
   face-loss tolerance and a reduced smile gain address jitter and overdrive.
 - tracker.js runs GLR and GMR on the same square crop. GLR small at 448 px
@@ -158,6 +159,18 @@ Expression sensitivity in app.js affects live morph weights before smoothing,
 and scales only the expression basis for Sculpt. Leave it at 100% for visual
 comparisons. Raw model comparisons are unaffected. The replay has brow motion
 but no labeled tongue-out events. Do not use it to claim tongue accuracy.
+
+## Dedicated GMR
+
+native_plan.py produces gmr-plan.json for the pinned 252 px Q4 weight
+file. native-gmr.mjs builds fixed WebGPU kernels, including the shared
+gmr-tile.wgsl.in template. Retain the digest guard and ORT fallback.
+Use node bench.cjs compare q4:fast:native to compare expression fidelity.
+See the latest README section for live replay arguments and results.
+Bracken is an original fork of the GNM surface, styled in ogre.js. Keep
+the 17,821-vertex topology in sync with its vertex groups and anchors.
+Surface reconstruction uses surface.wasm compiled from surface.wat with
+a JS fallback. Keep the one-item pending queue and measure To mesh.
 
 ## Other directions, in priority order
 

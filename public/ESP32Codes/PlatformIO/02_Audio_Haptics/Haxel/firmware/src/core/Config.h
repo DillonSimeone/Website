@@ -1,6 +1,7 @@
 #pragma once
 
 #include <Arduino.h>
+#include "../BoardContract.h"
 #include <ArduinoJson.h>
 #include "../hal/IHapticDriver.h"
 
@@ -16,8 +17,16 @@ struct AudioConfig {
 
 struct LedConfig {
     bool     enabled = true;
-    int8_t   pin = 5;
-    uint16_t count = 20;
+    int8_t   pin = boardContract::pinDefault;
+    uint16_t count = boardContract::countDefault;
+
+    void setCount(int value) {
+        if (value <= 0) {
+            count = enabled ? boardContract::countDefault : 0;
+        } else {
+            count = value > boardContract::countMax ? boardContract::countMax : value;
+        }
+    }
 };
 
 struct KnobConfig {
@@ -50,6 +59,7 @@ public:
 
     Config();
 
+    bool storageBlocked() const { return storageBlocked_; }
     bool load();   // From /config.json; falls back to defaults on missing/invalid.
     bool save();   // Atomic write via tmp + rename.
     void flushIfDirty();
@@ -142,6 +152,7 @@ private:
         true, true, true, true, true, true, true, true
     };
 
+    bool storageBlocked_ = false;
     bool   dirty_ = false;
     uint32_t lastDirtyMs_ = 0;
     String lastSavedJson_;

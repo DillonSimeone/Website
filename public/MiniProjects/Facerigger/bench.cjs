@@ -28,7 +28,7 @@ pass.dispatchWorkgroups=function(x,y,z){
 const server=http.createServer((req,res)=>{
   if(req.url==='/favicon.ico')return res.writeHead(204).end()
   const file=req.url.slice(1)||'index.html'
-  if(!/^[\w.-]+\.(js|mjs|html|css|glb|json|bin|onnx|tflite|in)$/.test(file)||!fs.existsSync(file))return res.writeHead(404).end()
+  if(!/^[\w.-]+\.(js|mjs|html|css|glb|json|bin|onnx|tflite|in|wasm)$/.test(file)||!fs.existsSync(file))return res.writeHead(404).end()
   res.setHeader('Content-Type',({js:'text/javascript',mjs:'text/javascript',html:'text/html',css:'text/css',json:'application/json'})[file.split('.').pop()]||'application/octet-stream')
   if(profile&&file==='tracker.js')return res.end(counters+fs.readFileSync(file,'utf8')
     .replace("packed=mode==='fast'", "packed="+packed)
@@ -69,10 +69,11 @@ async function main(){
  await page.goto('http://127.0.0.1:'+server.address().port)
  await page.waitForFunction(()=>!document.querySelector('#camera').disabled)
  await page.selectOption('#engine','gmr')
- await page.selectOption('#avatar',avatar)
+ if(await page.inputValue('#avatar')!==avatar)await page.selectOption('#avatar',avatar)
  await page.locator('#variant').evaluate((select,value)=>{
    if(!Array.from(select.options).some(o=>o.value===value))select.add(new Option(value,value))
    select.value=value
+ select.dispatchEvent(new Event('change'))
  },v)
  await page.locator('#glrMode').evaluate((select,value)=>{
    if(!Array.from(select.options).some(o=>o.value===value))select.add(new Option(value,value))
@@ -91,17 +92,18 @@ async function main(){
  if(!document.querySelector('#status').textContent.includes('GLR WebGPU FP32 · GMR Q4 '+(kernel==='native'?'Native ':'')+'WebGPU · WebGPU fit'))throw Error('WebGPU fit required')
  window.collect=false
  const metrics={accepted:window.log.GNM.length}
- for(const k of ['GNM','Display','Camera','Round trip','GMR','  Encode','  GPU wait','  ORT','  Heads','GLR','Fit','  Gram','  Solve','  Other','Mapper','Inference','Worker','RGB','MediaPipe','submits','dispatches','submitMs','Lsubmits','Ldispatches','LsubmitMs','writes','Lwrites']){
+ for(const k of ['GNM','Display','Camera','Round trip','GMR','  Encode','  GPU wait','  ORT','  Heads','GLR','Fit','  Gram','  Solve','  Other','Mapper','Sculpt','Mesh','To mesh','Inference','Worker','RGB','MediaPipe','submits','dispatches','submitMs','Lsubmits','Ldispatches','LsubmitMs','writes','Lwrites']){
  if(!window.log[k])continue
  const a=window.log[k].sort((a,b)=>a-b)
- metrics[k]=['GNM','Display','Camera'].includes(k)?+(1000*a.length/d).toFixed(2):[.5,.95].map(q=>+(a[Math.ceil(a.length*q)-1]).toFixed(2))
+ metrics[k]=['GNM','Display','Camera','Mesh'].includes(k)?+(1000*a.length/d).toFixed(2):[.5,.95].map(q=>+(a[Math.ceil(a.length*q)-1]).toFixed(2))
  }
  return [document.querySelector('#status').textContent,metrics]
  },kernel))
  await page.click('#camera')
  }finally{console.log(await page.locator('#status').innerText())}
  }
- if(quality)for(const spec of [...(compare?['q4']:['q4','q4']),...specs]){
+ const ref=compare&&specs.every(s=>s.endsWith(':fast:native'))?'q4:fast:tile':'q4'
+ if(quality)for(const spec of [...(compare?[ref]:['q4','q4']),...specs]){
  const result=await page.evaluate(async ([spec,compare])=>{
  const [variant,mode='gpu',kernel='tile']=spec.split(':')
  if(window.crops.length<10)throw Error('Too few crops')

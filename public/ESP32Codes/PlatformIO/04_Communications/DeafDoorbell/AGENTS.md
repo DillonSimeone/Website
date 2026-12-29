@@ -15,3 +15,8 @@ An accessibility project for deaf individuals. A **Leader** ESP32-C3 with a MAX4
 * **Motor:** Small vibration motor via transistor/MOSFET on `GPIO 3` (Follower only)
 * **Status LED:** Onboard LED on `GPIO 8` (inverted logic)
 * **Boot Button:** `GPIO 9` (Hold 3s on Follower to re-enter pairing mode)
+
+## Source boundaries
+- FollowerRadio.h owns receive, deferred pairing and forwarding, reconnect and radio heartbeat. AlertOutput.h owns the alert latch and motor cadence. MatrixDriver.cpp owns the timing-sensitive IRAM output routine. PairingButton.h handles reset. Keep the immediate motor pin write in the callback and frame rendering in the loop.
+- WebPortal.h owns networking, route registration and OTA. PortalHttp.h provides chunked output and services audio during responses. PortalTelemetry.h owns JSON and CSV diagnostics. PortalControls.h owns changes, pairing and test alerts. Keep embedded page assets separate.
+- Build Leader esp32c3, esp32c3-ota and leader-legacy and Follower esp32c3 and esp32c3-repeater. Bench checks are listed in ../../Modularization.md.

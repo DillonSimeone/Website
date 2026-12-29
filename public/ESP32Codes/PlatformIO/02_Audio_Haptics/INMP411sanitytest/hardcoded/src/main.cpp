@@ -1,3 +1,5 @@
+#include <AudioProcessing.h>
+#include <I2sAudioInput.h>
 #include <Arduino.h>
 #include <driver/i2s.h>
 
@@ -18,28 +20,18 @@
 #define SAMPLE_SIZE 1024
 #define SAMPLE_RATE 16000
 
+static bool micReady = false;
+
 void setup_i2s() {
-    i2s_config_t i2s_config = {
-        .mode = (i2s_mode_t)(I2S_MODE_MASTER | I2S_MODE_RX),
-        .sample_rate = SAMPLE_RATE,
-        .bits_per_sample = I2S_BITS_PER_SAMPLE_32BIT,
-        .channel_format = I2S_CHANNEL_FMT_ONLY_LEFT,
-        .communication_format = i2s_comm_format_t(I2S_COMM_FORMAT_STAND_I2S),
-        .intr_alloc_flags = ESP_INTR_FLAG_LEVEL1,
-        .dma_buf_count = 8,
-        .dma_buf_len = 64,
-        .use_apll = false
+    const i2sAudioInput::Config mic = {
+        I2S_NUM_0, I2S_SCK, I2S_WS, I2S_SD,
+        SAMPLE_RATE, 8, 64, I2S_CHANNEL_FMT_ONLY_LEFT
     };
-
-    i2s_pin_config_t pin_config = {
-        .bck_io_num = I2S_SCK,
-        .ws_io_num = I2S_WS,
-        .data_out_num = -1,
-        .data_in_num = I2S_SD
-    };
-
-    i2s_driver_install(I2S_NUM_0, &i2s_config, 0, NULL);
-    i2s_set_pin(I2S_NUM_0, &pin_config);
+    if (i2sAudioInput::begin(mic) != ESP_OK) {
+        Serial.println("I2S microphone setup failed");
+        return;
+    }
+    micReady = true;
 }
 
 void setup() {
@@ -65,26 +57,20 @@ void setup() {
 }
 
 void loop() {
+    if (!micReady) {
+        delay(100);
+        return;
+    }
     int32_t samples[64];
     size_t bytes_read = 0;
     
     esp_err_t result = i2s_read(I2S_NUM_0, samples, sizeof(samples), &bytes_read, portMAX_DELAY);
     
     if (result == ESP_OK && bytes_read > 0) {
-        int samples_count = bytes_read / 4;
-        float sum_sq = 0;
-        int max_val = 0;
-
-        for (int i = 0; i < samples_count; i++) {
-            // INMP441 is 24-bit PCM in 32-bit slot, sign extend if needed
-            // But we can just use the raw magnitude for volume
-            int32_t val = samples[i] >> 14; // Downscale for easier handling
-            if (val < 0) val = -val;
-            if (val > max_val) max_val = val;
-            sum_sq += (float)val * val;
-        }
-
-        float rms = sqrt(sum_sq / samples_count);
+        const auto levels = audioProcessing::levels(bytes_read / sizeof(samples[0]), [&](size_t i) {
+            return audioProcessing::alignedSample(samples[i]);
+        });
+        const float rms = levels.rms;
         
         // Map RMS to PWM
         // Noise floor is usually around some value, max is around some other.

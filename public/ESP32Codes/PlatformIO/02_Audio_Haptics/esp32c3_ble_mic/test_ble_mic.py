@@ -18,7 +18,8 @@ RECORD_SECONDS = 6.5
 
 SPEECH_BRIDGE_DIR = Path(r"C:\Users\Dillo\OneDrive\Desktop\Github\Website\public\Glue\RUST\speech-bridge")
 SPEECH_BENCH_EXE = SPEECH_BRIDGE_DIR / "speech-bench.exe"
-OUT_WAV = Path(__file__).resolve().parent / "test_capture.wav"
+# Keep the tracked replay fixture unchanged across hardware tests.
+OUT_WAV = Path(__file__).resolve().parent / ".pio" / "recordings" / "latest.wav"
 
 
 IMA_INDEX_TABLE = (-1, -1, -1, -1, 2, 4, 6, 8, -1, -1, -1, -1, 2, 4, 6, 8)
@@ -193,6 +194,7 @@ async def main() -> int:
         print("FAIL: Zero audio packets received.")
         return 1
 
+    OUT_WAV.parent.mkdir(parents=True, exist_ok=True)
     save_wav(OUT_WAV, audio, SAMPLE_RATE)
 
     expected_pkts = total_pkts + dropped_pkts

@@ -12,12 +12,12 @@ Ember is split from a single monolithic `main.cpp` into focused modules, plus a 
 |---|---|
 | `main.cpp` (~250 lines) | Orchestrates includes, `setup()`, `loop()`, `pushSensors()`, and `serviceAutoCycle()`. |
 | `AppState.h` | Shared `Settings` struct, constants (`MAX_PIXELS = 1200`), FreeRTOS mutex handles (`g_progMu`, `g_rmtAdcMu`, `g_stateMu`, `g_fsMu`, `g_wsMu`), and `beginOtaDrain()`. |
-| `VmEngine.h` | Bytecode VM, lexer, compiler, runtime (with bounds checking and `std::isfinite` guards), and atomic live program swap. |
+| `VmEngine.h` | Public VM include. The vm/ directory separates bytecode, lexing, compilation, built-ins and execution. LiveProgram.h owns showcase selection during compilation and the program swap. |
 | `AudioEngine.h` | Optional FFT audio task (`C3Analog.h` for ADC1, `C6Mic.h` for I2S), MAD/VU/beat/pitch tracking. |
 | `BrownoutGuard.h` | NVS-tracked brownout lockout (`>= 2` consecutive `ESP_RST_BROWNOUT` resets) and non-blocking onboard blue LED alert on GPIO 8 (`pulse -> flick flick flick -> fade -> Morse "BROWN OUT"`). Clean resets clear lockout automatically. |
 | `Renderer.h` | Native RMT WS2812B output (`MirrorOutput.h` on C6), `showStrip()` (with toggleable 450 mA `powerCap`), `initFastLED()`, and `renderTask()` (yields every frame so AsyncTCP/Wi-Fi never starve at 1200 px; uses `double clock`). |
 | `SettingsStore.h` | Atomic LittleFS writes (`writeFileAtomic` via fixed `"/ember.tmp"`), `loadSettings()`, `saveSettingsStruct()`, playlist persistence, and pattern CRUD. |
-| `WebPortal.h` | WebSocket handler, JSON status/sensor builders, OTA `/update` (single-owner `g_otaOwner` + `409` busy guard), captive portal, HTTP API (`/api/discover`, `/api/active`, `/api/sensors`, `/api/gate`, `/api/live`, `/api/set`, `/api/reboot`), and Wi-Fi integration via `00_SharedCode/WifiPortalLite`. |
+| `WebPortal.h` | Assembles the portal modules and registers handlers in order. Keep the captive handler ahead of local pages and the not-found fallback last. |
 | `Showcase.h` | Built-in showcase patterns (including `White Light`: `hsv(0, 0, 1);`). |
 | `PatternTune.h` | Per-pattern tuning struct with validated `load()` and safe `response()`. |
 | `CymaticRipples.h` | Radial wave engine for 8x8 matrix / cube builds. |
@@ -59,3 +59,26 @@ pio device monitor
 * **AP Mode (default fallback):** SSID `Ember-XXXX` (`Ember-Audio-XXXX` on `audio` env), password `ember123`, portal at `http://192.168.4.1/`.
 * **Local Control (STA mode, `esp32c3` env):** Enable `localControl` in the Web Uploader's Board Setup (or set `ssid`/`pass` in `/settings.json`). Connects directly with `WIFI_PS_NONE` and auto-reconnects if the AP drops. mDNS advertises `http://ember.local/`.
 * **HTTP Control API:** See `firmware/README.md` for `/api/discover`, `/api/active`, `/api/sensors`, `/api/set` (`bright`, `count`, `powerCap`, `resetPower`), and `/api/live` (max 4096 bytes).
+
+## Portal and expression changes
+
+Keep the firmware in one translation unit while AppState.h defines device globals. Include WebPortal.h from main.cpp. The portal/ headers have separate owners.
+
+- Network.h manages AP, station reconnect, DNS and mDNS. CaptivePortal.h registers captive probes and static pages. Status.h builds status and sensor JSON and serializes WebSocket writes.
+- SocketTransport.h handles connections and fragmented payloads. SocketCommands.h handles pattern changes. SocketSettings.h owns the seven ring descriptors and settings commands. Keep the 4096-byte payload limit.
+- ReadRoutes.h and ControlRoutes.h register the HTTP API. LiveControls.h owns live compilation, brightness, pixel count and gate changes across both transports. Release g_stateMu before recording dirty state. Keep the count reduction tail clear and staged reboot count synchronized.
+- OtaRoutes.h owns the single-client update state and HTTP 409 response. UpdatePage.h holds the embedded recovery page. Edit the main portal in web_ui/ and regenerate with sync_webui.py.
+- Keep bytecode and function IDs stable. Compile outside the render mutex. LiveProgram.h installs only successful programs. Hold g_progMu while borrowing the installed program. Built-ins receive time from the current execution. Jumps are forward-only.
+- Run node _tooling/regression.js from ESP32Codes. The host tests exercise showcase compilation, malformed bytecode, swap failure and shared portal mutations with simulated dependencies. Test both esp32c3 and audio plus their filesystem images. See [build and bench notes](../../Modularization.md#flagship-firmware).
+
+## Recorded visual tests
+
+AudioEngine.h owns sampling and synchronized publication. AudioAnalysis.h owns normalization, FFT and smoothing. Renderer.h owns locking, timing and device writes. PixelFrame.h renders a frame with RenderTune.h and PixelOutput.h packs GRB. Keep host replay and the device on these same code paths. Run node _tooling/replay/visual.js from ESP32Codes after analysis, pattern or pixel changes. Inspect mismatches against the preserved recording before accepting a new baseline. See _tooling/replay/README.md for the host color model and bench limits.
+
+## Settings persistence
+
+DeviceSettings.h defines the settings and pin check. SettingsPersistence.h owns JSON and temporary-file replacement. SettingsCommit.h snapshots state, retries failed live settings and schedules reboot after a successful staged save. SettingsStore.h handles editing and pattern storage. Preserve the old seven-field tune input and the ten-field output. Run node _tooling/test-modules.js ember-settings ember-audio-settings from ESP32Codes with both environments' ArduinoJson dependencies installed.
+
+## Boot and storage checks
+
+Boot.h contains the setup sequence exercised by ember-boot and ember-audio-boot. Keep the settings and power-store checks ahead of LED initialization. Failed startup leaves the loop idle. settings.json and ember_pwr have independent storage versions. Run both boot cases with the settings and visual checks. The virtual fixture covers brownout lockout and a stable interval across millis rollover.

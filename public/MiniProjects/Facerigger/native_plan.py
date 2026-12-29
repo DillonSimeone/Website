@@ -17,13 +17,16 @@ weights = {}
 cursor = 0
 for t in onnx.load_model_from_string(source).graph.initializer:
     data = t.raw_data
-    assert data
-    pos = source.index(data, cursor)
+    # Find the entire serialized tensor before looking for its data. A
+    # scalar's byte sequence could otherwise match a preceding header.
+    record = t.SerializeToString()
+    begin = source.index(record, cursor)
+    pos = begin + record.rindex(data)
+    assert data and source[pos:pos + len(data)] == data
     weights[t.name] = [pos, len(data)]
-    cursor = pos + len(data)
+    cursor = begin + len(record)
 
-optimize('gmr-q4')
-g = onnx.load('gmr-q4-fused.onnx').graph
+g = optimize('gmr-q4', save=False).graph
 nodes = list(g.node)
 const = {t.name: numpy_helper.to_array(t) for t in g.initializer}
 ops = []
@@ -96,4 +99,4 @@ assert sum(op[0]=='attention' for op in ops)==43
 plan = dict(bytes=len(source),sha256=digest,weights={k:weights[k] for k in sorted(used)},
             camera=[float(const[k].item()) for k in ['t700','t701']],ops=ops)
 Path('gmr-plan.json').write_text(json.dumps(plan,separators=(',',':')))
-print(len(ops),'dispatches')
+print(len(ops),'steps including 43 attention blocks,',len(ops)+86,'dispatches')

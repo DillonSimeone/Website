@@ -1,7 +1,8 @@
 # Facerigger
 
-Serve this folder on localhost or HTTPS. The default live mode uses MediaPipe.
-Choose GNM before starting the camera to run the 300 MB Q4 model. The first
+Serve this folder on localhost or HTTPS. The page opens on GNM Sculpt with GNM
+tracking selected. Starting a camera or loop in this mode loads the 300 MB
+Q4 model. Select a morph rig and MediaPipe for a lightweight session. The first
 prediction includes GPU compilation. WebGPU can use WASM for unsupported nodes.
 If GPU initialization or the first inference fails the worker retries on WASM.
 If the worker fails the page keeps MediaPipe running and reports the error.
@@ -31,7 +32,7 @@ MediaPipe supplies a subset of channels. Shared GLB targets average their inputs
 Choose GNM, start the camera and wait for “WebGPU fit” with before/after
 weighted RMS in 448-pixel crop coordinates. No Python or JSON step is needed.
 A classic worker loads LiteRT with an explicit WASM locator. GLR defaults to ONNX Runtime Web with WebGPU and falls back to LiteRT WASM.
-The mapper runs in WASM. GMR uses ORT Web. The fitter uses a separate WebGPU device.
+The mapper runs in WASM. GMR supports native WebGPU or ORT Web. The fitter uses a separate WebGPU device.
 When fitting is unavailable, the status reports the reason and GMR predictions
 continue unrefined.
 
@@ -348,8 +349,7 @@ GPU submission overhead before pruning more blocks.
 The GLR selector controls both inference workers in GNM mode. **WebGPU ·
 Batched FP32** keeps GLR at 448 px, uses all 729 points and variances, and
 leaves the selected GMR weights, depth and resolution alone. **WebGPU ·
-Original FP32** restores both original submission paths. The page still
-starts in MediaPipe mode. The measurements below use the original 252 px
+Original FP32** restores both original submission paths. MediaPipe still supplies crop bounds and head pose. The measurements below use the original 252 px
 GMR, tiled Q4, Fast fit, low-latency overlap and Maya.
 
 - Run `python fuse.py` with NumPy and ONNX after generating glr-fp32.onnx.
@@ -484,3 +484,100 @@ sensitivity defaults to 100%. The live browser check used fixed test
 weights after the timed window, with smoothing off. At 150% a brow weight
 of 0.4 became 0.6 and tongue-out of 0.25 became 0.375. At 300% the brow
 weight saturated at 1. The raw fit was unchanged.
+
+## Dedicated WebGPU GMR
+
+GNM Sculpt is the starting avatar. [Bracken](bracken-preview.jpg) is an
+original ogre built on the same fitted mesh. ogre.js applies a neutral
+shape displacement and vertex colors, then anchors horns, tusks and rings
+to the animated surface. Both use the fitted GNM identity and expression
+basis in bind pose. They do not implement manual blendshape sliders or
+independent jaw and eye joint skinning. Use a morph rig for those controls.
+
+For the full 252 px Q4 model, the default **Native WebGPU · Q4** runs GMR without an
+ONNX Runtime session. It reads only the weight bytes from gmr-q4.onnx.
+The dedicated path checks the model digest and falls back to tiled ORT if
+initialization or prediction fails. Smaller GMR graphs still use ORT. The
+status line identifies the active backend. GLR still uses its own runtime,
+and the mapper still uses LiteRT. No additional model download is needed.
+
+Deploy native-gmr.mjs, gmr-plan.json, gmr-tile.wgsl.in and ogre.js with
+the existing page assets. The checked-in plan matches the pinned local Q4
+file. To reproduce it, run `python native_plan.py` with NumPy and ONNX
+installed in Facerigger. It verifies the model, indexes its serialized
+tensors, runs the normalization pass from fuse.py in memory, then emits
+378 schedule entries. Expanding the 43 attention entries to tiled scores,
+softmax and weighted values gives 464 dispatches. The exact byte offsets
+are specific to the pinned file. Do not bypass the checksum for other
+graphs. Recompile and validate a new plan if the checkpoint changes.
+
+The worker transposes packed weights on upload, prebuilds pipelines and
+bindings, and recycles temporary buffers after their last use. One command
+buffer covers inference and combined readback. Bias, residuals and GELU
+are fused into Q4 stores. The small rotation and translation conversions
+run in JS. Encode measures host submission. GPU wait includes queued work,
+GPU execution and the readback fence. The first native kernel computed
+attention one query at a time and took 93 ms total. Timestamp queries put
+attention at roughly 37 ms. Sharing 16×16 tiles reduced GMR to 68 ms before
+the packed-weight layout change.
+
+### Reproducing the native comparison
+
+    node bench.cjs compare q4:fast:native
+    node bench.cjs live q4:1:67:fast:16::tile:surface q4:1:67:fast:16::native:surface
+    node bench.cjs live q4:2:50:fast:16::tile:surface q4:2:50:fast:16::native:surface
+    node bench.cjs live q4:2:33:fast:16::native:ogre
+
+The last two live fields choose the GMR kernel and avatar. The two fields
+between GLR mode and kernel are placeholders for profile-only overrides.
+Native comparisons use batched GLR and tiled ORT as the reference and
+recompute GLR on the exact same crops. The harness rejects CPU or ORT
+fallback in a requested native run. On 135 measured crops the landmark
+arrays matched exactly. Mean absolute expression-weight change was
+0.00000105 and the maximum across all 68 channels was 0.00006568.
+The largest absolute differences for rotation entries, translation and
+identity were 0.00001289, 0.00000083 and 0.00141144. Weighted fit RMS
+averaged 6.5811 px with both paths. Both still had a 130.6 px outlier.
+This measures agreement on one replay, not absolute facial accuracy.
+
+### Mesh reconstruction and latency
+
+surface.js loads surface.wasm when WebAssembly SIMD is available and uses
+the original JavaScript implementation otherwise. The source is surface.wat.
+To regenerate, install wabt in .work and run its wat2wasm command.
+
+    npm install --prefix .work wabt
+    .work/node_modules/.bin/wat2wasm surface.wat -o surface.wasm
+
+The kernel processes the same 53,463 coordinates per basis, using f64 for
+the multiply and add and rounding to f32 after each coefficient. Four
+synthetic poses gave byte-identical geometry on both paths. Only one active
+request and one latest pending update are retained. This prevents a queue
+of old facial expressions accumulating when reconstruction falls behind.
+
+Round trip measures crop dispatch through receipt of a complete fit. Mesh
+counts new surface updates and To mesh includes delivery of the reconstructed
+vertices to the page. Neither metric includes subsequent animation smoothing,
+screen presentation or camera exposure. A measurement window may include
+one more or one fewer mesh than fits because of work in flight.
+
+### Live native results
+
+Headless Chrome, RTX 5060 Ti, private 1080p60 replay, 16.8 s windows
+after warmup. Full 252 px GMR, batched FP32 GLR, Fast fit, low-latency
+overlap, default gain and SIMD surface reconstruction. Times in ms.
+The last two rows were a separate repeat session.
+
+| GMR / rig | Lanes / spacing | Fits/s | Mesh/s | Display FPS | GMR p50 | Fit received p50 | To mesh p50 / p95 |
+| --- | --- | ---: | ---: | ---: | ---: | ---: | ---: |
+| Native Sculpt | 1 | 8.91 | 8.97 | 32.75 | 65.4 | 126.4 | 157.5 / 170.1 |
+| Native Sculpt | 2 / 50 | 12.31 | 12.31 | 31.05 | 66.7 | 129.0 | 164.1 / 181.0 |
+| ORT Sculpt | 2 / 50 | 10.56 | 10.62 | 26.94 | 80.8 | 153.1 | 191.5 / 249.8 |
+| Native Bracken | 2 / 33 | 13.19 | 13.25 | 30.83 | 95.1 | 152.2 | 188.7 / 217.4 |
+| Native Sculpt | 2 / 33 | 13.60 | 13.66 | 35.94 | 92.5 | 142.1 | 171.1 / 200.3 |
+| Native Sculpt | 2 / 50 | 13.56 | 13.62 | 37.11 | 90.7 | 140.2 | 168.7 / 194.2 |
+
+The 50 ms setting gave similar throughput to 33 ms in the repeated sweep
+with slightly lower latency. One lane remains the lower-memory default.
+Native GMR still occupies the GPU for substantially longer than a 33 ms
+frame budget. The preview rate counts interpolated renders between fits.

@@ -1,3 +1,4 @@
+#include <StorageSchema.h>
 #include <Arduino.h>
 #include <driver/i2s.h>
 #include <Preferences.h>
@@ -112,7 +113,9 @@ bool checkAudioSignal() {
 }
 
 void saveConfig(int sck, int ws, int sd) {
-    prefs.begin("mic_cfg", false);
+    if (!storageSchema::open(prefs, "mic_cfg", false, 1)) {
+        return;
+    }
     prefs.putInt("sck", sck);
     prefs.putInt("ws", ws);
     prefs.putInt("sd", sd);
@@ -122,7 +125,9 @@ void saveConfig(int sck, int ws, int sd) {
 }
 
 bool loadConfig() {
-    prefs.begin("mic_cfg", true);
+    if (!storageSchema::open(prefs, "mic_cfg", true, 1)) {
+        return false;
+    }
     currentConfig.sck = prefs.getInt("sck", -1);
     currentConfig.ws = prefs.getInt("ws", -1);
     currentConfig.sd = prefs.getInt("sd", -1);
@@ -273,7 +278,9 @@ void loop() {
         char c = Serial.read();
         if (c == 'r' || c == 'R') {
             Serial.println("Resetting config...");
-            prefs.begin("mic_cfg", false);
+            if (!storageSchema::open(prefs, "mic_cfg", false, 1)) {
+                return;
+            }
             prefs.clear();
             prefs.end();
             ESP.restart();

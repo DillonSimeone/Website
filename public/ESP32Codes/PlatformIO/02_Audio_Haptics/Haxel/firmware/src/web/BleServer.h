@@ -1,6 +1,7 @@
 #pragma once
 
 #include <Arduino.h>
+#include "PatternUpload.h"
 #if __has_include(<BLEDevice.h>)
 #define HAXEL_BLE_V4 0
 #include <BLEDevice.h>
@@ -81,11 +82,7 @@ private:
     bool configWriteNeedsReboot_ = false;
 
     // Chunked custom pattern upload state (cleared on disconnect).
-    String cpId_;
-    String cpName_;
-    String cpCode_;
-    int cpTotal_ = 0;
-    int cpNext_ = 0;
+    PatternUpload<String> upload_;
 
     KnobConfig pendingKnobs_[Config::kMaxKnobs];
     size_t pendingKnobCount_ = 0;
@@ -93,6 +90,9 @@ private:
 
     QueueHandle_t rxQueue_ = nullptr;
 
+    void enqueueWrite_(const void* data, size_t len);
+    void applyConfigSection_(JsonDocument& doc);
+    void acceptPattern_(JsonDocument& doc);
     void processWrite_(const char* data, size_t len);
     void notifyJson_(ArduinoJson::JsonDocument& doc);
 };

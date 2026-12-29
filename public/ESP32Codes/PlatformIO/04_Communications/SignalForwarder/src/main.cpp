@@ -1,3 +1,4 @@
+#include <StorageSchema.h>
 #include <Arduino.h>
 #include <BLEDevice.h>
 #include <BLEServer.h>
@@ -31,8 +32,8 @@ NoteOffEvent noteOffEvents[8];
 void resetDevices() {
     for (int i = 0; i < 8; i++) {
         if (devices[i].active) {
-            ledcWrite(devices[i].pin, 0);
-            ledcDetach(devices[i].pin);
+            ledcWrite(i, 0);
+            ledcDetachPin(devices[i].pin);
         }
         devices[i].pin = -1;
         devices[i].active = false;
@@ -54,15 +55,18 @@ void applyConfig(const String& jsonStr) {
         Serial.println("Falling back to default config: GPIO 1 (LEDC PWM)");
         devices[0].pin = 1;
         devices[0].active = true;
-        ledcAttach(1, 5000, 8);
-        ledcWrite(1, 0);
+        ledcSetup(0, 5000, 8);
+        ledcAttachPin(1, 0);
+        ledcWrite(0, 0);
         return;
     }
     
     JsonArray devs = doc["devices"].as<JsonArray>();
     int count = 0;
     for (JsonObject dev : devs) {
-        if (count >= 8) break;
+        if (count >= 6) {
+            break; // ESP32-C3 has six LEDC channels.
+        }
         int pin = dev["pin"] | -1;
         String type = dev["type"] | "pwm";
         
@@ -73,8 +77,12 @@ void applyConfig(const String& jsonStr) {
             int freq = dev["freq"] | 5000;
             int res = dev["res"] | 8;
             
-            ledcAttach(pin, freq, res);
-            ledcWrite(pin, 0);
+            if (freq <= 0 || res < 1 || res > 14 || !ledcSetup(count, freq, res)) {
+                devices[count].active = false;
+                continue;
+            }
+            ledcAttachPin(pin, count);
+            ledcWrite(count, 0);
             
             Serial.printf("Configured GPIO %d (freq: %d, res: %d)\n", pin, freq, res);
             count++;
@@ -85,7 +93,7 @@ void applyConfig(const String& jsonStr) {
 void setPinPWM(int pin, int value) {
     for (int i = 0; i < 8; i++) {
         if (devices[i].active && devices[i].pin == pin) {
-            ledcWrite(pin, value);
+            ledcWrite(i, value);
             return;
         }
     }
@@ -117,15 +125,16 @@ void handleMIDIEvent(int pin, int note, int velocity, int durationMs) {
 
 class ConfigCallbacks : public BLECharacteristicCallbacks {
     void onWrite(BLECharacteristic* pCharacteristic) override {
-        String value = pCharacteristic->getValue();
+        const auto value = pCharacteristic->getValue();
         if (value.length() > 0) {
-            String newConfig = value;
+            String newConfig = value.c_str();
             Serial.print("Received new config: ");
             Serial.println(newConfig);
             
+            if (!storageSchema::open(preferences, "forwarder", false, 1)) {
+                return;
+            }
             applyConfig(newConfig);
-            
-            preferences.begin("forwarder", false);
             preferences.putString("config", newConfig);
             preferences.end();
             
@@ -140,10 +149,10 @@ class ConfigCallbacks : public BLECharacteristicCallbacks {
 
 class ControlCallbacks : public BLECharacteristicCallbacks {
     void onWrite(BLECharacteristic* pCharacteristic) override {
-        String value = pCharacteristic->getValue();
+        const auto value = pCharacteristic->getValue();
         if (value.length() == 0) return;
         
-        uint8_t* data = (uint8_t*)value.c_str();
+        const auto* data = reinterpret_cast<const uint8_t*>(value.c_str());
         size_t len = value.length();
         
         // 1. JSON command check
@@ -183,13 +192,19 @@ class ControlCallbacks : public BLECharacteristicCallbacks {
     }
 };
 
+static bool storageReady = false;
+
 void setup() {
     Serial.begin(115200);
     delay(1000);
     Serial.println("SignalForwarder ESP32 Starting...");
     
     // Load config from preferences
-    preferences.begin("forwarder", false);
+    if (!storageSchema::open(preferences, "forwarder", false, 1)) {
+        Serial.println("Storage unavailable or unsupported, startup stopped");
+        return;
+    }
+    storageReady = true;
     currentConfigJson = preferences.getString("config", "");
     preferences.end();
     
@@ -245,6 +260,10 @@ void setup() {
 }
 
 void loop() {
+    if (!storageReady) {
+        delay(1000);
+        return;
+    }
     // Non-blocking Note-off check
     uint32_t now = millis();
     for (int i = 0; i < 8; i++) {

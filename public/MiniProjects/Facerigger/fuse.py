@@ -10,7 +10,7 @@ patterns = [
 ]
 
 
-def optimize(source):
+def optimize(source, save=True):
     model = onnx.load(source + '.onnx')
     graph = model.graph
     init = {t.name: t for t in graph.initializer}
@@ -77,8 +77,10 @@ def optimize(source):
     del graph.initializer[:]
     graph.initializer.extend(t for k,t in init.items() if k in used)
     onnx.checker.check_model(model)
-    onnx.save(model, source + '-fused.onnx')
+    if save:
+        onnx.save(model, source + '-fused.onnx')
     print(source, len(nodes), '->', len(result), 'nodes,', fused, 'norms')
+    return model
 
 
 if __name__ == '__main__':

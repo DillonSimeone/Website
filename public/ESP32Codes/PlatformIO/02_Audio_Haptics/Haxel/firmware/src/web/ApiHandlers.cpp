@@ -10,7 +10,7 @@
 #include "../core/PatternRegistry.h"
 #include "../core/RuntimeStore.h"
 #include "../patterns/CustomPattern.h"
-#include "../patterns/Patterns.h"
+#include "../patterns/PatternStorage.h"
 #if HAXEL_FEATURE_MESH || HAXEL_FEATURE_MESH_MASTER
 #include "../mesh/MeshMaster.h"
 #endif
@@ -81,13 +81,28 @@ void ApiHandlers::install(AsyncWebServer& server, Engine* engine, Config* config
         JsonDocument doc;
         serializeState(doc["state"].to<JsonObject>(), engine);
         auto pats = doc["patterns"].to<JsonArray>();
-        for (auto* p : PatternRegistry::instance().snapshot()) {
+        auto& registry = PatternRegistry::instance();
+        for (auto* p : registry.snapshot()) {
+            // Only custom IDs and descriptions borrow replaceable storage.
+            // Release the evaluation lock before expanding the parameter list.
+            registry.lockEval();
+            if (!registry.contains(p)) {
+                registry.unlockEval();
+                continue;
+            }
+            const auto meta = p->meta();
             auto m = pats.add<JsonObject>();
-            const auto& meta = p->meta();
-            m["id"] = meta.id;
+            const bool custom = strcmp(meta.category, "custom") == 0;
+            if (custom) {
+                m["id"] = std::string(meta.id);
+                m["description"] = std::string(meta.description);
+            } else {
+                m["id"] = meta.id;
+                m["description"] = meta.description;
+            }
+            registry.unlockEval();
             m["category"] = meta.category;
             m["tags"] = meta.tags;
-            m["description"] = meta.description;
             m["multiChannel"] = meta.multiChannel;
             m["usesAudio"] = meta.usesAudio;
             auto params = m["params"].to<JsonArray>();
@@ -102,7 +117,8 @@ void ApiHandlers::install(AsyncWebServer& server, Engine* engine, Config* config
                 pe["default"] = pm.defaultV;
             }
         }
-        String body; serializeJson(doc, body);
+        String body;
+        serializeJson(doc, body);
         req->send(200, "application/json", body);
     });
 
@@ -206,18 +222,7 @@ void ApiHandlers::install(AsyncWebServer& server, Engine* engine, Config* config
 
     server.on("/json/custom-patterns", HTTP_GET, [](AsyncWebServerRequest* req) {
         JsonDocument doc;
-        JsonArray arr = doc.to<JsonArray>();
-        for (auto* p : PatternRegistry::instance().snapshot()) {
-            if (strcmp(p->meta().category, "custom") == 0) {
-                patterns::CustomPattern* cp = static_cast<patterns::CustomPattern*>(p);
-                if (cp) {
-                    JsonObject obj = arr.add<JsonObject>();
-                    obj["id"] = cp->meta().id;
-                    obj["name"] = cp->getName();
-                    obj["code"] = cp->getCode();
-                }
-            }
-        }
+        patterns::serializeCustomPatterns(PatternRegistry::instance(), doc);
         String body;
         serializeJson(doc, body);
         req->send(200, "application/json", body);

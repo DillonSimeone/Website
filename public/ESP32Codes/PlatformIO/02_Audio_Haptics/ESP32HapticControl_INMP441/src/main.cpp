@@ -1,3 +1,4 @@
+#include <StorageSchema.h>
 #include <Arduino.h>
 #include <FastLED.h>
 #include <arduinoFFT.h>
@@ -101,7 +102,9 @@ unsigned long lastAlternateTime = 0;
 bool alternateState = false;
 
 void saveConfig() {
-  preferences.begin("haptic", false);
+  if (!storageSchema::open(preferences, "haptic", false, 1)) {
+      return;
+  }
   preferences.putFloat("micGain", config.micGain);
   preferences.putFloat("motorGate", config.motorLevelGate);
   preferences.putInt("motorMax", config.motorDutyMax);
@@ -122,7 +125,9 @@ void saveConfig() {
 }
 
 void loadConfig() {
-  preferences.begin("haptic", true);
+  if (!storageSchema::open(preferences, "haptic", true, 1)) {
+      return;
+  }
   config.micGain = preferences.getFloat("micGain", 1.0f);
   config.motorLevelGate = preferences.getFloat("motorGate", 650.0f);
   config.motorDutyMax = preferences.getInt("motorMax", 255);
@@ -143,7 +148,9 @@ void loadConfig() {
 }
 
 void resetConfig() {
-  preferences.begin("haptic", false);
+  if (!storageSchema::open(preferences, "haptic", false, 1)) {
+      return;
+  }
   preferences.clear();
   preferences.end();
   config = Config(); // Resets to default struct values

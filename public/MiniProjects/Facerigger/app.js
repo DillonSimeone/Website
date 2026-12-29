@@ -239,6 +239,13 @@ function showScheduling(){
   $('overlap').querySelector('[value="prefetch"]').disabled=multiple
   if(multiple&&$('overlap').value==='prefetch')$('overlap').value='direct'
 }
+// The compiled plan is specific to the full 252 px checkpoint.
+$('variant').onchange=()=>{
+  const option=$('gmrMode').querySelector('[value="native"]')
+  option.disabled=$('variant').value!=='q4'
+  if(option.disabled&&option.selected)$('gmrMode').value='tile'
+}
+$('variant').onchange()
 $('lanes').onchange=showScheduling
 $('engine').onchange=()=>{
   showScheduling()
@@ -330,11 +337,18 @@ function clearModel(){
   mochi.visible=true
 }
 const picker=$('avatar')
-function updateSculpt(){
+function updateSculpt(sentAt){
   if(!sculpt||!captured)return
   const gain=stream?sensitivity.valueAsNumber/100:1
   const expression=gain===1?captured.expression:captured.expression.map(x=>x*gain)
-  surfaceWorker.postMessage({identity:stableIdentity||captured.identity,expression})
+  const job={identity:stableIdentity||captured.identity,expression,sentAt,session}
+  // Retain at most one replacement when mesh synthesis lags inference.
+  if(sculpt.active)sculpt.latest=job
+  else submitSculpt(job)
+}
+function submitSculpt(job){
+  sculpt.active=job
+  surfaceWorker.postMessage(job)
 }
 function openSurface(id,ogre=false){
   $('info').textContent='Loading GNM geometry…'
@@ -342,7 +356,23 @@ function openSurface(id,ogre=false){
   surfaceWorker.onmessage=({data})=>{
     if(id!==selection)return
     if(data.error)return $('info').textContent=data.error
-    if(!data.indices){measure('Sculpt',data.ms);sculpt.shape?.(data.positions);sculpt.goal=data.positions;return}
+    if(!data.indices){
+      const job=sculpt.active
+      sculpt.active=null
+      if(job.session===session){
+        measure('Sculpt',data.ms)
+        sculpt.shape?.(data.positions)
+        sculpt.goal=data.positions
+        if(job.sentAt!==undefined){
+          countFrame('Mesh')
+          measure('To mesh',performance.now()-job.sentAt)
+        }
+      }
+      const next=sculpt.latest
+      sculpt.latest=null
+      if(next?.session===session)submitSculpt(next)
+      return
+    }
     const geometry=new T.BufferGeometry()
     geometry.setIndex(new T.BufferAttribute(data.indices,1))
     geometry.setAttribute('position',new T.BufferAttribute(data.positions,3))
@@ -603,7 +633,7 @@ function openLane(engine){
     if(values){
       captured=data.fit
       stableIdentity=stableIdentity?stableIdentity.map((x,i)=>T.MathUtils.lerp(x,captured.identity[i],.12)):captured.identity
-      updateSculpt()
+      updateSculpt(data.stamp.sentAt)
       $('save').disabled=false
       gnm=true
       receiveFit(values,data.stamp.weights)
