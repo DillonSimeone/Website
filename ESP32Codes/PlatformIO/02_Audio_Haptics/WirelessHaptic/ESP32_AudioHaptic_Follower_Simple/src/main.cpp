@@ -1,3 +1,4 @@
+#include "../../../../00_SharedCode/StartupHealth/src/FieldTrace.h"
 #include <EspNowReceive.h>
 #include <Arduino.h>
 #include <WiFi.h>
@@ -19,9 +20,9 @@
 #define PWM_BITS 8
 
 // ESP-NOW Struct definitions (Must match Leader)
-#include "HapticProtocol.h"
+#include "FollowerLink.h"
 
-static espNowReceive::Latest<HapticMessage, decodeHapticMessage> inbox;
+static espNowReceive::Latest<FollowerFrame, decodeFollowerFrame> inbox;
 static_assert(MY_CHANNEL_ID >= 0 && MY_CHANNEL_ID < MAX_CHANNELS, "Invalid haptic channel");
 float smoothIntensity = 0;
 unsigned long lastAltTime = 0;
@@ -63,7 +64,7 @@ void OnDataRecv(const uint8_t * mac, const uint8_t *incomingData, int len) {
 }
 
 void setup() {
-    Serial.begin(115200);
+    C3_TRACE(Serial.begin(115200));
     
     // PWM Setup
     ledcSetup(LED_CHANNEL, 5000, 8);
@@ -79,30 +80,21 @@ void setup() {
     // ESP-NOW Setup
     WiFi.mode(WIFI_STA);
     if (esp_now_init() != ESP_OK) {
-        Serial.println("Error initializing ESP-NOW");
+        C3_TRACE(Serial.println("Error initializing ESP-NOW"));
         return;
     }
     
     if (espNowReceive::listen<OnDataRecv>() != ESP_OK) {
-        Serial.println("ESP-NOW receive setup failed");
+        C3_TRACE(Serial.println("ESP-NOW receive setup failed"));
         return;
     }
     
-    Serial.println("Follower (Simple) Ready.");
+    C3_TRACE(Serial.println("Follower (Simple) Ready."));
 }
 
 void loop() {
-    HapticCommand cmd = inbox.snapshot().channels[MY_CHANNEL_ID];
-    
-    // ASYMMETRIC ENVELOPE: Instant Attack, Slow Decay
-    float target = (cmd.mode == 0) ? 0 : (float)cmd.intensity;
-    
-    if (target > smoothIntensity) {
-        smoothIntensity = target; // Instant snap up (sync)
-    } else {
-        smoothIntensity *= 0.97f; // Slow bleed down (bridges gaps/missed frames)
-    }
-    
+    const auto frame = inbox.snapshot();
+    const auto cmd = frame.command(MY_CHANNEL_ID, esp_timer_get_time() / 1000ULL, smoothIntensity);
     uint8_t finalDuty = (uint8_t)smoothIntensity;
     if (finalDuty < 5) finalDuty = 0;
 

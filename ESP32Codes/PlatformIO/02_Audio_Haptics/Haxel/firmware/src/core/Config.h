@@ -63,6 +63,10 @@ public:
     bool load();   // From /config.json; falls back to defaults on missing/invalid.
     bool save();   // Atomic write via tmp + rename.
     void flushIfDirty();
+    bool pendingSave() const {
+        Lock lk(this);
+        return dirty_;
+    }
     void markDirty() { Lock lk(this); dirty_ = true; lastDirtyMs_ = millis(); }
 
     bool firstRun() const { Lock lk(this); return firstRun_; }

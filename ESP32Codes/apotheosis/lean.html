@@ -1,0 +1,135 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Lean compilers · Apotheosis</title>
+  <link rel="stylesheet" href="learn.css">
+  <script defer src="workbench.js"></script>
+  <script defer src="startup-vectors.js"></script>
+  <script defer src="lean.js"></script>
+</head>
+<body class="dark">
+<header>
+  <a class="brand" href="index.html"><b>A</b>Apotheosis</a>
+  <nav aria-label="Guides">
+    <a href="index.html#library">Libraries</a>
+    <a href="learn.html">For dummies</a>
+    <a href="lean.html">Lean lab</a>
+  </nav>
+</header>
+<main>
+  <div class="hero">
+    <div>
+      <div class="kicker">Apotheosis / Research lab 02</div>
+      <h1>Lean compilers.<br><em>Prove me wrong.</em></h1>
+      <p class="lead">Your new firmware has survived 29 seconds. One task just froze. Should the bootloader trust this image forever?</p>
+      <p>Build a tiny acceptance rule. Try to break it. Export a C++ predicate and a Lean 4 proof obligation from the same settings.</p>
+      <a class="button" href="#experiment">Enter the lab ↓</a>
+      <a href="#production">Inspect the firmware rules ↓</a>
+    </div>
+    <div class="instrument">
+      <div class="line"><small>LIVE / BOUNDED SEARCH</small><output id="cases"></output></div>
+      <strong id="verdict" aria-live="polite"></strong>
+      <div id="trace" aria-hidden="true"></div>
+      <div class="controls">
+        <small>0 to 59 s · one tile per second</small>
+        <p>Violet waits. Green allows a healthy candidate. Red means at least one unsafe state could pass.</p>
+      </div>
+    </div>
+  </div>
+  <section class="split" id="experiment">
+    <div>
+      <div class="kicker">01 / Sabotage the rule</div>
+      <h2>Find the first bad boot.</h2>
+      <p>The safety requirement stays fixed. An accepted image must have at least 30 seconds of observation, a healthy status and fresh progress. Change the candidate policy below.</p>
+      <div class="steps">
+        <button data-preset="fast">Too early</button>
+        <button data-preset="stuck">Frozen engine</button>
+        <button data-preset="correct">Restore guards</button>
+      </div>
+      <label for="wait">Minimum observation <output id="seconds"></output></label>
+      <input id="wait" type="range" min="0" max="50" value="29">
+      <label><input id="healthy" type="checkbox" checked> Require a healthy device</label>
+      <label><input id="progress" type="checkbox" checked> Require fresh progress</label>
+    </div>
+    <div>
+      <div class="codebox">
+        <div class="toolbar">First counterexample <span class="tag">HOST MODEL</span></div>
+        <pre id="counter"></pre>
+      </div>
+      <p class="tip" id="explain"></p>
+      <p>Every whole second is tried with four combinations of health and progress. This browser runs a finite search. Only a Lean checker can validate the theorem below.</p>
+    </div>
+  </section>
+  <section>
+    <div class="kicker">02 / A very small compiler</div>
+    <h2>One rule. Two outputs.</h2>
+    <div class="steps">
+      <button id="proofTab" aria-pressed="true">Lean 4 · Guard.lean</button>
+      <button id="cppTab" aria-pressed="false">C++ · Guard.h</button>
+    </div>
+    <div class="codebox">
+      <div class="toolbar"><span id="file"></span><div><button data-copy="generated">Copy</button> <button id="save">Download</button></div></div>
+      <pre id="generated"></pre>
+    </div>
+    <p>With Lean 4 installed, run <code>lean Guard.lean</code> in the download folder. A weakened policy leaves a false theorem and should fail. Restore the guards and check again. The theorem quantifies over all natural elapsed times and both Boolean flags.</p>
+  </section>
+  <section>
+    <div class="kicker">03 / Checked locally</div>
+    <h2>One second too soon.</h2>
+    <p>Lean 4.22 accepted all 21 thresholds from 30 to 50 seconds with both guards enabled. It rejected the frozen-engine example and located a counterexample between 29,000 and 29,999 ms for the early rule. The generated C++ passed 4,064 compile-time assertions across 204 settings combinations.</p>
+    <div class="codebox">
+      <div class="toolbar">Reproduce with Lean 4 and g++ from ESP32Codes <button data-copy="check">Copy</button></div>
+      <pre id="check">node _tooling/check-lean.js</pre>
+    </div>
+    <p>This is a recorded local result. Editing the controls reruns only the finite search.</p>
+  </section>
+  <section class="split" id="production">
+    <div>
+      <div class="kicker">04 / Shipping code</div>
+      <h2>One millisecond matters.</h2>
+      <p>Ember, Haxel and DeafDoorbell Leader use a decision tree written in Lean. Explore the 928 cases Lean evaluated and the C++ compiler checked. These controls look up recorded results from the shared policy.</p>
+      <div class="steps">
+        <button id="pollMode" aria-pressed="true">Progress</button>
+        <button id="bootMode" aria-pressed="false">Boot loop</button>
+      </div>
+      <div id="axes"></div>
+    </div>
+    <div class="instrument">
+      <small>LEAN → C++ / SELECTED CASE</small>
+      <h2><output id="decision" aria-live="polite"></output></h2>
+      <pre id="invocation"></pre>
+      <p id="challenge"></p>
+      <p>Inspect the <a href="../PlatformIO/00_SharedCode/StartupHealth/StartupPolicy.lean">Lean rules and proofs</a>, <a href="../PlatformIO/00_SharedCode/StartupHealth/src/StartupPolicy.generated.h">generated C++</a> and <a href="../PlatformIO/00_SharedCode/StartupHealth/src/StartupHealth.h">clock and reset adapter</a>.</p>
+    </div>
+  </section>
+  <section>
+    <div class="kicker">05 / Beyond 928 samples</div>
+    <h2>What about millisecond 7,001?</h2>
+    <p>Imagine a typo that lets a stalled update through only when the gap is exactly 7,001 ms. The 928 examples miss it. The Lean translation check rejects the changed C++ even before g++ runs.</p>
+    <div class="cards">
+      <article><span class="kicker">01 / All inputs</span><h3>Match the text.</h3><p>Lean gives a small set of C++ expressions precise meanings, checks the full header against their spelling, then proves the two decisions agree with the policy for every Boolean and unsigned 32-bit input.</p></article>
+      <article><span class="kicker">02 / Rollover</span><h3>4,294,967,295 → 0</h3><p>The elapsed time is one millisecond. Unsigned subtraction recovers every interval shorter than 2³² ms. After an entire counter period the same reading could mean zero or 49.7 days.</p></article>
+      <article><span class="kicker">03 / RTC</span><h3>Crash. Crash. Crash.</h3><p>A valid armed record carries the streak across resets. The third early failure selects recovery. A different image or a failed integrity check discards the streak. The counter saturates at three.</p></article>
+    </div>
+    <p>Regression requires 12 proofs, 928 compiled comparisons and a current header. Temporary copies test early acceptance, a reversed comparison, the 7,001 ms exception and an off-by-one in clock subtraction. All four must fail.</p>
+    <div class="codebox">
+      <div class="toolbar">Check the production policy with Lean 4.22.0 and g++ <button data-copy="productionCheck">Copy</button></div>
+      <pre id="productionCheck">node _tooling/startup-policy.js</pre>
+    </div>
+  </section>
+  <section>
+    <div class="kicker">06 / Where the proof ends</div>
+    <h2>How far can we take this?</h2>
+    <div class="cards">
+      <article><span class="kicker">A / Specification</span><h3>Prove a small decision.</h3><p>A proof can exclude early acceptance in a mathematical model. It relies on a truthful elapsed time and fresh progress. A faulty driver could still report a stale reading as fresh.</p></article>
+      <article><span class="kicker">B / Code generation</span><h3>Keep the boundary small.</h3><p>The certificate covers this particular header under the modeled C++ subset. Its primitive operations and bindings must match the platform. The optimizer and machine code are outside the proof.</p></article>
+      <article><span class="kicker">C / Real hardware</span><h3>What survives reset?</h3><p>A spare C3 restored its checkpoint on 20 planned restarts. A separate Wi-Fi trial booted an unconfirmed image and recovered the previous verified image. <a href="field-guide.html#bench">Inspect the bench results ↗</a></p></article>
+    </div>
+    <p>Read the <a href="https://lean-lang.org/doc/reference/latest/Run-Time-Code/">Lean runtime reference</a>, the <a href="https://lean-lang.org/doc/api/tactics.html">tactic guide</a> and the <a href="../PlatformIO/00_SharedCode/StartupHealth/src/StartupHealth.h">actual startup policy</a>. This page never writes to firmware or sends code to an external service.</p>
+  </section>
+</main>
+<footer><a href="learn.html">← Back to Blink</a><a href="index.html#tests">Regression lab →</a></footer>
+</body>
+</html>

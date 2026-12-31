@@ -52,3 +52,7 @@ If the follower haptics behave oddly or the chip resets when you make a loud sou
 
 ### Pinout
 Each folder contains a `PinOut.md` specific to that module's wiring.
+
+## Power-loss recovery
+
+LeaderConfig.cpp uses hp as the legacy namespace and hp_a and hp_b as alternating full settings banks. The activeBank byte is the publication point. Preserve old keys, bound fields on load, and return a failure to the portal before changing live settings when a save fails. Run node _tooling/faults.js from ESP32Codes. Real NVS capacity and interruption during flash operations need bench verification.

@@ -79,7 +79,7 @@ function paint(reset){
     el('risk').textContent=note+a.percent+'% steep underside area / '+a.bed+' mm\u00b2 bed contact. Print view highlights potential supports in red.'
 }
 menu.onchange=()=>paint(mode==='Print')
-const init=import('https://unpkg.com/manifold-3d/manifold.js').then(m=>m.default)
+const init=import('https://unpkg.com/manifold-3d@4.0.0/manifold.js').then(m=>m.default)
 async function rebuild(p,version){
     try{
         const create=await init

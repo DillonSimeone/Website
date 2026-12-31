@@ -1,3 +1,4 @@
+#include "../../../../00_SharedCode/StartupHealth/src/FieldTrace.h"
 #include <Arduino.h>
 #include "LeaderPortal.h"
 
@@ -52,7 +53,7 @@ static bool readSettings(Config& config, const Setting<T> (&fields)[N]) {
 
 void setupWebUI(Config& config, const LeaderEngine& engine) {
     if (!LittleFS.begin()) {
-        Serial.println("LittleFS Mount Failed");
+        C3_TRACE(Serial.println("LittleFS Mount Failed"));
         return;
     }
     WiFi.softAP(ap_ssid, ap_password, 1);
@@ -107,7 +108,7 @@ void setupWebUI(Config& config, const LeaderEngine& engine) {
         webUiActive = false;
         server.stop();
         dnsServer.stop();
-        Serial.println("Performance Mode Active. Services Stopped.");
+        C3_TRACE(Serial.println("Performance Mode Active. Services Stopped."));
     });
 
     server.onNotFound([]() {
@@ -125,11 +126,11 @@ void servicePortal(bool buttonHigh, uint32_t nowMs) {
         if (webUiActive) {
             server.begin();
             dnsServer.start(53, "*", WiFi.softAPIP());
-            Serial.println("Web UI Enabled.");
+            C3_TRACE(Serial.println("Web UI Enabled."));
         } else {
             server.stop();
             dnsServer.stop();
-            Serial.println("Performance Mode Enabled.");
+            C3_TRACE(Serial.println("Performance Mode Enabled."));
         }
     }
     lastButtonState = buttonHigh;

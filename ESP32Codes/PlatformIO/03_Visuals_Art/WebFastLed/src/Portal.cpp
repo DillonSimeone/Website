@@ -1,3 +1,5 @@
+#include "../../../00_SharedCode/StartupHealth/src/FieldTrace.h"
+#include <StationStartup.h>
 #include "Portal.h"
 #include "Storage.h"
 #include "Strip.h"
@@ -8,8 +10,10 @@
 #include <ESPmDNS.h>
 #include <LittleFS.h>
 #include <ArduinoJson.h>
+#include <mutex>
 
 namespace {
+std::mutex settingsMutex;
 AsyncWebServer server(80);
 AsyncWebSocket ws("/ws");
 
@@ -67,8 +71,12 @@ void onWsEvent(AsyncWebSocket* server, AsyncWebSocketClient* client, AwsEventTyp
             setPatternCode("hsv(" + String(h, 3) + ", " + String(s, 3) + ", " + String(v, 3) + ")");
         }
         else if (action == "brightness") {
-            setBrightness(doc["value"] | 128);
-            saveSettings();
+            std::lock_guard<std::mutex> guard(settingsMutex);
+            const int value = constrain((doc["value"] | 128), 0, 255);
+            if (value != settings.brightness) {
+                setBrightness(value);
+                markBrightnessDirty();
+            }
         }
     }
 }
@@ -76,20 +84,10 @@ void onWsEvent(AsyncWebSocket* server, AsyncWebSocketClient* client, AwsEventTyp
 // --- WiFi Setup ---
 void setupWiFi() {
     if (strlen(settings.wifiSSID) > 0) {
-        WiFi.mode(WIFI_STA);
-        WiFi.begin(settings.wifiSSID, settings.wifiPass);
-
-        Serial.print("Connecting to WiFi");
-        unsigned long start = millis();
-        while (WiFi.status() != WL_CONNECTED && millis() - start < 10000) {
-            delay(500);
-            Serial.print(".");
-        }
-        Serial.println();
-
-        if (WiFi.status() == WL_CONNECTED) {
-            Serial.print("IP: ");
-            Serial.println(WiFi.localIP());
+        C3_TRACE(Serial.print("Connecting to WiFi"));
+        if (portalSession::startStation(settings.wifiSSID, settings.wifiPass, 10000, 500)) {
+            C3_TRACE(Serial.print("IP: "));
+            C3_TRACE(Serial.println(WiFi.localIP()));
             return;
         }
     }
@@ -97,8 +95,8 @@ void setupWiFi() {
     // Fallback to AP mode
     WiFi.mode(WIFI_AP);
     WiFi.softAP(settings.hostname, "webfastled");
-    Serial.print("AP Mode: ");
-    Serial.println(WiFi.softAPIP());
+    C3_TRACE(Serial.print("AP Mode: "));
+    C3_TRACE(Serial.println(WiFi.softAPIP()));
 }
 }
 
@@ -106,7 +104,7 @@ void startPortal() {
     setupWiFi();
 
     if (MDNS.begin(settings.hostname)) {
-        Serial.println("mDNS: " + String(settings.hostname) + ".local");
+        C3_TRACE(Serial.println("mDNS: " + String(settings.hostname) + ".local"));
     }
 
     // WebSocket
@@ -138,6 +136,7 @@ void startPortal() {
     });
 
     server.on("/api/settings", HTTP_POST, [](AsyncWebServerRequest* req) {
+        std::lock_guard<std::mutex> guard(settingsMutex);
         if (req->hasParam("pin", true)) settings.pixelPin = req->getParam("pin", true)->value().toInt();
         if (req->hasParam("count", true)) {
             settings.pixelCount = constrain(req->getParam("count", true)->value().toInt(), 1, 1000);
@@ -148,7 +147,10 @@ void startPortal() {
         if (req->hasParam("hostname", true)) strlcpy(settings.hostname, req->getParam("hostname", true)->value().c_str(), sizeof(settings.hostname));
         if (req->hasParam("ssid", true)) strlcpy(settings.wifiSSID, req->getParam("ssid", true)->value().c_str(), sizeof(settings.wifiSSID));
         if (req->hasParam("pass", true)) strlcpy(settings.wifiPass, req->getParam("pass", true)->value().c_str(), sizeof(settings.wifiPass));
-        saveSettings();
+        if (!saveSettings()) {
+            req->send(500, "text/plain", "Settings write failed");
+            return;
+        }
         req->send(200, "text/plain", "OK - Reboot to apply");
     });
 
@@ -157,6 +159,11 @@ void startPortal() {
     });
 
     server.on("/api/reboot", HTTP_POST, [](AsyncWebServerRequest* req) {
+        std::lock_guard<std::mutex> guard(settingsMutex);
+        if (!flushBrightness(true)) {
+            req->send(500, "text/plain", "Brightness write failed");
+            return;
+        }
         req->send(200, "text/plain", "Rebooting...");
         delay(500);
         ESP.restart();
@@ -167,9 +174,13 @@ void startPortal() {
     });
 
     server.begin();
-    Serial.println("Server started");
+    C3_TRACE(Serial.println("Server started"));
 }
 
 void servicePortal() {
     ws.cleanupClients();
+    std::unique_lock<std::mutex> guard(settingsMutex, std::try_to_lock);
+    if (guard.owns_lock()) {
+        flushBrightness();
+    }
 }

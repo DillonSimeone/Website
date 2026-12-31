@@ -1,3 +1,6 @@
+#include "../../../00_SharedCode/StartupHealth/src/FieldTrace.h"
+#include <SettingsPublish.h>
+#include <WriteWindow.h>
 #include <StorageSchema.h>
 #include "Storage.h"
 #include <LittleFS.h>
@@ -22,6 +25,15 @@ String patternCode() {
     return currentPatternCode;
 }
 
+bool refreshPattern(String& active) {
+    std::lock_guard<std::mutex> guard(patternMutex);
+    if (active == currentPatternCode) {
+        return false;
+    }
+    active = currentPatternCode;
+    return true;
+}
+
 String currentPatternName = "Untitled";
 
 // --- Settings Management ---
@@ -32,7 +44,7 @@ void loadSettings() {
         if (!file || deserializeJson(doc, file) || !storageSchema::accepts<JsonObjectConst>(doc, settingsVersion)) {
             file.close();
             storageBlocked = true;
-            Serial.println("Unsupported or invalid settings, writes disabled");
+            C3_TRACE(Serial.println("Unsupported or invalid settings, writes disabled"));
             return;
         }
         settings.pixelPin = doc["pin"] | 2;
@@ -45,10 +57,18 @@ void loadSettings() {
     }
 }
 
-void saveSettings() {
-    if (storageBlocked) {
-        return;
+static settingsPublish::WriteWindow settingsWrites;
+static bool brightnessDirty = false;
+static uint32_t brightnessChangedMs = 0;
+
+void markBrightnessDirty() {
+    if (!storageBlocked) {
+        brightnessDirty = true;
+        brightnessChangedMs = millis();
     }
+}
+
+static bool publishSettings() {
     JsonDocument doc;
     doc[storageSchema::key] = settingsVersion;
     doc["pin"] = settings.pixelPin;
@@ -58,18 +78,31 @@ void saveSettings() {
     doc["ssid"] = settings.wifiSSID;
     doc["pass"] = settings.wifiPass;
     constexpr auto tmp = "/settings.tmp";
-    if (doc.overflowed()) {
-        return;
+    if (!settingsPublish::saveJson(LittleFS, tmp, "/settings.json", doc)) {
+        return false;
     }
-    File file = LittleFS.open(tmp, "w");
-    if (!file) {
-        return;
+    brightnessDirty = false;
+    return true;
+}
+
+bool saveSettings() {
+    if (storageBlocked) {
+        return false;
     }
-    const size_t written = serializeJson(doc, file);
-    file.close();
-    if (written != measureJson(doc) || !LittleFS.rename(tmp, "/settings.json")) {
-        LittleFS.remove(tmp);
+    settingsWrites.claim(millis(), true);
+    return publishSettings();
+}
+
+bool flushBrightness(bool force) {
+    if (!brightnessDirty) {
+        return true;
     }
+    const uint32_t nowMs = millis();
+    if (storageBlocked || (!force && uint32_t(nowMs - brightnessChangedMs) < 500u) ||
+        !settingsWrites.claim(nowMs, force)) {
+        return false;
+    }
+    return publishSettings();
 }
 
 // --- Pattern Management ---

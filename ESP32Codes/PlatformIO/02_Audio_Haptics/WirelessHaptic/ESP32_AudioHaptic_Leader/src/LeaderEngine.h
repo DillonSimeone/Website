@@ -16,7 +16,7 @@ public:
     float midEnergy = 0;
     float trebleEnergy = 0;
 
-    bool process(const int32_t* slots, size_t count, uint32_t nowMs,
+    bool process(const int32_t* slots, size_t count, uint64_t nowMs,
                  const Config& config, HapticMessage& packet) {
         if (!audioProcessing::appendSlots(rawSamples, slots, count)) {
             return false;
@@ -31,7 +31,7 @@ public:
         return true;
     }
 
-    bool transient(uint32_t nowMs) const {
+    bool transient(uint64_t nowMs) const {
         return nowMs < transientEndMs;
     }
 
@@ -40,7 +40,7 @@ private:
     float imag[window] = {};
     float rawSamples[window] = {};
     ArduinoFFT<float> fft{real, imag, window, sampleRateHz};
-    uint32_t transientEndMs = 0;
+    uint64_t transientEndMs = 0;
 
     void analyze(const Config& config) {
         fft.windowing(FFT_WIN_TYP_HAMMING, FFT_FORWARD);
@@ -83,7 +83,7 @@ private:
         return currentFreq > config.trebleFreqMin ? 2 : 1;
     }
 
-    void pack(const Config& config, uint32_t nowMs, HapticMessage& packet) const {
+    void pack(const Config& config, uint64_t nowMs, HapticMessage& packet) const {
         // The original motor and level envelopes used identical input and smoothing.
         const int band = selectedBand(config);
         const uint8_t mid = band == 1 ? config.midMode : 0;

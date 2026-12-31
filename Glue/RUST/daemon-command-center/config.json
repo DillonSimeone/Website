@@ -3,7 +3,7 @@
     "wifi_sentinel": true,
     "usb_tether": true,
     "energy_daemon": false,
-    "audio_haptics": false,
+    "audio_haptics": true,
     "token_tracker": true
   },
   "auto_restart_crashed": true

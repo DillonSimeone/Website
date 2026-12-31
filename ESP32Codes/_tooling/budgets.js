@@ -14,6 +14,33 @@ function measure(output) {
   return sizes;
 }
 
+function applicationImage(buildDir, reportedLimit) {
+  const usedBytes = fs.statSync(path.join(buildDir, 'firmware.bin')).size;
+  if (!usedBytes) {
+    throw Error('Empty firmware image');
+  }
+  const table = fs.readFileSync(path.join(buildDir, 'partitions.bin'));
+  const ota = [];
+  let factory;
+  for (let i = 0; i + 32 <= table.length && table.readUInt16LE(i) === 0x50aa; i += 32) {
+    if (table[i + 2] !== 0) {
+      continue;
+    }
+    const subtype = table[i + 3];
+    const size = table.readUInt32LE(i + 8);
+    if (subtype === 0) {
+      factory = size;
+    } else if (subtype >= 16 && subtype <= 31) {
+      ota.push(size);
+    }
+  }
+  const limitBytes = Math.min(reportedLimit, ota.length ? Math.min(...ota) : factory);
+  if (!Number.isSafeInteger(limitBytes) || limitBytes <= 0) {
+    throw Error('No usable application partition');
+  }
+  return { usedBytes, limitBytes, remainingBytes: limitBytes - usedBytes, otaSlots: ota.length };
+}
+
 function evaluate(dir, env, sizes, rules = JSON.parse(fs.readFileSync(path.join(__dirname, 'budgets.json'), 'utf8'))) {
   const key = path.relative(path.resolve(__dirname, '../PlatformIO'), dir).split(path.sep).join('/');
   const percent = rules.defaultPercent;
@@ -22,7 +49,7 @@ function evaluate(dir, env, sizes, rules = JSON.parse(fs.readFileSync(path.join(
   }
   const overrides = rules.environments[key];
   const caps = overrides && Object.hasOwn(overrides, env) ? overrides[env] : undefined;
-  const budget = { source: caps === undefined ? percent + '% of hardware limits' : 'Project budget', passed: true };
+  const budget = { source: caps === undefined ? percent + '% advisory' : 'Project advisory', passed: true };
   for (const name of ['Flash', 'RAM']) {
     const { usedBytes, limitBytes } = sizes[name];
     const cap = caps === undefined ? Math.floor(limitBytes * percent / 100) : caps?.[name];
@@ -32,8 +59,14 @@ function evaluate(dir, env, sizes, rules = JSON.parse(fs.readFileSync(path.join(
     }
     const budgetBytes = Math.min(cap, limitBytes);
     const remainingBytes = budgetBytes - usedBytes;
-    budget[name] = { budgetBytes, remainingBytes };
-    if (remainingBytes < 0) {
+    budget[name] = { budgetBytes, remainingBytes, limitBytes, freeBytes: limitBytes - usedBytes };
+    if (usedBytes > limitBytes) {
+      budget.passed = false;
+    }
+  }
+  if (sizes.image) {
+    budget.image = sizes.image;
+    if (sizes.image.usedBytes > sizes.image.limitBytes) {
       budget.passed = false;
     }
   }
@@ -42,10 +75,14 @@ function evaluate(dir, env, sizes, rules = JSON.parse(fs.readFileSync(path.join(
 
 function summary(budget) {
   const parts = ['Flash', 'RAM'].map(name => {
-    const { budgetBytes, remainingBytes } = budget[name];
-    return name + ' ' + Math.abs(remainingBytes) + (remainingBytes < 0 ? ' over ' : ' left of ') + budgetBytes + ' bytes';
+    const { remainingBytes, freeBytes } = budget[name];
+    return name + ' ' + freeBytes + ' bytes free' +
+      (remainingBytes < 0 ? ' (' + -remainingBytes + ' above advisory)' : '');
   });
-  return '[Budget ' + (budget.passed ? 'PASS' : 'OVER') + '] ' + parts.join(', ') + '\n';
+  if (budget.image) {
+    parts.push('app slot ' + budget.image.remainingBytes + ' bytes free after firmware.bin');
+  }
+  return '[Capacity ' + (budget.passed ? 'PASS' : 'OVER') + '] ' + parts.join(', ') + '\n';
 }
 
 // The serial uploader receives partial lines and may print a long upload log after size reporting.
@@ -69,4 +106,4 @@ function monitor(dir, env, log) {
   };
 }
 
-module.exports = { measure, evaluate, summary, monitor };
+module.exports = { measure, evaluate, summary, monitor, applicationImage };

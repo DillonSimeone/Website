@@ -150,10 +150,10 @@ input[type=range] {box-shadow:0 0 0 2px var(--black)}
   }
 }
 
-#benchmark-panel {
+#acceptance-panel, #benchmark-panel {
   overflow-x: auto;
 }
-#benchmark-panel p {
+#acceptance-panel :is(p, ol), #benchmark-panel p {
   color: var(--muted);
   margin: 8px 0;
 }
@@ -209,4 +209,43 @@ input[type=range] {box-shadow:0 0 0 2px var(--black)}
 #benchmark-sizes .over-budget td:last-child {
   color: var(--primary-pink);
   font-weight: 700;
+}
+
+#promotion-report {
+  border-top: 1px solid var(--line);
+  margin-top: 14px;
+  padding-top: 12px;
+}
+#promotion-report table {
+  width: 100%;
+  text-align: left;
+  border-collapse: collapse;
+}
+#promotion-report :is(th, td) {
+  border-bottom: 1px solid var(--line);
+  padding: 7px;
+  overflow-wrap: anywhere;
+}
+#promotion-decision, #promotion-report .gate-pending {
+  color: var(--peach);
+}
+#promotion-decision.ready, #promotion-report .gate-pass td:nth-child(2) {
+  color: var(--mint);
+}
+#promotion-report :is(.gate-fail, .gate-blocked) {
+  color: var(--primary-pink);
+}
+#promotion-bench {
+  display: grid;
+  gap: 8px;
+  border: 0;
+  margin: 8px 0;
+  padding: 0;
+}
+#promotion-bench input {
+  width: auto;
+  accent-color: var(--mint);
+}
+#promotion-bench:disabled {
+  opacity: .65;
 }

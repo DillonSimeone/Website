@@ -1,3 +1,4 @@
+#include <FieldTrace.h>
 #include "MeshMaster.h"
 #include "EspNowTransport.h"
 #include "../core/Engine.h"
@@ -54,7 +55,7 @@ bool MeshMaster::begin(Engine* engine, Config* config, AudioAnalyzer* audio) {
     copyName(lastEnginePattern_, sizeof(lastEnginePattern_), fleetPattern_);
     engineSyncHoldUntilMs_ = 0;
 
-    Serial.println("[MESH] Master role active");
+    C3_TRACE(Serial.println("[MESH] Master role active"));
     return true;
 }
 
@@ -144,7 +145,7 @@ void MeshMaster::expireLeases_() {
     for (size_t i = 0; i < nodeCount_; ++i) {
         if (nodes_[i].online && (now - nodes_[i].lastSeenMs) > kLeaseTimeoutMs) {
             nodes_[i].online = false;
-            Serial.printf("[MESH] lease expired %s\n", nodes_[i].name);
+            C3_TRACE(Serial.printf("[MESH] lease expired %s\n", nodes_[i].name));
         }
     }
 }
@@ -215,7 +216,7 @@ void MeshMaster::onRecv_(const uint8_t* mac, const uint8_t* data, int len) {
 void MeshMaster::handleHello_(const uint8_t* mac, const HelloPayload& p, int8_t rssi) {
     FleetNode* n = upsertNode_(mac);
     if (!n) {
-        Serial.println("[MESH] fleet full, ignoring HELLO");
+        C3_TRACE(Serial.println("[MESH] fleet full, ignoring HELLO"));
         return;
     }
     copyName(n->name, sizeof(n->name), p.name);
@@ -259,15 +260,15 @@ void MeshMaster::handleClaimAck_(const uint8_t* mac, const ClaimPayload&) {
     n->claimed = true;
     n->online = true;
     n->lastSeenMs = millis();
-    Serial.printf("[MESH] claimed ACK from %s\n", n->name);
+    C3_TRACE(Serial.printf("[MESH] claimed ACK from %s\n", n->name));
 }
 
 void MeshMaster::handleConfigAck_(const uint8_t* mac, const ConfigAckPayload& p) {
     FleetNode* n = findNode(mac);
     if (!n) return;
     if (p.ok) n->configEpoch = p.epoch;
-    Serial.printf("[MESH] config ACK from %s ok=%d epoch=%u\n",
-                  n->name, (int)p.ok, (unsigned)p.epoch);
+    C3_TRACE(Serial.printf("[MESH] config ACK from %s ok=%d epoch=%u\n",
+                  n->name, (int)p.ok, (unsigned)p.epoch));
 }
 
 bool MeshMaster::claimMac(const uint8_t* mac) {

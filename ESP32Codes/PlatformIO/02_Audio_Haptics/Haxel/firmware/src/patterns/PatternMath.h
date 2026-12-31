@@ -21,4 +21,37 @@ inline float clampToMeta(const PatternMeta& meta, const char* id, float v) {
     return v;
 }
 
+class IntensityPattern : public IPattern {
+protected:
+    float intensity_;
+
+    explicit IntensityPattern(float intensity) : intensity_(intensity) {}
+
+public:
+    bool setParam(const char* id, float value) override {
+        if (!id || strcmp(id, "intensity")) {
+            return false;
+        }
+        intensity_ = clampToMeta(meta(), id, value);
+        return true;
+    }
+};
+
+class PeriodicPattern : public IntensityPattern {
+protected:
+    float period_;
+
+    PeriodicPattern(float period, float intensity)
+        : IntensityPattern(intensity), period_(period) {}
+
+public:
+    bool setParam(const char* id, float value) override {
+        if (id && !strcmp(id, "period_ms")) {
+            period_ = clampToMeta(meta(), id, value);
+            return true;
+        }
+        return IntensityPattern::setParam(id, value);
+    }
+};
+
 } // namespace haxel::patterns::builtin

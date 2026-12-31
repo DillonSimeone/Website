@@ -8,15 +8,7 @@
 
 #define DEBUG_ENABLED
 
-#ifdef DEBUG_ENABLED
-  #define DEBUG_PRINT(x)       do { if (Serial.availableForWrite() >= 32) Serial.print(x); } while(0)
-  #define DEBUG_PRINTF(...)    do { if (Serial.availableForWrite() >= 64) Serial.printf(__VA_ARGS__); } while(0)
-  #define DEBUG_PRINTLN(x)     do { if (Serial.availableForWrite() >= 32) Serial.println(x); } while(0)
-#else
-  #define DEBUG_PRINT(x)
-  #define DEBUG_PRINTF(...)
-  #define DEBUG_PRINTLN(x)
-#endif
+#include "DoorbellDebug.h"
 
 // ===== MAX4466 ANALOG MIC PIN CONFIGURATION (ESP32-C3 SuperMini) =====
 // Wiring: VCC -> 3.3V, GND -> Pin 4 (Soft Ground), OUT -> Pin 3 (ADC1_CH3)

@@ -1,6 +1,10 @@
 #ifdef HAXEL_WIFI
 
 #include "WebServer.h"
+#if defined(CONFIG_IDF_TARGET_ESP32C3)
+#include <QuietPortal.h>
+#include <Update.h>
+#endif
 #include "ApiHandlers.h"
 #include "StateApi.h"
 #include "../core/Engine.h"
@@ -12,6 +16,12 @@
 #include <ArduinoJson.h>
 
 namespace haxel::web {
+
+#if defined(CONFIG_IDF_TARGET_ESP32C3)
+bool WebServer::busy() const {
+    return (ws_ && ws_->count()) || Update.isRunning();
+}
+#endif
 
 class CaptiveRequestHandler : public AsyncWebHandler {
 public:
@@ -54,6 +64,9 @@ bool WebServer::begin(core::Engine* engine, Config* config, core::AudioAnalyzer*
     config_ = config;
     audio_  = audio;
     server_ = new AsyncWebServer(80);
+#if defined(CONFIG_IDF_TARGET_ESP32C3)
+    server_->addHandler(new rejuvenation::Observer());
+#endif
     ws_     = new AsyncWebSocket("/ws");
 
     DefaultHeaders::Instance().addHeader("Access-Control-Allow-Origin", "*");

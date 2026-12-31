@@ -1,3 +1,5 @@
+#include <FieldTrace.h>
+#include <SettingsPublish.h>
 #pragma once
 #include <StorageSchema.h>
 
@@ -94,20 +96,7 @@ static void loadSettings() {
 static bool writeFileAtomic(const String& path, const String& content) {
     // Fixed short temp path stays well under ESP32 LittleFS's 31-char limit.
     static const char* kTmpPath = "/ember.tmp";
-    File f = LittleFS.open(kTmpPath, "w");
-    if (!f) return false;
-    size_t written = f.print(content);
-    f.flush();
-    f.close();
-    if (written != content.length()) {
-        LittleFS.remove(kTmpPath);
-        return false;
-    }
-    if (!LittleFS.rename(kTmpPath, path)) {
-        LittleFS.remove(kTmpPath);
-        return false;
-    }
-    return true;
+    return settingsPublish::saveText(LittleFS, kTmpPath, path.c_str(), content);
 }
 
 static bool saveSettingsStruct(const Settings& s, bool staged) {
@@ -176,7 +165,7 @@ static bool saveSettingsStruct(const Settings& s, bool staged) {
     }
     const bool saved = writeFileAtomic("/settings.json", out);
     if (!saved) {
-        Serial.println("Failed atomic write to /settings.json");
+        C3_TRACE(Serial.println("Failed atomic write to /settings.json"));
     }
     if (g_fsMu) xSemaphoreGive(g_fsMu);
     return saved;

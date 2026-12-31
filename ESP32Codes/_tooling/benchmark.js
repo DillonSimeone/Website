@@ -5,7 +5,7 @@ const { spawn } = require('node:child_process');
 const { compareBuilds, resolvedPackages } = require('./uploader/public/comparison');
 const { sharedInputs } = require('./uploader/shared-inputs');
 
-const { measure, evaluate, summary } = require('./budgets');
+const { measure, evaluate, summary, applicationImage } = require('./budgets');
 
 async function benchmark({ dir, env, target, executable, options, onStart, log }) {
   if (target?.chip !== 'esp32c3' || !/^[A-Za-z0-9_.-]+$/.test(env)) {
@@ -36,6 +36,7 @@ async function benchmark({ dir, env, target, executable, options, onStart, log }
     throw Error('PlatformIO build failed');
   }
   const sizes = measure(output);
+  sizes.image = applicationImage(path.join(options.PLATFORMIO_BUILD_DIR, env), sizes.Flash.limitBytes);
   const budget = evaluate(dir, env, sizes);
   log(summary(budget));
   const report = {

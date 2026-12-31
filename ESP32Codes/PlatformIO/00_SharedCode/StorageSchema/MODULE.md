@@ -34,3 +34,7 @@ The Haxel custom pattern file accepts a legacy root array and now stores a versi
 The templates allocate no persistent buffers. Each JSON file gains one key and value. Each Preferences namespace uses one NVS entry and checks the marker when opened. See [C3 measurements](../../Modularization.md#virtual-boot-and-versioned-storage) for complete build deltas.
 
 From ESP32Codes run node _tooling/audit.js and inspect consumers.StorageSchema. Run node _tooling/regression.js --affected PlatformIO/00_SharedCode/StorageSchema/src/StorageSchema.h, then the full suite and explicit C3 builds before promotion. On hardware test first boot, existing settings, failed updates, power cycles and a deliberately newer marker on a disposable copy. Older releases that predate this check may overwrite data. Preserve a backup before downgrading.
+
+## Transactional consumers
+
+The WirelessHaptic leader reserves hp/activeBank and two versioned namespaces hp_a and hp_b. Without a selector the original hp keys remain authoritative. An inactive bank is written first. Updating activeBank to 1 or 2 publishes it. Ember stores active code and name in one versioned active.json object and accepts active.wfl plus active_name.txt when the object is absent. The schema marker alone does not provide transactional persistence to other consumers.

@@ -5,7 +5,7 @@ import { OrbitControls } from 'https://cdn.skypack.dev/three@0.136.0/examples/js
 let M = null;
 async function getManifold() {
     if (M) return M;
-    const module = await import('https://unpkg.com/manifold-3d/manifold.js');
+    const module = await import('https://unpkg.com/manifold-3d@4.0.0/manifold.js');
     const wasm = await module.default();
     wasm.setup();
     M = wasm.Manifold;

@@ -2,9 +2,9 @@ import * as THREE from 'three';
 import { OrbitControls } from 'three/addons/controls/OrbitControls.js';
 import { FontLoader } from 'three/addons/loaders/FontLoader.js';
 import { TextGeometry } from 'three/addons/geometries/TextGeometry.js';
-import Module from 'https://unpkg.com/manifold-3d/manifold.js';
+import Module from 'https://unpkg.com/manifold-3d@4.0.0/manifold.js';
 
-let wasm, Manifold;
+let wasm, Manifold, Mesh;
 let scene, camera, renderer, controls;
 let mainGroup; // holds all representations
 let overlaySvg = document.getElementById('dimensions-overlay');
@@ -183,6 +183,7 @@ async function initManifold() {
         wasm = await Module();
         wasm.setup();
         Manifold = wasm.Manifold;
+        Mesh = wasm.Mesh;
         console.log("Manifold geometry engine active");
         rebuild();
         animate();
@@ -411,11 +412,11 @@ function threeToManifold(geom, reverseWinding = false) {
     
     const vertProperties = new Float32Array(uniqueVerts);
     
-    return Manifold.ofMesh({
+    return new Manifold(new Mesh({
         numProp: 3,
         triVerts: triVerts,
         vertProperties: vertProperties
-    });
+    }));
 }
 
 function makeCSGBox(w, d, h, x, y, z, rx=0, ry=0, rz=0) {
@@ -496,11 +497,11 @@ function makeCSGTaperedBox(wStart, wEnd, length, thickness, x, y, z, rx=0, ry=0,
         0, 5, 4,  0, 1, 5
     ]);
     
-    let shield = Manifold.ofMesh({
+    let shield = new Manifold(new Mesh({
         numProp: 3,
         triVerts: indices,
         vertProperties: vertices
-    });
+    }));
     
     // Rotate shield (convert radians to degrees)
     if (rx !== 0 || ry !== 0 || rz !== 0) {
@@ -534,7 +535,7 @@ function makeCSGDoubleTaperedBox(wStart, wEnd, tStart, tEnd, length, x, y, z, rx
         -wEnd/2, -L, -tEnd/2,  // 4
          wEnd/2, -L, -tEnd/2,  // 5
          wEnd/2, -L,  tEnd/2,  // 6
-         wEnd/2, -L,  tEnd/2   // 7
+        -wEnd/2, -L,  tEnd/2   // 7
     ]);
     const indices = new Uint32Array([
         // Front face (Y = 0) -> Normal +Y
@@ -551,11 +552,11 @@ function makeCSGDoubleTaperedBox(wStart, wEnd, tStart, tEnd, length, x, y, z, rx
         0, 5, 4,  0, 1, 5
     ]);
     
-    let box = Manifold.ofMesh({
+    let box = new Manifold(new Mesh({
         numProp: 3,
         triVerts: indices,
         vertProperties: vertices
-    });
+    }));
     
     if (rx !== 0 || ry !== 0 || rz !== 0) {
         const degX = rx * (180 / Math.PI);

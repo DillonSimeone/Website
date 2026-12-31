@@ -73,15 +73,19 @@ function summarize(output, samples, split) {
   return { active, ...streams };
 }
 
-function withDriver(pcm, source, includes, execute) {
+function withDriver(pcm, source, includes, execute, prepare) {
   const tmp = fs.mkdtempSync(path.join(os.tmpdir(), 'c3-replay-'));
   try {
     const binary = path.join(tmp, process.platform === 'win32' ? 'driver.exe' : 'driver');
     if (!fs.existsSync(path.join(fft, 'arduinoFFT.cpp'))) {
       throw Error('Build WirelessHaptic leader esp32c3 first to install arduinoFFT.');
     }
+    if (prepare) {
+      prepare(tmp);
+    }
     execFileSync(process.env.CXX || 'g++', [
       '-std=c++11', '-O2', '-ffp-contract=off', ...includes.map(dir => '-I' + dir),
+      '-I' + tmp,
       path.join(__dirname, 'replay', source), path.join(fft, 'arduinoFFT.cpp'), '-o', binary
     ], { stdio: 'inherit', windowsHide: true });
     const samples = pcm.length / 2;

@@ -6,30 +6,51 @@ const root = path.resolve(__dirname, '..');
 const audio = 'PlatformIO/02_Audio_Haptics/';
 const visuals = 'PlatformIO/03_Visuals_Art/';
 const receivers = ['receiver-idf4', 'receiver-idf5'];
-const family = ['wire-format', ...receivers, 'packets'];
+const family = ['soak-radio', 'wire-format', ...receivers, 'packets'];
 const projects = new Map([
+  ...['MainGlove', 'Receiver', 'Sender'].map(name => ['PlatformIO/05_Robotics_Vehicles/DataGlove/' + name, ['glove']]),
+  ...["02_Audio_Haptics/hapticsSoundReactive","06_Clocks/DeafClock","08_Hardware_Specific/Mircocontroller2PCB2025Winter"].map(name => ['PlatformIO/' + name, ['i2s-failures']]),
+  ['PlatformIO/04_Communications/ESP32WebsiteControlledPWM', ['portal-session']],
+  ['PlatformIO/08_Hardware_Specific/CogworksMiniESP32C3', ['portal-session']],
+  ...require('./lifecycle').load().filter(entry => entry.native)
+    .map(entry => ['PlatformIO/' + entry.path, ['project-' + entry.id]]),
+  ...['Sender', 'Sender_DOITESP32'].map(name => ['PlatformIO/04_Communications/ESP32NOW/' + name, ['piezo', 'soak-radio']]),
+  ['PlatformIO/01_Starters_Tests/C3Bench', ['boot-report', 'bench-adc']],
   ...[audio + 'ESP32HapticControl_INMP441', audio + 'INMP411sanitytest/autoDetect',
     visuals + 'MAX7219_Bullshit', visuals + 'LightBaton/reactiveHandleLightMotion',
-    ...['DeafDoorbell/Leader', 'DeafDoorbell/Follower', 'ESP32NOW/RobotController', 'SignalForwarder']
+    ...['ESP32NOW/RobotController', 'SignalForwarder']
       .map(name => 'PlatformIO/04_Communications/' + name)]
     .map(dir => [dir, ['nvs-schema']]),
-  [audio + 'Haxel/firmware', ['haxel-boot', 'haxel-runtime', 'haxel-custom', 'haxel-settings', 'haxel-cadence', 'haxel-catalog', 'haxel-ble-upload']],
+  ...['Leader', 'Follower'].map(role => ['PlatformIO/04_Communications/DeafDoorbell/' + role, ['nvs-schema', 'doorbell-uptime']]),
+  [audio + 'Haxel/firmware', ['soak-heap', 'haxel-fields', 'haxel-boot', 'haxel-runtime', 'haxel-custom', 'haxel-settings', 'haxel-cadence', 'haxel-catalog', 'haxel-ble-upload']],
   [audio + 'WirelessHaptic/ESP32_AudioHaptic_Leader', ['nvs-schema', 'leader-settings', ...family]],
   [audio + 'WirelessHaptic/ESP32_AudioHaptic_Follower_Simple', family],
   [audio + 'WirelessHaptic/ESP32_AudioHaptic_Follower_DRV2605L', family],
   [audio + 'INMP411sanitytest/hardcoded', ['signals', 'i2s-failures']],
-  [audio + 'esp32c3_ble_mic', ['packets', 'visual']],
-  [visuals + 'Ember/firmware', ['ember-boot', 'ember-audio-boot', 'ember-settings', 'ember-audio-settings', 'ember-expressions', 'ember-portal', 'visual']],
-  [visuals + 'WebFastLed', ['webfastled', 'webfastled-settings']],
+  [audio + 'esp32c3_ble_mic', ['soak-ble', 'packets', 'visual']],
+  ['PlatformIO/HaxelMisc/HaxelCYDController', ['soak-ble']],
+  [visuals + 'Ember/firmware', ['soak-wifi', 'ember-boot', 'ember-audio-boot', 'ember-settings', 'ember-audio-settings', 'ember-expressions', 'ember-portal', 'visual']],
+  [visuals + 'WebFastLed', ['soak-wifi', 'webfastled', 'webfastled-settings']],
   [visuals + 'MidiLedBrace', ['reactive-leds']],
   [visuals + 'ledbrace', ['reactive-leds']],
   ...['cymaSpaceStarFFT', 'cymaSpaceStarFFTAudioLux', 'cymaSpaceStarFFTPrototype2', 'cymaSpaceStarFFTPrototype3']
     .map(name => [visuals + 'CymaSpace/' + name, ['reactive-leds']])
 ]);
 const modules = new Map([
+  ['C3BootReport', ['boot-report', 'rejuvenation']],
+  ['StartupHealth', ['startup-health', 'field-trace', 'boot-report']],
+  ['Rejuvenation', ['boot-report', 'rejuvenation']],
+  ['SettingsPublish', ['webfastled-settings', 'haxel-runtime', 'haxel-custom', 'ember-boot', 'ember-audio-boot', 'ember-settings', 'ember-audio-settings']],
   ['StorageSchema', ['nvs-schema']],
-  ['AudioProcessing', ['signals', 'packets']],
-  ['BleNotifications', ['signals']],
+  ['AudioProcessing', ['signals', 'packets', 'starter']],
+  ['DeafDoorbell/shared', ['doorbell-uptime', 'rejuvenation']],
+  ['DataGlove/shared', ['glove']],
+  ['04_Communications/shared', ['portal-session']],
+  ['OtaUploadForm', ['ember-portal']],
+  ['PortalSession', ['portal-session']],
+  ['ESP32NOW/shared', ['piezo']],
+  ['EspNowPeer', ['piezo', 'wire-format']],
+  ['BleNotifications', ['signals', 'soak-ble']],
   ['EspNowReceive', receivers],
   ['I2sAudioInput', ['i2s-failures']],
   ['WirelessHaptic/shared', family],

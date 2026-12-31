@@ -1,7 +1,7 @@
 import * as THREE from 'https://cdn.skypack.dev/three@0.136.0';
 import { modelToSTL } from '../../00-CommonParts/Exporter/stl.js';
 import { initThreeViewer } from '../../00-CommonParts/viewer.js';
-import Module from 'https://unpkg.com/manifold-3d/manifold.js';
+import Module from 'https://unpkg.com/manifold-3d@4.0.0/manifold.js';
 import { generateBaxterCable } from './baxter/cable.js';
 import { generateBaxterInserts, generateBottomInserts } from './baxter/insert.js';
 import { generateSocketWrench } from './baxter/wrench.js';

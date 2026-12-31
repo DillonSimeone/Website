@@ -1,0 +1,71 @@
+body {background:linear-gradient(180deg,#e7f4ec 0, var(--paper) 570px)}
+.brand b {background:var(--green);color:white;border-radius:10px;padding:0 10px}
+.welcome,.reading {display:grid;align-items:center;gap:7%;grid-template-columns:1fr 1fr}
+.welcome {padding:78px 0}
+.welcome .sub {max-width:29em}
+.sun-demo {
+  background:radial-gradient(ellipse at 50% 42%,#183831,#09241f 75%);
+  color:white;
+  padding:clamp(22px,3vw,40px);
+  border-radius:24px;
+  box-shadow:0 16px 32px #0d3c2b1c;
+}
+.read,.sun-demo label {display:flex;align-items:center;justify-content:space-between;gap:10px}
+.read,#trials small,.signal li {font:600 12px/1.5 var(--mono);text-transform:uppercase;letter-spacing:.04em}
+.read {color:#c7f699}
+.sun-demo svg {display:block;width:100%;margin:32px 0}
+.sun-demo input {width:100%;margin:12px 0 20px;accent-color:#ddf99b;cursor:pointer}
+.sun-demo output {color:#ffe49d;font-family:var(--mono)}
+.sun-demo figcaption {color:#c7ddd7;font-size:14px}
+.sun-demo a {color:#d2f698;text-decoration:underline}
+.reading {grid-template-columns:minmax(200px,1fr) minmax(0,3fr);align-items:start}
+aside {position:sticky;top:20px;display:grid;gap:12px;padding:23px;border-radius:15px;background:#e8efe9}
+aside a {font-weight:600}
+#depth {padding:10px 12px;text-align:left;background:white;border-radius:9px;color:var(--green)}
+#depth:hover {box-shadow:inset 0 0 0 1px var(--green)}
+.chapters section {padding:15px 0 56px;scroll-margin-top:16px}
+.chapters p {font-size:18px;max-width:67ch;margin:15px 0;color:#324f46}
+.chapters h2 {font-size:clamp(35px,4vw,50px)}
+.signal,.routes {display:grid;grid-template-columns:repeat(3,1fr);gap:12px;padding:0;margin:24px 0;list-style:none}
+.signal li,.routes a {background:white;border:1px solid var(--line);border-radius:16px;padding:19px;color:var(--muted)}
+.signal b,.routes b {display:block;font:650 20px/1.4 "Segoe UI",sans-serif;letter-spacing:-.035em;text-transform:none;color:var(--ink)}
+.signal li:nth-child(2) {background:#dafa9c}
+.routes b {margin-bottom:8px}
+.routes a:hover {border-color:var(--green)}
+details {margin:10px 0 0;padding:0;background:#eaf1eb;border-radius:12px;border:0}
+details[open] {padding:0 20px 20px}
+summary {padding:16px 20px;color:var(--green)}
+details[open] summary {padding:16px 0 0}
+.chapters details p,.chapters .note {font-size:16px}
+.chapters a {font-weight:600;color:var(--green);text-decoration:underline;text-underline-offset:3px}
+.slot {display:flex;color:white;font:600 13px/1.5 var(--mono);text-align:center}
+.slot span {padding:12px 4px;background:var(--green);width:55.5%;border-radius:9px 0 0 9px}
+.slot span+span {background:#cce2d5;color:var(--ink);width:44.5%;border-radius:0 9px 9px 0}
+#trials article {margin-top:18px;background:white;border:1px solid var(--line);border-radius:18px;padding:clamp(15px,3vw,30px)}
+#trials small {color:var(--green)}
+#trials h3 {font-size:clamp(23px,3vw,30px);margin:7px 0}
+.stops {display:flex;flex-wrap:wrap;gap:6px}
+.stops button {border:1px solid var(--line);border-radius:9px;padding:8px 12px}
+.stops button[aria-pressed=true] {background:var(--green);color:white}
+#written {display:block;width:100%;height:22px;margin:16px 0 6px;accent-color:var(--green)}
+#bytes {font:600 14px var(--mono)}
+.steps {display:grid;grid-template-columns:auto 1fr;gap:14px}
+.steps dt {font:600 14px/1.6 var(--mono);color:var(--green)}
+.steps dd {margin:0;font-size:16px;letter-spacing:0;font-weight:400;line-height:1.5}
+#next {border-top:1px solid var(--line)}
+@media(max-width:840px) {
+  .welcome,.reading {grid-template-columns:1fr;gap:32px}
+  .welcome {padding:42px 0}
+  .sun-demo {max-width:570px}
+  aside {position:static;grid-template-columns:1fr 1fr;font-size:14px}
+  aside .label,#depth {grid-column:1/-1}
+  .routes {grid-template-columns:1fr}
+}
+@media(max-width:530px) {
+  .signal {grid-template-columns:1fr;gap:5px}
+  .signal li {display:flex;justify-content:space-between;align-items:center;padding:10px 15px}
+  .steps {grid-template-columns:1fr;gap:6px}
+  .steps dd {margin-bottom:8px}
+  .read {font-size:10px}
+  .chapters p {font-size:16px}
+}

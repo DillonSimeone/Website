@@ -24,6 +24,50 @@
 .switches {gap:14px 22px}
 .switch {cursor:pointer}
 .switch:has(:disabled) {color:var(--muted)}
+.setup-fields .access-point:enabled {opacity:1;color:var(--ink);background:var(--soft);border-color:#617b9e}
+.access-point:enabled::placeholder {color:#d8e4f8;opacity:1}
+.field:has(.access-point:disabled) small {opacity:.55}
+.setup-top .switch-help {margin-right:auto}
+.switch-help {position:relative;display:inline-flex;align-items:center;gap:5px}
+.switch-help .help-dot {padding:0;width:19px;height:19px;border-radius:50%;font-size:12px;color:var(--muted)}
+.switch-tip {
+  position:absolute;
+  z-index:30;
+  top:calc(100% + 7px);
+  left:0;
+  display:grid;
+  width:min(275px,90cqw);
+  gap:7px;
+  padding:14px;
+  border:1px solid #455979;
+  border-radius:12px;
+  background:#182338;
+  box-shadow:0 12px 30px #0008;
+  color:var(--ink);
+  font-size:13px;
+  line-height:1.45;
+  opacity:0;
+  visibility:hidden;
+  transition:opacity .12s,visibility 0s .18s;
+}
+.switch-tip::before {content:"";position:absolute;inset:-10px 0 100%}
+.switch-tip span {color:#cbd9ee}
+.switch-tip a {color:var(--mint);text-decoration:underline}
+.switch-help:not(.dismissed):is(:hover,:focus-within) .switch-tip {
+  opacity:1;
+  visibility:visible;
+  transition-delay:0s;
+}
+.led-meter {display:grid;gap:4px;min-width:225px;font-size:13px;font-variant-numeric:tabular-nums}
+.led-reading {display:grid;grid-template-columns:1fr 5.5em 5.5em;align-items:baseline}
+.led-reading b {text-align:right;color:var(--ink)}
+.led-reading:first-child b {color:var(--mint)}
+.led-reading:nth-child(3) b {color:var(--peach)}
+.led-model {max-width:245px;color:var(--muted);font-size:12px}
+.led-model summary {padding:4px 0}
+.led-model label {display:flex;align-items:center;justify-content:space-between;margin:5px 0}
+.led-model input {width:76px;padding:4px 6px}
+.led-model p {margin:5px 0;line-height:1.5}
 .pins {margin:14px 0 6px}
 .pins summary {color:var(--peach)}
 .pcb {background:linear-gradient(150deg,#13332f,#152633);border:1px solid #43827c;border-radius:18px;padding:14px}

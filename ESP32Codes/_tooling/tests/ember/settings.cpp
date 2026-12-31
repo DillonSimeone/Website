@@ -61,4 +61,25 @@ int main() {
     stageRebootWithSettings(settings);
     assert(g_stagedReboot && g_stagedSettings.brightness == 5);
     assert(LittleFS.commits == 4);
+
+    // A live stream can pause long enough for debounce between edits.
+    g_stagedReboot = false;
+    LittleFS.fault = Fault::none;
+    for (int index = 0; index < 16; ++index) {
+        settings.brightness = 50 + index;
+        g_settingsDirty = true;
+        g_settingsChangedAtMs = nowMs;
+        nowMs += 300;
+        flushSettingsIfDirty();
+    }
+    assert(g_settingsDirty && LittleFS.commits == 4);
+    nowMs += 200;
+    flushSettingsIfDirty();
+    assert(!g_settingsDirty && LittleFS.commits == 5);
+    assert(!deserializeJson(doc, LittleFS.files.at(path).c_str()));
+    assert(doc["brightness"] == 65);
+    settings.brightness = 42;
+    g_settingsDirty = true;
+    commitSettings(true, true);
+    assert(!g_settingsDirty && LittleFS.commits == 6);
 }

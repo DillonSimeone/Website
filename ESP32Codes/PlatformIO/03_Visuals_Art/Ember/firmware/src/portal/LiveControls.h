@@ -1,3 +1,4 @@
+#include <FieldTrace.h>
 #pragma once
 
 // Shared HTTP and WebSocket mutations. Publish only after releasing g_stateMu.
@@ -76,6 +77,6 @@ static bool applyLiveCode(const String& code, const String& name, String& curNam
     if (ok) {
         markActiveDirty();
     }
-    Serial.printf("[net] live name=\"%s\" ok=%d\n", curName.c_str(), ok ? 1 : 0);
+    C3_TRACE(Serial.printf("[net] live name=\"%s\" ok=%d\n", curName.c_str(), ok ? 1 : 0));
     return ok;
 }

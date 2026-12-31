@@ -1,0 +1,209 @@
+:root {
+  --bg: #07080d;
+  --panel: rgba(13, 15, 24, 0.88);
+  --line: rgba(255, 255, 255, 0.1);
+  --text: #eef1f8;
+  --muted: rgba(212, 220, 238, 0.72);
+  --galaxy-a: #a855f7;
+  --galaxy-b: #22d3ee;
+  --viscera-a: #ff1e42;
+  --viscera-b: #ff7a45;
+}
+
+* {
+  box-sizing: border-box;
+}
+
+html,
+body {
+  margin: 0;
+  min-height: 100%;
+  background: var(--bg);
+  color: var(--text);
+  font-family: "Space Grotesk", "Outfit", system-ui, sans-serif;
+}
+
+body {
+  position: relative;
+  overflow-x: hidden;
+  background-image:
+    radial-gradient(circle at 20% 15%, rgba(168, 85, 247, 0.14), transparent 40%),
+    radial-gradient(circle at 82% 85%, rgba(255, 30, 66, 0.12), transparent 42%),
+    linear-gradient(rgba(255, 255, 255, 0.025) 1px, transparent 1px),
+    linear-gradient(90deg, rgba(255, 255, 255, 0.025) 1px, transparent 1px);
+  background-size: auto, auto, 44px 44px, 44px 44px;
+}
+
+.lab-shell {
+  width: min(1160px, 92vw);
+  margin: 0 auto;
+  padding: 92px 0 64px;
+}
+
+.lab-header {
+  max-width: 720px;
+  margin-bottom: 42px;
+}
+
+.lab-kicker {
+  display: inline-block;
+  font-family: "JetBrains Mono", monospace;
+  font-size: 0.74rem;
+  font-weight: 600;
+  letter-spacing: 0.16em;
+  color: #f472b6;
+  border: 1px solid rgba(244, 114, 182, 0.35);
+  background: rgba(244, 114, 182, 0.08);
+  padding: 5px 12px;
+  border-radius: 999px;
+  margin-bottom: 16px;
+}
+
+.lab-title {
+  margin: 0 0 12px;
+  font-family: "Outfit", sans-serif;
+  font-size: clamp(2.4rem, 5vw, 4rem);
+  font-weight: 800;
+  letter-spacing: -0.03em;
+  line-height: 1.02;
+}
+
+.lab-subtitle {
+  margin: 0;
+  color: var(--muted);
+  font-size: 1.05rem;
+  line-height: 1.6;
+}
+
+.specimen-grid {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 28px;
+}
+
+.specimen-card {
+  display: flex;
+  flex-direction: column;
+  text-decoration: none;
+  color: inherit;
+  background: var(--panel);
+  border: 1px solid var(--line);
+  border-radius: 20px;
+  overflow: hidden;
+  backdrop-filter: blur(12px);
+  transition: transform 0.28s cubic-bezier(0.22, 1, 0.36, 1), border-color 0.28s ease, box-shadow 0.28s ease;
+}
+
+.specimen-card:hover {
+  transform: translateY(-6px);
+}
+
+.card-galaxy:hover {
+  border-color: rgba(34, 211, 238, 0.65);
+  box-shadow: 0 18px 46px rgba(103, 58, 255, 0.26), 0 0 0 1px rgba(34, 211, 238, 0.2) inset;
+}
+
+.card-viscera:hover {
+  border-color: rgba(255, 30, 66, 0.68);
+  box-shadow: 0 18px 46px rgba(255, 30, 66, 0.24), 0 0 0 1px rgba(255, 122, 69, 0.22) inset;
+}
+
+.specimen-viewport {
+  position: relative;
+  width: 100%;
+  aspect-ratio: 16 / 10;
+  background: #040508;
+  overflow: hidden;
+  border-bottom: 1px solid var(--line);
+}
+
+.card-galaxy .specimen-viewport {
+  background: radial-gradient(circle at 50% 50%, #2e1065 0%, #090d1f 55%, #03040a 100%);
+}
+
+.card-viscera .specimen-viewport {
+  background: radial-gradient(circle at 42% 45%, #8f0a24 0%, #2a040c 58%, #070204 100%);
+}
+
+.specimen-viewport canvas {
+  display: block;
+  width: 100%;
+  height: 100%;
+}
+
+.specimen-badge {
+  position: absolute;
+  top: 14px;
+  left: 14px;
+  font-family: "JetBrains Mono", monospace;
+  font-size: 0.7rem;
+  font-weight: 600;
+  letter-spacing: 0.12em;
+  padding: 4px 10px;
+  border-radius: 999px;
+  background: rgba(6, 8, 14, 0.78);
+  border: 1px solid rgba(255, 255, 255, 0.18);
+  color: #f8fafc;
+}
+
+.specimen-body {
+  padding: 24px 24px 22px;
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  flex: 1;
+}
+
+.specimen-title {
+  margin: 0;
+  font-family: "Outfit", sans-serif;
+  font-size: 1.5rem;
+  font-weight: 700;
+  letter-spacing: -0.02em;
+}
+
+.specimen-desc {
+  margin: 0;
+  color: var(--muted);
+  font-size: 0.96rem;
+  line-height: 1.55;
+  flex: 1;
+}
+
+.specimen-meta {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  margin-top: 8px;
+}
+
+.specimen-meta span {
+  font-family: "JetBrains Mono", monospace;
+  font-size: 0.68rem;
+  letter-spacing: 0.08em;
+  padding: 4px 9px;
+  border-radius: 6px;
+  background: rgba(255, 255, 255, 0.05);
+  border: 1px solid rgba(255, 255, 255, 0.1);
+  color: rgba(235, 240, 252, 0.85);
+}
+
+.card-galaxy .specimen-meta span {
+  border-color: rgba(34, 211, 238, 0.25);
+  color: #67e8f9;
+}
+
+.card-viscera .specimen-meta span {
+  border-color: rgba(255, 65, 95, 0.28);
+  color: #ff8fa3;
+}
+
+@media (max-width: 820px) {
+  .lab-shell {
+    padding: 84px 0 48px;
+  }
+
+  .specimen-grid {
+    grid-template-columns: 1fr;
+  }
+}

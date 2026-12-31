@@ -6,11 +6,11 @@
   "BLE": "Haxel esp32c3_ble_mic",
   "WIFI": "Haxel Ember WebFastLed ESP32WebsiteControlledPWM DeafDoorbell",
   "ESP-NOW": "ESP32NOW WirelessHaptic DeafDoorbell LightBaton",
-  "AUDIO": "Ember Haxel WirelessHaptic audioSanityTest blueToothMic esp32c3_ble_mic ESP32HapticControl_INMP441 ESP32I2SMic hapticsSoundReactive INMP411sanitytest Max4466MicMotorControl Max4466MicSanityTest Max4466toMotors PicoMic CymaSpace",
-  "LED": "Ember BlinkTest Blink_Test PWMStatusLight xYmotorLedStrip blendingFastLed CarrieBrainBadge CymaSpace FuelRodsRedesign GestureFastLED_PAJ7620 ledbrace LightBaton MAX7219_Bullshit MidiLedBrace oledTestStripTest WebFastLed MPU6050toLEDPixels",
+  "AUDIO": "C3Bench Ember Haxel WirelessHaptic audioSanityTest blueToothMic esp32c3_ble_mic ESP32HapticControl_INMP441 ESP32I2SMic hapticsSoundReactive INMP411sanitytest Max4466MicMotorControl Max4466MicSanityTest Max4466toMotors PicoMic CymaSpace",
+  "LED": "C3Bench Ember BlinkTest Blink_Test PWMStatusLight xYmotorLedStrip blendingFastLed CarrieBrainBadge CymaSpace FuelRodsRedesign GestureFastLED_PAJ7620 ledbrace LightBaton MAX7219_Bullshit MidiLedBrace oledTestStripTest WebFastLed MPU6050toLEDPixels",
   "DISPLAY": "OLEDSanityTest HaxelCYDController arduino_gfx_demo ImageScroll TFT_Rainbow ESP32-2432S028R oledTestStripTest MAX7219_Bullshit",
   "CAMERA": "ESP32Cameras cameraDroneWheels",
   "CLOCK": "DeafClock PCBClock",
   "SENSOR": "MPU6050toLEDPixels UltrasonicHapticDisplay HumanDetector SCD4x_CO2 GestureFastLED_PAJ7620 DataGlove RFIDreaderESP32NOW",
-  "DIAGNOSTIC": "BlinkTest Blink_Test CH32V003SanityTest OLEDSanityTest audioSanityTest INMP411sanitytest Max4466MicSanityTest oledTestStripTest"
+  "DIAGNOSTIC": "C3Bench BlinkTest Blink_Test CH32V003SanityTest OLEDSanityTest audioSanityTest INMP411sanitytest Max4466MicSanityTest oledTestStripTest"
 }

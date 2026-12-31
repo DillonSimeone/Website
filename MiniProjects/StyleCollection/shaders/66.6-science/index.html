@@ -1,0 +1,75 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>S66.6 - Science | Shader Collection</title>
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link href="https://fonts.googleapis.com/css2?family=JetBrains+Mono:wght@400;600&family=Outfit:wght@400;600;800&family=Space+Grotesk:wght@400;700&display=swap" rel="stylesheet" />
+  <link rel="stylesheet" href="../shared/shader-hud.css" />
+  <link rel="stylesheet" href="./style.css" />
+</head>
+<body>
+  <a class="shud-back-pill" href="../../index.html?tab=shader">
+    <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+      <path d="M19 12H5"></path>
+      <path d="M12 19l-7-7 7-7"></path>
+    </svg>
+    <span>Shader Hub</span>
+  </a>
+
+  <main class="lab-shell">
+    <header class="lab-header">
+      <div class="lab-kicker">S66.6 // UNBUDGETED EXPERIMENTS</div>
+      <h1 class="lab-title">Science</h1>
+      <p class="lab-subtitle">
+        Two deliberately heavy procedural fragment shaders built for curiosity rather than frame budgets:
+        a volumetric raymarched tattoo galaxy and a wet, domain-warped FBM viscera remix.
+      </p>
+    </header>
+
+    <section class="specimen-grid" aria-label="Science Shader Specimens">
+      <a href="volumetric-galaxy/index.html" class="specimen-card card-galaxy">
+        <div class="specimen-viewport">
+          <canvas id="preview-galaxy" aria-hidden="true"></canvas>
+          <span class="specimen-badge">01 // VOLUMETRIC</span>
+        </div>
+        <div class="specimen-body">
+          <h2 class="specimen-title">Volumetric Tattoo Galaxy</h2>
+          <p class="specimen-desc">
+            Multi-step raymarched spiral galaxy with ionized dust lanes, emission nebulae, and deep
+            parallax star clusters trapped inside glowing neon tattoo stencils.
+          </p>
+          <div class="specimen-meta">
+            <span>RAYMARCH</span>
+            <span>PARALLAX DEPTH</span>
+            <span>STENCIL MASK</span>
+          </div>
+        </div>
+      </a>
+
+      <a href="viscera-remix/index.html" class="specimen-card card-viscera">
+        <div class="specimen-viewport">
+          <canvas id="preview-viscera" aria-hidden="true"></canvas>
+          <span class="specimen-badge">02 // FBM REMIX</span>
+        </div>
+        <div class="specimen-body">
+          <h2 class="specimen-title">Viscera Remix</h2>
+          <p class="specimen-desc">
+            Remix of the classic slimey FBM flesh shader (X3BGD1) with dual-object screen-space
+            alignment, procedural fluid crevices, Schlick Fresnel sheen, and mutating biopalettes.
+          </p>
+          <div class="specimen-meta">
+            <span>MIRZA FBM</span>
+            <span>DUAL ORBS</span>
+            <span>WET SPECULAR</span>
+          </div>
+        </div>
+      </a>
+    </section>
+  </main>
+
+  <script type="module" src="./script.js"></script>
+</body>
+</html>

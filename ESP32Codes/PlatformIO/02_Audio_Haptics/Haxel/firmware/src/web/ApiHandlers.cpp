@@ -1,3 +1,5 @@
+#include <FieldTrace.h>
+#include "StateFields.h"
 #include "ApiHandlers.h"
 
 #ifdef HAXEL_WIFI
@@ -62,17 +64,9 @@ void ApiHandlers::install(AsyncWebServer& server, Engine* engine, Config* config
         JsonObject root = doc.to<JsonObject>();
         config->toJson(root, false);
         JsonObject pinInfo = root["pinInfo"].to<JsonObject>();
-        int maxPin = haxel::hal::getChipMaxPin();
-        pinInfo["maxPin"] = maxPin;
-        JsonArray unavail = pinInfo["unavailable"].to<JsonArray>();
-        for (int p = 0; p <= maxPin; ++p) {
-            const char* reason = haxel::hal::getPinConflictReason((int8_t)p, *config);
-            if (reason) {
-                JsonObject u = unavail.add<JsonObject>();
-                u["p"] = p;
-                u["r"] = reason;
-            }
-        }
+        writePinInfo(pinInfo, PinFormat::Http, haxel::hal::getChipMaxPin(), [config](int pin) {
+            return haxel::hal::getPinConflictReason(static_cast<int8_t>(pin), *config);
+        });
         String body; serializeJson(doc, body);
         req->send(200, "application/json", body);
     });
@@ -154,12 +148,12 @@ void ApiHandlers::install(AsyncWebServer& server, Engine* engine, Config* config
 
     auto* stateJson = new AsyncCallbackJsonWebHandler("/json/state",
         [engine, config](AsyncWebServerRequest* req, JsonVariant& json) {
-            Serial.printf("[CTRL] HTTP %s %s from %s\n",
+            C3_TRACE(Serial.printf("[CTRL] HTTP %s %s from %s\n",
                           req->methodToString(), req->url().c_str(),
-                          req->client() ? req->client()->remoteIP().toString().c_str() : "?");
+                          req->client() ? req->client()->remoteIP().toString().c_str() : "?"));
             JsonObjectConst patch = json.as<JsonObjectConst>();
             if (patch["reboot"].is<bool>() && patch["reboot"].as<bool>()) {
-                Serial.println("[CTRL] reboot requested");
+                C3_TRACE(Serial.println("[CTRL] reboot requested"));
                 req->send(200, "application/json", "{\"ok\":true,\"reboot\":true}");
                 requestDeferredReboot(300);
 
@@ -176,9 +170,9 @@ void ApiHandlers::install(AsyncWebServer& server, Engine* engine, Config* config
 
     auto* configJson = new AsyncCallbackJsonWebHandler("/json/config",
         [config, engine](AsyncWebServerRequest* req, JsonVariant& json) {
-            Serial.printf("[CTRL] HTTP %s %s from %s\n",
+            C3_TRACE(Serial.printf("[CTRL] HTTP %s %s from %s\n",
                           req->methodToString(), req->url().c_str(),
-                          req->client() ? req->client()->remoteIP().toString().c_str() : "?");
+                          req->client() ? req->client()->remoteIP().toString().c_str() : "?"));
             JsonObjectConst patch = json.as<JsonObjectConst>();
             applyConfigPatch(patch, config, engine);
             const bool reboot = configPatchNeedsReboot(patch);
@@ -230,14 +224,14 @@ void ApiHandlers::install(AsyncWebServer& server, Engine* engine, Config* config
 
     auto* customPatternPost = new AsyncCallbackJsonWebHandler("/json/custom-patterns",
         [engine](AsyncWebServerRequest* req, JsonVariant& json) {
-            Serial.printf("[CTRL] HTTP %s %s from %s\n",
+            C3_TRACE(Serial.printf("[CTRL] HTTP %s %s from %s\n",
                           req->methodToString(), req->url().c_str(),
-                          req->client() ? req->client()->remoteIP().toString().c_str() : "?");
+                          req->client() ? req->client()->remoteIP().toString().c_str() : "?"));
             JsonObjectConst obj = json.as<JsonObjectConst>();
             {
                 String body;
                 serializeJson(obj, body);
-                Serial.printf("[CTRL] custom-pattern <- %s\n", body.c_str());
+                C3_TRACE(Serial.printf("[CTRL] custom-pattern <- %s\n", body.c_str()));
             }
             std::string id = obj["id"] | "";
             std::string name = obj["name"] | "";
@@ -406,11 +400,11 @@ void ApiHandlers::handleWebSocket(AsyncWebSocket* /*server*/,
     AwsFrameInfo* info = (AwsFrameInfo*)arg;
     if (!info->final || info->index != 0 || info->len != len) return;
 
-    Serial.printf("[CTRL] WS #%lu <- %.*s\n", (unsigned long)client->id(), (int)len, (const char*)data);
+    C3_TRACE(Serial.printf("[CTRL] WS #%lu <- %.*s\n", (unsigned long)client->id(), (int)len, (const char*)data));
 
     JsonDocument doc;
     if (deserializeJson(doc, data, len)) {
-        Serial.println("[CTRL] WS JSON parse error");
+        C3_TRACE(Serial.println("[CTRL] WS JSON parse error"));
         return;
     }
     const char* msgType = doc["type"] | "";
@@ -419,12 +413,12 @@ void ApiHandlers::handleWebSocket(AsyncWebSocket* /*server*/,
     } else if (!strcmp(msgType, "external")) {
         uint8_t ch = doc["channel"] | 0;
         float v   = doc["value"]   | 0.0f;
-        Serial.printf("[CTRL] external ch=%u value=%.3f\n", ch, v);
+        C3_TRACE(Serial.printf("[CTRL] external ch=%u value=%.3f\n", ch, v));
         engine->pushExternal(ch, v);
     } else if (!strcmp(msgType, "ping")) {
         client->text("{\"type\":\"pong\"}");
     } else {
-        Serial.printf("[CTRL] WS unknown type '%s'\n", msgType);
+        C3_TRACE(Serial.printf("[CTRL] WS unknown type '%s'\n", msgType));
     }
 }
 

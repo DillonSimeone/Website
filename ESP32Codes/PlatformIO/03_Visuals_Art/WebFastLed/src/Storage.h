@@ -15,9 +15,12 @@ extern Settings settings;
 extern String currentPatternName;
 void setPatternCode(const String& code);
 String patternCode();
+bool refreshPattern(String& active);
 
 void loadSettings();
-void saveSettings();
+bool saveSettings();
+void markBrightnessDirty();
+bool flushBrightness(bool force = false);
 void loadPattern(const String& name);
 void savePattern(const String& name, const String& code);
 String getPatternList();

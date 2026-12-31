@@ -1,3 +1,4 @@
+#include <FieldTrace.h>
 #pragma once
 
 #include "UpdatePage.h"
@@ -33,6 +34,11 @@ static void registerOtaRoutes() {
                 if (g_otaInProgress || g_otaOwner) {
                     return;
                 }
+#if defined(CONFIG_IDF_TARGET_ESP32C3)
+                // Allow a slow sender to resume. Disconnect cleanup still runs
+                // before the 30-second application inactivity deadline.
+                r->client()->setRxTimeout(20);
+#endif
                 g_otaOwner = r;
                 g_otaUploadSeen = true;
                 g_otaUploadFinished = false;
@@ -45,9 +51,9 @@ static void registerOtaRoutes() {
                         g_otaOwner = nullptr;
                     }
                 });
-                Serial.printf("OTA Update Start: %s\n", filename.c_str());
+                C3_TRACE(Serial.printf("OTA Update Start: %s\n", filename.c_str()));
                 if (!Update.begin(UPDATE_SIZE_UNKNOWN)) {
-                    Update.printError(Serial);
+                    C3_TRACE(Update.printError(Serial));
                     g_otaUploadSeen = false;
                     g_otaInProgress = false;
                     g_otaOwner = nullptr;
@@ -58,7 +64,7 @@ static void registerOtaRoutes() {
             g_otaLastActivityMs = millis();
             if (len > 0 && Update.isRunning() && !Update.hasError()) {
                 if (Update.write(data, len) != len) {
-                    Update.printError(Serial);
+                    C3_TRACE(Update.printError(Serial));
                     Update.abort();
                     g_otaUploadSeen = false;
                     g_otaInProgress = false;
@@ -68,10 +74,10 @@ static void registerOtaRoutes() {
             if (final) {
                 if (Update.isRunning() && Update.end(true)) {
                     g_otaUploadFinished = true;
-                    Serial.printf("OTA Update Success: %uB\n", (unsigned)(index + len));
+                    C3_TRACE(Serial.printf("OTA Update Success: %uB\n", (unsigned)(index + len)));
                 } else {
                     if (Update.isRunning()) Update.abort();
-                    Update.printError(Serial);
+                    C3_TRACE(Update.printError(Serial));
                     g_otaUploadSeen = false;
                     g_otaInProgress = false;
                     g_otaOwner = nullptr;

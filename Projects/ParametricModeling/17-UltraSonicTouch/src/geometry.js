@@ -12,7 +12,7 @@ let Manifold = null;
 
 export async function initManifold() {
   try {
-    const Module = (await import('https://unpkg.com/manifold-3d/manifold.js')).default;
+    const Module = (await import('https://unpkg.com/manifold-3d@4.0.0/manifold.js')).default;
     ManifoldModule = await Module();
     ManifoldModule.setup();
     Manifold = ManifoldModule.Manifold;

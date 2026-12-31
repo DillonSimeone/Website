@@ -17,3 +17,7 @@ Reference revision 0974ff9d, environment esp32c3, board esp32-c3-devkitm-1. Both
 | DRV2605L | 731582 | 731584 | 37892 |
 
 From this directory compile protocol_test.cpp with a C++11 host compiler and run the executable. The fixture verifies channel order, valid round trip, null input, short frames, unrelated traffic and preservation of the last valid command. It passed with g++ and all three C3 targets compiled. No physical device, latency, heap or motor output measurements were performed.
+
+## Link loss
+
+FollowerLink.h timestamps valid frames with 64-bit monotonic milliseconds at reception. The locked inbox copies the timestamp and packet together. The normal 8 ms stream can skip short gaps. At 500 ms without a fresh packet both followers clear the envelope, return mode zero and cancel further pattern triggers. A fresh packet restores normal control. The leader uses the same time width for transient expiry. Wire size stays 18 bytes. Static RAM rose 16 bytes per follower and 24 on the leader. Run `node _tooling/test-modules.js soak-radio` and the full replay. Verify physical stop latency and restart separately.

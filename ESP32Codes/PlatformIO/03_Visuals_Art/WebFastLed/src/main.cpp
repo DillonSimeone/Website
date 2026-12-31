@@ -1,14 +1,15 @@
+#include "../../../00_SharedCode/StartupHealth/src/FieldTrace.h"
 #include "Storage.h"
 #include "Strip.h"
 #include "Portal.h"
 #include <LittleFS.h>
 
 void setup() {
-    Serial.begin(115200);
+    C3_TRACE(Serial.begin(115200));
     delay(500);
 
     if (!LittleFS.begin(true)) {
-        Serial.println("LittleFS Mount Failed");
+        C3_TRACE(Serial.println("LittleFS Mount Failed"));
     }
 
     // Create patterns directory if needed

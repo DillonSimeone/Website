@@ -1,3 +1,4 @@
+#include <FieldTrace.h>
 #pragma once
 #include "SettingsCommit.h"
 #include "ActivePattern.h"
@@ -91,7 +92,7 @@ static void savePattern(const String& name, const String& code) {
     if (!LittleFS.exists("/patterns")) LittleFS.mkdir("/patterns");
     String path = "/patterns/" + name + ".wfl";
     if (!writeFileAtomic(path, code)) {
-        Serial.printf("Failed atomic write to %s\n", path.c_str());
+        C3_TRACE(Serial.printf("Failed atomic write to %s\n", path.c_str()));
         if (g_fsMu) xSemaphoreGive(g_fsMu);
         return;
     }
@@ -107,7 +108,7 @@ static void saveActivePattern(const String& name, const String& code) {
     g_activeDirty = false;
     if (g_fsMu) xSemaphoreTake(g_fsMu, portMAX_DELAY);
     if (!storeActivePattern(name, code)) {
-        Serial.println("Active pattern save failed");
+        C3_TRACE(Serial.println("Active pattern save failed"));
         if (!activeBlocked) {
             g_activeChangedAtMs = millis();
             g_activeDirty = true;

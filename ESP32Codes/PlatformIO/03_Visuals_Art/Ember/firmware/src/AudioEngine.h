@@ -1,3 +1,4 @@
+#include <FieldTrace.h>
 #pragma once
 // ─── Audio module ────────────────────────────────────────────────────────────
 //
@@ -104,8 +105,8 @@ static bool sampleI2S(float* out, float& dcState, float& rawMadOut) {
         if (probe == 0) gpio_pullup_en(pin);
         if (++probe == 10) {
             gpio_pullup_dis(pin);
-            Serial.printf("Mic DO weak pull-up test L/R=%lu/%lu (zero before probe)\n",
-                          (unsigned long)left, (unsigned long)right);
+            C3_TRACE(Serial.printf("Mic DO weak pull-up test L/R=%lu/%lu (zero before probe)\n",
+                          (unsigned long)left, (unsigned long)right));
         }
         if (probe == 20) {
             tested = true;
@@ -185,7 +186,7 @@ static void audioTask(void*) {
     if (settings.micSource == 2) {
 #ifndef EMBER_C6
         dmaRunning = beginAnalog(settings.micADCPin);
-        Serial.println(dmaRunning ? "ADC: DMA 16 kHz" : "ADC: polling fallback");
+        C3_TRACE(Serial.println(dmaRunning ? "ADC: DMA 16 kHz" : "ADC: polling fallback"));
         if (!dmaRunning)
 #endif
             dcState = analogRead(settings.micADCPin);
@@ -198,8 +199,8 @@ static void audioTask(void*) {
     uint32_t lastAudioMs = millis();
 
     g_audioRunning = true;
-    Serial.printf("audio: source=%d running (ADC=%d, softGND=%d)\n",
-                  settings.micSource, settings.micADCPin, settings.micGndPin);
+    C3_TRACE(Serial.printf("audio: source=%d running (ADC=%d, softGND=%d)\n",
+                  settings.micSource, settings.micADCPin, settings.micGndPin));
 
     while (g_audioRunning) {
         if (g_otaInProgress) { lastAudioMs = millis(); vTaskDelay(pdMS_TO_TICKS(25)); continue; }
@@ -245,7 +246,7 @@ static void setAudioError(const String& msg) {
     if (g_stateMu) xSemaphoreTake(g_stateMu, portMAX_DELAY);
     g_audioError = msg;
     if (g_stateMu) xSemaphoreGive(g_stateMu);
-    if (!msg.isEmpty()) Serial.println(msg);
+    if (!msg.isEmpty()) C3_TRACE(Serial.println(msg));
 }
 
 static void start() {
@@ -301,7 +302,7 @@ static void start() {
             settings.micGndPin != settings.micADCPin) {
             pinMode(settings.micGndPin, OUTPUT);
             digitalWrite(settings.micGndPin, LOW);
-            Serial.printf("audio: soft GND enabled on GPIO %d\n", settings.micGndPin);
+            C3_TRACE(Serial.printf("audio: soft GND enabled on GPIO %d\n", settings.micGndPin));
         } else if (settings.micGndPin >= 0) {
             setAudioError("audio: Soft GND pin " + String(settings.micGndPin) + " collides or invalid; disabled");
         }

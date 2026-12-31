@@ -1,3 +1,4 @@
+#include <FieldTrace.h>
 #include "Application.h"
 #ifdef HAXEL_WIFI
 #include <esp_wifi.h>
@@ -21,14 +22,14 @@ bool bringUpWifi() {
         WiFi.mode(WIFI_STA);
         esp_wifi_set_ps(WIFI_PS_NONE);
         WiFi.setTxPower(WIFI_POWER_8_5dBm);
-        Serial.printf("\n\n>>> Connecting to WiFi SSID: '%s' <<<\n\n", gConfig.staSsid().c_str());
+        C3_TRACE(Serial.printf("\n\n>>> Connecting to WiFi SSID: '%s' <<<\n\n", gConfig.staSsid().c_str()));
         WiFi.begin(gConfig.staSsid().c_str(), gConfig.staPass().c_str());
         const uint32_t startMs = millis(); // 8 seconds connection timeout
         while (WiFi.status() != WL_CONNECTED && millis() - startMs < 8000) {
             delay(50);
         }
         if (WiFi.status() == WL_CONNECTED) {
-            Serial.printf("\n\n>>> WiFi CONNECTED! Local IP: %s <<<\n\n", WiFi.localIP().toString().c_str());
+            C3_TRACE(Serial.printf("\n\n>>> WiFi CONNECTED! Local IP: %s <<<\n\n", WiFi.localIP().toString().c_str()));
             gStatusLed.connected();
             return true;
         }
@@ -45,15 +46,15 @@ bool bringUpWifi() {
     if (gConfig.meshRole() == MeshRole::MASTER) {
         // Lock SoftAP to the mesh channel so ESP-NOW peers stay aligned.
         WiFi.softAP(gConfig.apSsid().c_str(), nullptr, mesh::kMeshChannel);
-        Serial.printf("\n\n>>> MESH MASTER AP on channel %u. SSID: '%s' <<<\n\n",
-                      mesh::kMeshChannel, gConfig.apSsid().c_str());
+        C3_TRACE(Serial.printf("\n\n>>> MESH MASTER AP on channel %u. SSID: '%s' <<<\n\n",
+                      mesh::kMeshChannel, gConfig.apSsid().c_str()));
     } else {
         WiFi.softAP(gConfig.apSsid().c_str());
-        Serial.printf("\n\n>>> Running in AP Mode. SSID: '%s', softAP IP: %s <<<\n\n", gConfig.apSsid().c_str(), WiFi.softAPIP().toString().c_str());
+        C3_TRACE(Serial.printf("\n\n>>> Running in AP Mode. SSID: '%s', softAP IP: %s <<<\n\n", gConfig.apSsid().c_str(), WiFi.softAPIP().toString().c_str()));
     }
 #else
     WiFi.softAP(gConfig.apSsid().c_str());
-    Serial.printf("\n\n>>> Running in AP Mode. SSID: '%s', softAP IP: %s <<<\n\n", gConfig.apSsid().c_str(), WiFi.softAPIP().toString().c_str());
+    C3_TRACE(Serial.printf("\n\n>>> Running in AP Mode. SSID: '%s', softAP IP: %s <<<\n\n", gConfig.apSsid().c_str(), WiFi.softAPIP().toString().c_str()));
 #endif
     gStatusLed.apMode();
     return false;

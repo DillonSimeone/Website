@@ -49,14 +49,21 @@ namespace audio {
 
 // Keep Sun's HSV channels intact for comparison before FastLED conversion.
 struct CHSV {
-    uint8_t h, s, v;
-    CHSV(uint8_t h, uint8_t s, uint8_t v) : h(h), s(s), v(v) {}
+    uint8_t hue, sat, val;
+    CHSV(uint8_t h, uint8_t s, uint8_t v) : hue(h), sat(s), val(v) {}
 };
+struct CRGB;
+void hsv2rgb_rainbow(const CHSV&, CRGB&);
+static bool convertRainbow = false;
 struct CRGB {
     uint8_t r, g, b;
     static const CRGB Black;
     CRGB(uint8_t r = 0, uint8_t g = 0, uint8_t b = 0) : r(r), g(g), b(b) {}
-    CRGB(CHSV c) : CRGB(c.h, c.s, c.v) {}
+    CRGB(CHSV c) : CRGB(c.hue, c.sat, c.val) {
+        if (convertRainbow) {
+            hsv2rgb_rainbow(c, *this);
+        }
+    }
     void nscale8(uint8_t scale) {
         r = r * (scale + 1) >> 8;
         g = g * (scale + 1) >> 8;
@@ -64,7 +71,7 @@ struct CRGB {
     }
 };
 const CRGB CRGB::Black{};
-CRGB leds[64];
+CRGB leds[320];
 void fill_solid(CRGB* pixels, int n, CRGB color) {
     std::fill_n(pixels, n, color);
 }
@@ -76,6 +83,7 @@ CRGB blend(CRGB a, CRGB b, uint8_t amount) {
 }
 #include "PixelFrame.h"
 #include "PixelOutput.h"
+#include "SunPanels.h"
 
 static void emit(const char* mode, FrameState& state, const vm::Program& program, bool hsv = false) {
     RenderTune tune;
@@ -125,5 +133,6 @@ int main() {
         emit("cube", cubeState, cube);
         emit("sun", sunState, sun, true);
     }
+    checkSunPanels(sun);
     return input.bad() ? 1 : 0;
 }

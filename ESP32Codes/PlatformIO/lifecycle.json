@@ -1,0 +1,368 @@
+[
+  {
+    "id": "blinktest",
+    "path": "01_Starters_Tests/BlinkTest",
+    "stage": "diagnostic"
+  },
+  {
+    "id": "c3bench",
+    "path": "01_Starters_Tests/C3Bench",
+    "stage": "diagnostic"
+  },
+  {
+    "id": "ch32v003sanitytest",
+    "path": "01_Starters_Tests/CH32V003SanityTest",
+    "stage": "diagnostic"
+  },
+  {
+    "id": "esp32c3starter-micropython",
+    "path": "01_Starters_Tests/ESP32C3Starter/micropython",
+    "stage": "reference"
+  },
+  {
+    "id": "esp32c3starter-src-blink-test",
+    "path": "01_Starters_Tests/ESP32C3Starter/src/Blink_Test",
+    "stage": "reference"
+  },
+  {
+    "id": "oledsanitytest",
+    "path": "01_Starters_Tests/OLEDSanityTest",
+    "stage": "diagnostic"
+  },
+  {
+    "id": "pwmstatuslight",
+    "path": "01_Starters_Tests/PWMStatusLight",
+    "stage": "diagnostic"
+  },
+  {
+    "id": "xymotorledstrip",
+    "path": "01_Starters_Tests/xYmotorLedStrip",
+    "stage": "diagnostic"
+  },
+  {
+    "id": "audiosanitytest",
+    "path": "02_Audio_Haptics/audioSanityTest",
+    "stage": "diagnostic"
+  },
+  {
+    "id": "bluetoothmic",
+    "path": "02_Audio_Haptics/blueToothMic",
+    "stage": "experiment"
+  },
+  {
+    "id": "ch32v003haptics",
+    "path": "02_Audio_Haptics/CH32V003Haptics",
+    "stage": "experiment"
+  },
+  {
+    "id": "ch32v003thermalhaptics",
+    "path": "02_Audio_Haptics/CH32V003ThermalHaptics",
+    "stage": "experiment"
+  },
+  {
+    "id": "esp32c3-ble-mic",
+    "path": "02_Audio_Haptics/esp32c3_ble_mic",
+    "stage": "maintained"
+  },
+  {
+    "id": "esp32hapticcontrol-inmp441",
+    "path": "02_Audio_Haptics/ESP32HapticControl_INMP441",
+    "stage": "experiment"
+  },
+  {
+    "id": "esp32i2smic",
+    "path": "02_Audio_Haptics/ESP32I2SMic",
+    "stage": "diagnostic"
+  },
+  {
+    "id": "hapticssoundreactive",
+    "path": "02_Audio_Haptics/hapticsSoundReactive",
+    "stage": "experiment"
+  },
+  {
+    "id": "haxel",
+    "path": "02_Audio_Haptics/Haxel/firmware",
+    "stage": "maintained"
+  },
+  {
+    "id": "inmp411sanitytest-autodetect",
+    "path": "02_Audio_Haptics/INMP411sanitytest/autoDetect",
+    "stage": "diagnostic"
+  },
+  {
+    "id": "inmp411sanitytest-hardcoded",
+    "path": "02_Audio_Haptics/INMP411sanitytest/hardcoded",
+    "stage": "diagnostic"
+  },
+  {
+    "id": "max4466micmotorcontrol",
+    "path": "02_Audio_Haptics/Max4466MicMotorControl",
+    "stage": "experiment"
+  },
+  {
+    "id": "max4466micsanitytest",
+    "path": "02_Audio_Haptics/Max4466MicSanityTest",
+    "stage": "diagnostic"
+  },
+  {
+    "id": "picomic",
+    "path": "02_Audio_Haptics/PicoMic",
+    "stage": "experiment"
+  },
+  {
+    "id": "wirelesshaptic-esp32-audiohaptic-follower-drv2605l",
+    "path": "02_Audio_Haptics/WirelessHaptic/ESP32_AudioHaptic_Follower_DRV2605L",
+    "stage": "maintained"
+  },
+  {
+    "id": "wirelesshaptic-esp32-audiohaptic-follower-simple",
+    "path": "02_Audio_Haptics/WirelessHaptic/ESP32_AudioHaptic_Follower_Simple",
+    "stage": "maintained"
+  },
+  {
+    "id": "wirelesshaptic-esp32-audiohaptic-leader",
+    "path": "02_Audio_Haptics/WirelessHaptic/ESP32_AudioHaptic_Leader",
+    "stage": "maintained"
+  },
+  {
+    "id": "arduino-gfx-demo",
+    "path": "03_Visuals_Art/arduino_gfx_demo",
+    "stage": "reference"
+  },
+  {
+    "id": "blendingfastled",
+    "path": "03_Visuals_Art/blendingFastLed",
+    "stage": "experiment"
+  },
+  {
+    "id": "carriebrainbadge",
+    "path": "03_Visuals_Art/CarrieBrainBadge",
+    "stage": "experiment"
+  },
+  {
+    "id": "cymaspace-cymaspacestarfft",
+    "path": "03_Visuals_Art/CymaSpace/cymaSpaceStarFFT",
+    "stage": "archived",
+    "related": "cymaspace-cymaspacestarfftprototype3",
+    "reason": "Early timing study. The main loop does not transmit LED frames."
+  },
+  {
+    "id": "cymaspace-cymaspacestarfftaudiolux",
+    "path": "03_Visuals_Art/CymaSpace/cymaSpaceStarFFTAudioLux",
+    "stage": "experiment"
+  },
+  {
+    "id": "cymaspace-cymaspacestarfftprototype2",
+    "path": "03_Visuals_Art/CymaSpace/cymaSpaceStarFFTPrototype2",
+    "stage": "archived",
+    "related": "cymaspace-cymaspacestarfftprototype3",
+    "reason": "Earlier fill and fade algorithm. Retain for independent replay and comparison."
+  },
+  {
+    "id": "cymaspace-cymaspacestarfftprototype3",
+    "path": "03_Visuals_Art/CymaSpace/cymaSpaceStarFFTPrototype3",
+    "stage": "experiment"
+  },
+  {
+    "id": "ember",
+    "path": "03_Visuals_Art/Ember/firmware",
+    "stage": "maintained"
+  },
+  {
+    "id": "fuelrodsredesign",
+    "path": "03_Visuals_Art/FuelRodsRedesign",
+    "stage": "experiment"
+  },
+  {
+    "id": "gesturefastled-paj7620",
+    "path": "03_Visuals_Art/GestureFastLED_PAJ7620",
+    "stage": "experiment"
+  },
+  {
+    "id": "imagescroll",
+    "path": "03_Visuals_Art/ImageScroll",
+    "stage": "reference"
+  },
+  {
+    "id": "ledbrace",
+    "path": "03_Visuals_Art/ledbrace",
+    "stage": "experiment"
+  },
+  {
+    "id": "lightbaton-reactivefollowerlightmotion",
+    "path": "03_Visuals_Art/LightBaton/reactiveFollowerLightMotion",
+    "stage": "experiment"
+  },
+  {
+    "id": "lightbaton-reactivehandlelightmotion",
+    "path": "03_Visuals_Art/LightBaton/reactiveHandleLightMotion",
+    "stage": "experiment"
+  },
+  {
+    "id": "max7219-bullshit",
+    "path": "03_Visuals_Art/MAX7219_Bullshit",
+    "stage": "experiment"
+  },
+  {
+    "id": "midiledbrace",
+    "path": "03_Visuals_Art/MidiLedBrace",
+    "stage": "experiment"
+  },
+  {
+    "id": "oledteststriptest",
+    "path": "03_Visuals_Art/oledTestStripTest",
+    "stage": "diagnostic"
+  },
+  {
+    "id": "tft-rainbow",
+    "path": "03_Visuals_Art/TFT_Rainbow",
+    "stage": "reference"
+  },
+  {
+    "id": "webfastled",
+    "path": "03_Visuals_Art/WebFastLed",
+    "stage": "maintained"
+  },
+  {
+    "id": "deafdoorbell-follower",
+    "path": "04_Communications/DeafDoorbell/Follower",
+    "stage": "maintained"
+  },
+  {
+    "id": "deafdoorbell-leader",
+    "path": "04_Communications/DeafDoorbell/Leader",
+    "stage": "maintained"
+  },
+  {
+    "id": "esp32now-pcc-capstone-course-2025-esp32seriesreadernodejs-serialmagic",
+    "path": "04_Communications/ESP32NOW/PCC_Capstone_Course_2025/ESP32SeriesReaderNodeJS/SerialMagic",
+    "stage": "reference"
+  },
+  {
+    "id": "esp32now-pcc-capstone-course-2025-rfidreaderesp32now",
+    "path": "04_Communications/ESP32NOW/PCC_Capstone_Course_2025/RFIDreaderESP32NOW",
+    "stage": "reference"
+  },
+  {
+    "id": "esp32now-robotcontroller",
+    "path": "04_Communications/ESP32NOW/RobotController",
+    "stage": "experiment"
+  },
+  {
+    "id": "esp32now-sender",
+    "path": "04_Communications/ESP32NOW/Sender",
+    "stage": "maintained"
+  },
+  {
+    "id": "esp32now-sender-doitesp32",
+    "path": "04_Communications/ESP32NOW/Sender_DOITESP32",
+    "stage": "archived",
+    "related": "esp32now-sender",
+    "reason": "Compatibility entry for the same sender and board environments. Preserve old project paths."
+  },
+  {
+    "id": "esp32websitecontrolledpwm",
+    "path": "04_Communications/ESP32WebsiteControlledPWM",
+    "stage": "experiment"
+  },
+  {
+    "id": "signalforwarder",
+    "path": "04_Communications/SignalForwarder",
+    "stage": "experiment"
+  },
+  {
+    "id": "cameradronewheels",
+    "path": "05_Robotics_Vehicles/cameraDroneWheels",
+    "stage": "experiment"
+  },
+  {
+    "id": "dataglove-mainglove",
+    "path": "05_Robotics_Vehicles/DataGlove/MainGlove",
+    "stage": "experiment"
+  },
+  {
+    "id": "dataglove-receiver",
+    "path": "05_Robotics_Vehicles/DataGlove/Receiver",
+    "stage": "experiment"
+  },
+  {
+    "id": "dataglove-sender",
+    "path": "05_Robotics_Vehicles/DataGlove/Sender",
+    "stage": "experiment"
+  },
+  {
+    "id": "finalproject",
+    "path": "05_Robotics_Vehicles/finalProject",
+    "stage": "experiment"
+  },
+  {
+    "id": "ratvehicle",
+    "path": "05_Robotics_Vehicles/RatVehicle",
+    "stage": "experiment"
+  },
+  {
+    "id": "deafclock",
+    "path": "06_Clocks/DeafClock",
+    "stage": "experiment"
+  },
+  {
+    "id": "pcbclock",
+    "path": "06_Clocks/PCBClock",
+    "stage": "experiment"
+  },
+  {
+    "id": "esp32cameras-esp32s3",
+    "path": "07_Cameras/ESP32Cameras/ESP32S3",
+    "stage": "experiment"
+  },
+  {
+    "id": "esp32cameras-freenoveesp32wroverdev",
+    "path": "07_Cameras/ESP32Cameras/FreeNoveESP32WroverDev",
+    "stage": "experiment"
+  },
+  {
+    "id": "cogworksminiesp32c3",
+    "path": "08_Hardware_Specific/CogworksMiniESP32C3",
+    "stage": "diagnostic"
+  },
+  {
+    "id": "esp32-2432s028r-esp32now",
+    "path": "08_Hardware_Specific/ESP32-2432S028R/ESP32NOW",
+    "stage": "experiment"
+  },
+  {
+    "id": "esp32c6",
+    "path": "08_Hardware_Specific/ESP32C6",
+    "stage": "diagnostic"
+  },
+  {
+    "id": "humandetector",
+    "path": "08_Hardware_Specific/HumanDetector",
+    "stage": "experiment"
+  },
+  {
+    "id": "mircocontroller2pcb2025winter",
+    "path": "08_Hardware_Specific/Mircocontroller2PCB2025Winter",
+    "stage": "experiment"
+  },
+  {
+    "id": "mpu6050toledpixels",
+    "path": "08_Hardware_Specific/MPU6050toLEDPixels",
+    "stage": "experiment"
+  },
+  {
+    "id": "ultrasonichapticdisplay",
+    "path": "09_ultraSonic/UltrasonicHapticDisplay",
+    "stage": "experiment"
+  },
+  {
+    "id": "hapticzoo",
+    "path": "HapticZoo",
+    "stage": "experiment"
+  },
+  {
+    "id": "haxelmisc-haxelcydcontroller",
+    "path": "HaxelMisc/HaxelCYDController",
+    "stage": "maintained"
+  }
+]

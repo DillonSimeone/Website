@@ -1,0 +1,151 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 620 460" fill="none">
+  <defs>
+    <linearGradient id="pcb" x2=".9" y2="1"><stop stop-color="#137664"/><stop offset=".45" stop-color="#08544b"/><stop offset="1" stop-color="#0b3939"/></linearGradient>
+    <linearGradient id="steel"><stop stop-color="#747e7e"/><stop offset=".12" stop-color="#ccd3cf"/><stop offset=".32" stop-color="#fff"/><stop offset=".53" stop-color="#d7deda"/><stop offset=".91" stop-color="#b1bab6"/><stop offset="1" stop-color="#758686"/></linearGradient>
+    <linearGradient id="black" x2=".6" y2="1"><stop stop-color="#334045"/><stop offset="1" stop-color="#111b20"/></linearGradient>
+    <linearGradient id="gold" x2=".8" y2="1"><stop stop-color="#fff4b8"/><stop offset=".55" stop-color="#eca94c"/><stop offset="1" stop-color="#ffe08b"/></linearGradient>
+    <radialGradient id="light"><stop stop-color="#d9ff5f" stop-opacity=".94"/><stop offset="1" stop-color="#75ff87" stop-opacity="0"/></radialGradient>
+    <filter id="shadow" x="-.5" y="-.5" width="2" height="2"><feDropShadow dx="2" dy="16" stdDeviation="12" flood-color="#00382e" flood-opacity=".25"/></filter>
+    <g id="pin"><rect x="-13" y="-12" width="26" height="24" rx="6" fill="url(#gold)" stroke="#ffd98e"/><circle r="7" fill="#583c20"/><circle cy="1.4" r="6" fill="#0f2627" stroke="#916c39"/></g>
+    <g id="key"><rect x="-22" y="-19" width="44" height="40" rx="4" fill="#122b29"/><rect x="-21" y="-19" width="42" height="37" rx="4" fill="url(#steel)"/><circle r="14" fill="#0b1b20"/><circle cy="-2" r="11" fill="url(#black)" stroke="#536266"/></g>
+    <g id="cap"><rect width="17" height="8" rx="1" fill="url(#steel)"/><path fill="#b68c56" d="M4 0h9v8H4z"/></g>
+    <g id="cross" stroke="#8baaa1" stroke-width="1.2"><path d="M-6 0H6M0-6V6"/></g>
+  </defs>
+  <circle cx="298" cy="229" r="212" fill="#dcefe5" fill-opacity=".56" stroke="#bdd6c7" stroke-dasharray="3 7"/>
+  <circle cx="298" cy="229" r="184" stroke="#c2dacb"/>
+  <g stroke="#bed4c8" stroke-dasharray="3 6"><path d="M14 229H605M298 3V450"/></g>
+  <use href="#cross" x="72" y="39"/><use href="#cross" x="569" y="39"/><use href="#cross" x="72" y="422"/><use href="#cross" x="569" y="422"/>
+  <g transform="translate(285 230) rotate(-13)" filter="url(#shadow)">
+    <rect x="-126" y="-150" width="252" height="319" rx="15" fill="#092829"/>
+    <rect x="-126" y="-159" width="252" height="320" rx="15" fill="url(#pcb)" stroke="#267963" stroke-width="2"/>
+    <rect x="-121" y="-154" width="242" height="310" rx="12" stroke="#58b495" stroke-opacity=".5"/>
+    <g stroke="#55b095" stroke-width="1.4" stroke-opacity=".55">
+      <path d="M-110 -136h29L-43 -28H0M110 -136h-28L39 -28H0"/>
+<path d="M-110 -97h31L-43 -14H0M110 -97h-29.8L39 -14H0"/>
+<path d="M-110 -58h33L-43 0H0M110 -58h-31.6L39 0H0"/>
+<path d="M-110 -19h35L-43 14H0M110 -19h-33.4L39 14H0"/>
+<path d="M-110 20h37L-43 28H0M110 20h-35.2L39 28H0"/>
+<path d="M-110 59h39L-43 42H0M110 59h-37L39 42H0"/>
+<path d="M-110 98h41L-43 56H0M110 98h-38.8L39 56H0"/>
+<path d="M-110 137h43L-43 70H0M110 137h-40.6L39 70H0"/>
+      <path d="M-14 -105v28l-27 27v31M-30 49v32l-5 18v46"/>
+<path d="M-9 -105v28l-17 27v31M-22 49v32l-1 18v46"/>
+<path d="M-4 -105v28l-7 27v31M-14 49v32l3 18v46"/>
+<path d="M1 -105v28l3 27v31M-6 49v32l7 18v46"/>
+<path d="M6 -105v28l13 27v31M2 49v32l11 18v46"/>
+<path d="M11 -105v28l23 27v31M10 49v32l15 18v46"/>
+    </g>
+    <use href="#pin" x="-109" y="-136"/><use href="#pin" x="109" y="-136"/>
+<use href="#pin" x="-109" y="-97"/><use href="#pin" x="109" y="-97"/>
+<use href="#pin" x="-109" y="-58"/><use href="#pin" x="109" y="-58"/>
+<use href="#pin" x="-109" y="-19"/><use href="#pin" x="109" y="-19"/>
+<use href="#pin" x="-109" y="20"/><use href="#pin" x="109" y="20"/>
+<use href="#pin" x="-109" y="59"/><use href="#pin" x="109" y="59"/>
+<use href="#pin" x="-109" y="98"/><use href="#pin" x="109" y="98"/>
+<use href="#pin" x="-109" y="137"/><use href="#pin" x="109" y="137"/>
+    <g font-family="monospace" font-size="10" fill="#d7e9da" text-anchor="middle">
+      <text x="-85" y="-132">5V</text><text x="85" y="-132">5</text>
+<text x="-85" y="-93">G</text><text x="85" y="-93">6</text>
+<text x="-85" y="-54">3V</text><text x="85" y="-54">7</text>
+<text x="-85" y="-15">4</text><text x="85" y="-15">8</text>
+<text x="-85" y="24">3</text><text x="85" y="24">9</text>
+<text x="-85" y="63">2</text><text x="85" y="63">10</text>
+<text x="-85" y="102">1</text><text x="85" y="102">20</text>
+<text x="-85" y="141">0</text><text x="85" y="141">21</text>
+    </g>
+    <g fill="#b9d6c9" font-family="monospace" font-size="9" text-anchor="middle"><text x="-55" y="-133">RST</text><text x="55" y="-133">BOOT</text></g>
+    <use href="#key" x="-55" y="-108"/><use href="#key" x="55" y="-108"/>
+    <rect x="-36" y="-178" width="72" height="68" rx="7" fill="#18342f"/>
+    <rect x="-35" y="-181" width="70" height="64" rx="6" fill="url(#steel)" stroke="#b2c0bf"/>
+    <rect x="-35" y="-182" width="70" height="16" rx="8" fill="#acbcb8" stroke="white"/>
+    <rect x="-31" y="-179" width="62" height="10" rx="5" fill="#203536"/>
+    <path stroke="#95a09d" stroke-width="3" d="M-20-174h40M-27-153v14M27-153v14"/>
+    <path d="M-33-123h66" stroke="#fbfff9"/>
+    <rect x="-21" y="-117" width="3" height="8" fill="#d8ceb5"/>
+<rect x="-16" y="-117" width="3" height="8" fill="#d8ceb5"/>
+<rect x="-11" y="-117" width="3" height="8" fill="#d8ceb5"/>
+<rect x="-6" y="-117" width="3" height="8" fill="#d8ceb5"/>
+<rect x="-1" y="-117" width="3" height="8" fill="#d8ceb5"/>
+<rect x="4" y="-117" width="3" height="8" fill="#d8ceb5"/>
+<rect x="9" y="-117" width="3" height="8" fill="#d8ceb5"/>
+<rect x="14" y="-117" width="3" height="8" fill="#d8ceb5"/>
+<rect x="19" y="-117" width="3" height="8" fill="#d8ceb5"/>
+    <g transform="translate(0 20) rotate(0)"><rect x="-40" y="-57" width="4" height="11" rx="1" fill="url(#steel)"/>
+<rect x="-33" y="-57" width="4" height="11" rx="1" fill="url(#steel)"/>
+<rect x="-26" y="-57" width="4" height="11" rx="1" fill="url(#steel)"/>
+<rect x="-19" y="-57" width="4" height="11" rx="1" fill="url(#steel)"/>
+<rect x="-12" y="-57" width="4" height="11" rx="1" fill="url(#steel)"/>
+<rect x="-5" y="-57" width="4" height="11" rx="1" fill="url(#steel)"/>
+<rect x="2" y="-57" width="4" height="11" rx="1" fill="url(#steel)"/>
+<rect x="9" y="-57" width="4" height="11" rx="1" fill="url(#steel)"/>
+<rect x="16" y="-57" width="4" height="11" rx="1" fill="url(#steel)"/>
+<rect x="23" y="-57" width="4" height="11" rx="1" fill="url(#steel)"/>
+<rect x="30" y="-57" width="4" height="11" rx="1" fill="url(#steel)"/>
+<rect x="37" y="-57" width="4" height="11" rx="1" fill="url(#steel)"/></g>
+<g transform="translate(0 20) rotate(90)"><rect x="-40" y="-57" width="4" height="11" rx="1" fill="url(#steel)"/>
+<rect x="-33" y="-57" width="4" height="11" rx="1" fill="url(#steel)"/>
+<rect x="-26" y="-57" width="4" height="11" rx="1" fill="url(#steel)"/>
+<rect x="-19" y="-57" width="4" height="11" rx="1" fill="url(#steel)"/>
+<rect x="-12" y="-57" width="4" height="11" rx="1" fill="url(#steel)"/>
+<rect x="-5" y="-57" width="4" height="11" rx="1" fill="url(#steel)"/>
+<rect x="2" y="-57" width="4" height="11" rx="1" fill="url(#steel)"/>
+<rect x="9" y="-57" width="4" height="11" rx="1" fill="url(#steel)"/>
+<rect x="16" y="-57" width="4" height="11" rx="1" fill="url(#steel)"/>
+<rect x="23" y="-57" width="4" height="11" rx="1" fill="url(#steel)"/>
+<rect x="30" y="-57" width="4" height="11" rx="1" fill="url(#steel)"/>
+<rect x="37" y="-57" width="4" height="11" rx="1" fill="url(#steel)"/></g>
+<g transform="translate(0 20) rotate(180)"><rect x="-40" y="-57" width="4" height="11" rx="1" fill="url(#steel)"/>
+<rect x="-33" y="-57" width="4" height="11" rx="1" fill="url(#steel)"/>
+<rect x="-26" y="-57" width="4" height="11" rx="1" fill="url(#steel)"/>
+<rect x="-19" y="-57" width="4" height="11" rx="1" fill="url(#steel)"/>
+<rect x="-12" y="-57" width="4" height="11" rx="1" fill="url(#steel)"/>
+<rect x="-5" y="-57" width="4" height="11" rx="1" fill="url(#steel)"/>
+<rect x="2" y="-57" width="4" height="11" rx="1" fill="url(#steel)"/>
+<rect x="9" y="-57" width="4" height="11" rx="1" fill="url(#steel)"/>
+<rect x="16" y="-57" width="4" height="11" rx="1" fill="url(#steel)"/>
+<rect x="23" y="-57" width="4" height="11" rx="1" fill="url(#steel)"/>
+<rect x="30" y="-57" width="4" height="11" rx="1" fill="url(#steel)"/>
+<rect x="37" y="-57" width="4" height="11" rx="1" fill="url(#steel)"/></g>
+<g transform="translate(0 20) rotate(270)"><rect x="-40" y="-57" width="4" height="11" rx="1" fill="url(#steel)"/>
+<rect x="-33" y="-57" width="4" height="11" rx="1" fill="url(#steel)"/>
+<rect x="-26" y="-57" width="4" height="11" rx="1" fill="url(#steel)"/>
+<rect x="-19" y="-57" width="4" height="11" rx="1" fill="url(#steel)"/>
+<rect x="-12" y="-57" width="4" height="11" rx="1" fill="url(#steel)"/>
+<rect x="-5" y="-57" width="4" height="11" rx="1" fill="url(#steel)"/>
+<rect x="2" y="-57" width="4" height="11" rx="1" fill="url(#steel)"/>
+<rect x="9" y="-57" width="4" height="11" rx="1" fill="url(#steel)"/>
+<rect x="16" y="-57" width="4" height="11" rx="1" fill="url(#steel)"/>
+<rect x="23" y="-57" width="4" height="11" rx="1" fill="url(#steel)"/>
+<rect x="30" y="-57" width="4" height="11" rx="1" fill="url(#steel)"/>
+<rect x="37" y="-57" width="4" height="11" rx="1" fill="url(#steel)"/></g>
+    <rect x="-49" y="-27" width="98" height="99" rx="4" fill="#071716"/>
+    <rect x="-48" y="-30" width="96" height="98" rx="3" fill="url(#black)" stroke="#4c5b5c"/>
+    <circle cx="-38" cy="-20" r="3" fill="#859a99"/>
+    <g text-anchor="middle" fill="#d2dcd6" font-family="monospace"><text y="11" font-size="17" font-weight="bold">ESP32</text><text y="35" font-size="23" font-weight="bold">C3</text><text y="53" font-size="8" letter-spacing="2">RISC-V</text></g>
+    <use href="#cap" x="-51" y="-72"/><use href="#cap" x="-51" y="85"/>
+<use href="#cap" x="-30" y="-72"/><use href="#cap" x="-30" y="85"/>
+<use href="#cap" x="-9" y="-72"/><use href="#cap" x="-9" y="85"/>
+<use href="#cap" x="12" y="-72"/><use href="#cap" x="12" y="85"/>
+<use href="#cap" x="33" y="-72"/><use href="#cap" x="33" y="85"/>
+    <use href="#cap" transform="translate(-61 -40) rotate(90)"/><use href="#cap" transform="translate(69 -40) rotate(90)"/>
+<use href="#cap" transform="translate(-61 -11) rotate(90)"/><use href="#cap" transform="translate(69 -11) rotate(90)"/>
+<use href="#cap" transform="translate(-61 18) rotate(90)"/><use href="#cap" transform="translate(69 18) rotate(90)"/>
+<use href="#cap" transform="translate(-61 47) rotate(90)"/><use href="#cap" transform="translate(69 47) rotate(90)"/>
+    <rect x="-67" y="102" width="75" height="31" rx="4" fill="url(#steel)"/>
+    <text x="-30" y="122" fill="#637674" text-anchor="middle" font-family="monospace" font-size="11">40.000</text>
+    <rect x="22" y="106" width="38" height="19" rx="2" fill="#e0ead7"/><circle cx="41" cy="116" r="34" fill="url(#light)"/><rect x="30" y="108" width="22" height="15" rx="2" fill="#ebff8f"/>
+    <rect x="-38" y="139" width="76" height="19" rx="2" fill="url(#gold)"/><rect x="-29" y="139" width="58" height="19" rx="2" fill="#ef6341"/><path d="M-27 141h54" stroke="#ffb192"/>
+    <circle cx="56" cy="-64" r="19" fill="url(#light)"/><circle cx="56" cy="-64" r="5" fill="#f7ffab"/>
+  </g>
+  <g stroke="#1b7963" stroke-width="1.55" stroke-linejoin="round">
+    <path d="M361 73H418L449 104H581M174 239H134L105 210H20M184 278H137L104 311H20"/>
+    <g fill="#edffad" stroke-width="2"><circle cx="361" cy="73" r="5"/><circle cx="174" cy="239" r="5"/><circle cx="184" cy="278" r="5"/></g>
+  </g>
+  <g font-family="monospace" font-size="13" font-weight="bold" fill="#09634f">
+    <text x="455" y="94">05 / WS2812</text><text x="20" y="199">04 / GND</text><text x="20" y="300">03 / MIC</text>
+  </g>
+  <g transform="translate(433 362)">
+    <path stroke="#08755b" stroke-width="2" d="M0 0h16l5-7 6 14 5-35 6 51 6-38 6 23 5-8h17l5-6 6 14 5-37 6 50 6-34 6 20 6-7h34"/>
+    <text y="28" font-family="monospace" font-size="11" letter-spacing="1" fill="#497269">C3 / SUPERMINI</text>
+  </g>
+</svg>

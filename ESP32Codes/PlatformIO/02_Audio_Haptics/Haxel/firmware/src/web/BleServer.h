@@ -70,6 +70,9 @@ private:
     BLECharacteristic* pTxCharacteristic_ = nullptr;
     BLECharacteristic* pRxCharacteristic_ = nullptr;
 #endif
+public:
+    bool connected() const { return deviceConnected_; }
+private:
     volatile bool deviceConnected_ = false;
     volatile bool configSyncPending_ = false;
     volatile bool stateSyncPending_ = false;

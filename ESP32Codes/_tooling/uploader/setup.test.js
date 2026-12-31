@@ -4,6 +4,40 @@ const path = require('path');
 const fs = require('fs');
 const setup = require('./setup');
 const profiles = require('./public/profiles');
+const LedPower = require('./public/led-power');
+
+test('Ember power uses every linear channel, integer packing, idle and mirrors', () => {
+  const meter = LedPower.meter(320);
+  const state = {brightness:255,powerCap:false};
+  const green = Array(320).fill([0,1,0]);
+  const white = Array(320).fill([1,1,1]);
+  const first = meter.sample(green,state,'demo');
+  assert.equal(first.current,320*254*12/255/1000);
+  const next = meter.sample(white,state,'demo');
+  assert.equal(next.max,next.current);
+  assert.equal(next.average,(next.current+first.current)/2);
+  const quiet = meter.sample(white,state,'demo',12,0,true);
+  assert.equal(quiet.current,0);
+  assert.equal(quiet.max,next.max);
+  state.powerCap = true;
+  assert.equal(meter.sample(green,state,'demo').max,320*27*12/255/1000);
+  state.mirrorA = 4;
+  state.mirrorB = 6;
+  assert.equal(meter.sample(green,state,'live',12,.5,true).max,.48);
+  state.brightness = 10;
+  meter.sample(green,state,'live');
+  assert.deepEqual([...meter.channels.slice(-3)],[0,9,0]);
+});
+
+test('Ember meter includes the last LED of a 1200-pixel strip and resets on audio source changes', () => {
+  const meter = LedPower.meter(1200);
+  const frame = Array(1200).fill([0,0,0]);
+  frame[1199] = [1,.5,0];
+  const state = {brightness:255,powerCap:true};
+  assert.equal(meter.sample(frame,state,'live',20).current,381*20/255/1000);
+  frame[1199] = [0,0,0];
+  assert.equal(meter.sample(frame,state,'demo',20).max,0);
+});
 
 const ember = path.resolve(__dirname,'../../PlatformIO/03_Visuals_Art/Ember/firmware');
 const haxel = path.resolve(__dirname,'../../PlatformIO/02_Audio_Haptics/Haxel/firmware');
@@ -216,6 +250,22 @@ test('localControl validates and emits Wi-Fi STA credentials', () => {
   assert.equal(encode({}).powerCap, true);
   assert.equal(encode({powerCap: false, count: 1000}).powerCap, false);
   assert.throws(() => encode({powerCap: 'off'}), /network switches/);
+});
+
+test('C3 strapping hazards are role-specific and enforced on the server', () => {
+  const { bootHazards, validatePins } = require('./public/contracts');
+  const model = profiles.board(ember, 'esp32c3');
+  const inputs = { ...model.defaults, micBCLK: 4, micWS: 6, micData: 3 };
+  for (const key of ['micSel', 'micData', 'micGnd']) {
+    const setupData = key === 'micGnd' ? { ...model.defaults, micADC: 3 } : inputs;
+    assert.throws(() => setup.prepare(ember, 'esp32c3', { ...setupData, [key]: 9 }), /GPIO 9.*Move/);
+  }
+  const hazards = validatePins(model.contract, { pin: 8, micADC: 2 }).hazards;
+  assert.deepEqual(hazards.map(h => h.pin), [8, 2]);
+  assert.ok(hazards.every(h => !h.blocked));
+  assert.deepEqual(bootHazards(model.contract, model.defaults), []);
+  assert.equal(bootHazards(profiles.board(haxel, 'c3WIFI').contract, { micData: 9 })[0].blocked, true);
+  assert.equal(bootHazards(profiles.board(ember, 'c6').contract, { micData: 9 })[0].blocked, false);
 });
 
 test('board contracts expose only supported roles and enforce group dependencies', () => {

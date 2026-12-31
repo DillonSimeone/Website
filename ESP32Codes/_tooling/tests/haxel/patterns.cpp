@@ -115,4 +115,13 @@ int main() {
             }
         }
     }
+    for (const char* name : {"Sine", "Triangle", "Cascade", "Throb", "AmbientHum"}) {
+        auto* pattern = registry.find(name);
+        assert(!pattern->setParam(nullptr, 1));
+        assert(!pattern->setParam("missing", 1));
+        assert(pattern->setParam("intensity", -1));
+        assert(pattern->sample(ctx) == 0.0f);
+    }
+    assert(registry.find("Sine")->setParam("period_ms", 0));
+    assert(!registry.find("Throb")->setParam("period_ms", 100));
 }

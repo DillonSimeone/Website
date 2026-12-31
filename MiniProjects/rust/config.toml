@@ -1,25 +1,17 @@
-# Singularity Shader Wallpaper Configuration
-# Changes to this file and WGSL files in shaders/ hot-reload automatically.
-
 active_shader = "shaders/singularity.wgsl"
 particles_shader = "shaders/particles.wgsl"
 blit_shader = "shaders/blit.wgsl"
-
 target_fps = 60
 battery_saver_fps = 15
-render_scale = 0.75
+render_scale = 0.5
 particle_count = 16384
-occlusion_coverage_threshold = 0.95
-
+occlusion_coverage_threshold = 0.949999988079071
 pause_on_occlusion = true
 pause_on_battery_saver = true
 pause_on_session_lock = true
 pause_on_display_off = true
-
 cursor_reactivity = true
-cursor_strength = 0.35
-
-# Shift between 10 built-in Singularity styles automatically every 3 minutes (180s).
-active_preset = 0
+cursor_strength = 0.3499999940395355
+active_preset = 9
 auto_cycle_presets = true
 preset_cycle_seconds = 180
