@@ -33,9 +33,9 @@ inline void onDataRecv(const uint8_t *mac, const uint8_t *data, int len) {
         if (isPaired && pkt.networkId != myNetworkId) return;
 
         // Deduplication check
-        if (isDuplicateAlert(pkt.networkId, pkt.leaderId, pkt.seqId)) return;
-
-        recordAlert(pkt.networkId, pkt.leaderId, pkt.seqId);
+        if (!alertHistory.accept(uptimeMs(), pkt.networkId, pkt.leaderId, pkt.seqId)) {
+            return;
+        }
 
 #ifndef REPEATER_ONLY
         // Area limits what this follower shows. It still repeats the alert for the rest of the house.
@@ -81,7 +81,7 @@ inline void onDataRecv(const uint8_t *mac, const uint8_t *data, int len) {
 //  Deferred Services (Mesh Relay, Pair Offer)
 // ============================================================
 #ifdef REPEATER_ONLY
-static unsigned long repeaterLedOffMs = 0;
+static doorbell::Deadline repeaterLedOff;
 #endif
 
 inline void serviceMeshRelay(unsigned long now) {
@@ -98,7 +98,7 @@ inline void serviceMeshRelay(unsigned long now) {
         sendEspNowBroadcast((uint8_t*)&outbound, sizeof(outbound));
 #ifdef REPEATER_ONLY
         digitalWrite(ONBOARD_LED, LOW);
-        repeaterLedOffMs = millis() + 120;
+        repeaterLedOff.arm(uptimeMs(), 120);
 #endif
     }
 }
@@ -132,8 +132,8 @@ inline bool tryInitEspNow() {
     if (!startRadio(WIFI_IF_STA, onDataRecv)) {
         return false;
     }
-    if (nextHeartbeatMs == 0) {
-        nextHeartbeatMs = millis() + 1000UL + (unsigned long)random(0, 4000);
+    if (!heartbeat.dueMs) {
+        heartbeat.arm(uptimeMs(), 1000 + random(0, 4000));
     }
     return true;
 }
@@ -145,9 +145,12 @@ inline void serviceEspNowLink(unsigned long now) {
     tryInitEspNow();
 }
 
-inline void serviceHeartbeat(unsigned long now) {
+inline void serviceHeartbeat() {
     if (!isPaired || isFlashing || !espNowReady) return;
-    if (nextHeartbeatMs != 0 && (long)(now - nextHeartbeatMs) < 0) return;
+    const uint64_t nowMs = uptimeMs();
+    if (heartbeat.pending(nowMs)) {
+        return;
+    }
 
     HeartbeatPacket hb = {};
     hb.magic = DEAF_DOORBELL_MAGIC;
@@ -156,5 +159,5 @@ inline void serviceHeartbeat(unsigned long now) {
     memcpy(hb.followerMac, myMac, 6);
     hb.firmwareVer = PROTOCOL_VERSION;
     sendEspNowBroadcast((uint8_t *)&hb, sizeof(hb));
-    nextHeartbeatMs = now + 60000UL + (unsigned long)random(0, 8000);
+    heartbeat.arm(nowMs, 60000 + random(0, 8000));
 }

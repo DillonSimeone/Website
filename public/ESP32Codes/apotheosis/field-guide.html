@@ -1,0 +1,220 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width,initial-scale=1">
+  <meta name="description" content="Follow one sound-reactive light from a C3 prototype to a failed update, a watchdog reset and recovery. Explore the firmware, tests and physical evidence at your own pace.">
+  <title>How Apotheosis works · A field guide</title>
+  <link rel="stylesheet" href="style.css">
+  <link rel="stylesheet" href="field-guide.css">
+  <script defer src="snapshot.js"></script>
+  <script defer src="field-guide.js"></script>
+</head>
+<body id="top">
+  <a class="skip" href="#story">Skip to the example</a>
+  <header>
+    <div class="wrap mast">
+      <a class="brand" href="index.html"><b>A</b> Apotheosis</a>
+      <nav aria-label="Field guide"><a href="#story">How it works</a><a href="#bench">Board tests</a><a href="#next">Go deeper</a></nav>
+      <a class="source" href="learn.html">Build one ↗</a>
+    </div>
+  </header>
+  <main>
+    <section class="wrap welcome">
+      <div>
+        <div class="label"><i></i>Field guide / ESP32-C3</div>
+        <h1>From sound<br>to <em>light.</em></h1>
+        <p class="sub">Clap once. Five little panels flash like a sunrise. That’s Ember. The parts that help us build it, test it and bring it back when it freezes are called Apotheosis.</p>
+        <a class="primary" href="#story">Follow the signal <span>↓</span></a>
+      </div>
+      <figure class="sun-demo">
+        <div class="read"><span>Ember / Bass Sun</span><span>Illustration</span></div>
+        <svg id="matrix" viewBox="0 0 448 94" role="img" aria-label="Five eight by eight LED panels. Louder input expands a bright disk on each panel."></svg>
+        <label for="sound">Simulated sound <output for="sound" id="strength">65%</output></label>
+        <input id="sound" type="range" min="0" max="100" value="65">
+        <figcaption>Drag to clap louder. This illustration uses no microphone. <a href="https://dillonsimeone.com/Projects/Ember/index.html#simulator">Try the full simulator ↗</a></figcaption>
+      </figure>
+    </section>
+    <div class="wrap reading" id="story">
+      <aside>
+        <div class="label">Your route</div>
+        <a href="#make">01 / Build</a>
+        <a href="#break">02 / Break</a>
+        <a href="#ship">03 / Install</a>
+        <a href="#bench">04 / Recover</a>
+        <button id="depth" type="button" hidden>Open technical notes</button>
+      </aside>
+      <div class="chapters">
+        <section id="make">
+          <div class="label">01 / Build</div>
+          <h2>What should a clap <em>do?</em></h2>
+          <p>A microphone gives us a stream of numbers. We turn them into a level, decide how far the sunrise should spread, then send each LED its color. Only the middle decision is special to this effect.</p>
+          <ol class="signal"><li>Read<b>Microphone</b></li><li>Decide<b>Sun radius</b></li><li>Send<b>320 pixels</b></li></ol>
+          <p>Give that same level to Haxel and it can become a vibration. Give it to DeafDoorbell and it can trigger an alert. Each product keeps its own decisions and timing.</p>
+          <details>
+            <summary>How do I start without copying Ember?</summary>
+            <p>From ESP32Codes, generate a project with a working test. Replace the example calculation in Envelope.h. Feed it known inputs before adding a sensor driver.</p>
+            <pre>node _tooling/new-firmware.js PulseMeter</pre>
+            <p>Put wiring, allowed values and units in the board contract. Keep the main loop responsible for scheduling. Separate sampling, processing, storage and transport so you can test a calculation without a radio.</p>
+            <a href="learn.html">Build from blink to audio ↗</a>
+          </details>
+          <details>
+            <summary>Where does shared code earn its keep?</summary>
+            <p>Look up audio processing, I²S microphone input, ESP-NOW packet handling, Bluetooth utilities and portal helpers in the library browser. Check callers before editing a shared header. A change that fixes Ember could also break a doorbell.</p>
+            <p>Since the reference revision, matching lines in repeated blocks went from <b data-stat="old"></b> to <b data-stat="current"></b>. Local firmware source shrank. Shared code and tests grew, and the whole repository got larger. The practical gain is having fewer copies of the same fix to maintain.</p>
+            <a href="index.html#library">Find a module ↗</a> · <a href="index.html#comparison">Inspect the comparison ↗</a>
+          </details>
+        </section>
+        <section id="break">
+          <div class="label">02 / Break</div>
+          <h2>Can we repeat <em>that exact clap?</em></h2>
+          <p>Replay the same recorded sound before and after an edit. Compare the resulting light patterns and vibration commands. If they differ, the report points to the first changed interval.</p>
+          <p>The computer can also interrupt a save, skip months of uptime or take a radio offline. A real board answers the next question. Did the light actually look right?</p>
+          <details>
+            <summary>Inside the regression button</summary>
+            <p>The recorded run includes <b data-stat="js"></b> JavaScript tests and <b data-stat="native"></b> native fixtures. Within those fixtures, <b data-stat="cuts"></b> simulated power cuts cover different stages of saving. These counts overlap.</p>
+            <p>Versioned settings loaders read older layouts and protect unknown newer versions. Fault tests check whether the old or new complete file survives an interruption. Virtual time also exercises clock rollover, radio reconnection, missing packets and heap behavior. Real flash wear and interference need separate tests.</p>
+            <pre>node _tooling/regression.js --changed
+node _tooling/regression.js</pre>
+            <p>Use the first command while developing. Run the full suite before release. Investigate changed output before replacing a reference.</p>
+            <a href="index.html#tests">Visit the stress chamber ↗</a>
+          </details>
+          <details>
+            <summary>Why did Ember flash green with Wi-Fi on?</summary>
+            <p>At low brightness the preview test produced a maximum green value of 9 out of 255. The panels still flashed bright green. Disabling Wi-Fi stopped the symptom even at high brightness.</p>
+            <p>The C3 driver now prepares a complete frame and lets SPI hardware send it through direct memory access (DMA). That removes the need to refill the output in the middle of a frame. The owner confirmed the flashes disappeared. We did not capture the original electrical glitch.</p>
+            <a href="../PlatformIO/03_Visuals_Art/Ember/firmware/src/C3PixelBus.h">Read the driver ↗</a>
+          </details>
+        </section>
+        <section id="ship">
+          <div class="label">03 / Install</div>
+          <h2>Keep a <em>way back.</em></h2>
+          <p>Pick a project by name or tag, choose the board and save its wiring as a setup. Preview the pattern. Compare the build with a known good version. Test on a spare before installing it somewhere hard to reach.</p>
+          <details>
+            <summary>How much flash and power do I need?</summary>
+            <p>Ember splits a 4 MiB board into two application slots plus storage and boot data. The diagnostic image occupies 1,090,528 of the 1,966,080 bytes in one slot. The second slot leaves room to recover. Compare the final binary with the slot and check runtime memory separately.</p>
+            <div class="slot"><span>App 55.5%</span><span>Free 44.5%</span></div>
+            <p>The uploader sums the red, green and blue values after brightness and the power cap. Current, average and peak describe preview frames. The 5 V estimate assumes 12 mA per full channel and zero idle current until calibrated. Use a meter to check your hardware.</p>
+            <a href="../_tooling/uploader/README.md">Read uploader instructions ↗</a>
+          </details>
+          <details>
+            <summary>What does a release check cover?</summary>
+            <p>Save a reference with the same target, partitions and dependencies. Check readiness rebuilds in isolation and checks contracts, regression, application capacity and the filesystem. Growth warnings are advisory. Test wiring, visible output and recovery on the actual candidate.</p>
+            <p>After acceptance, a separate field build removes application diagnostics. The boot ROM and panic handler may still print messages. Never transfer a physical observation from another build.</p>
+            <a href="index.html#uploader">Practice a release ↗</a>
+          </details>
+        </section>
+        <section id="bench">
+          <div class="label">04 / Recover</div>
+          <h2>What brings a board <em>back?</em></h2>
+          <p>A planned restart should remember your settings. A crash should leave evidence. A failed update should put working code back in charge. These trials ran on a spare SuperMini C3.</p>
+          <div id="trials">
+            <article>
+              <small>01 / Repeated restart · USB fixture</small>
+              <h3>20 restarts, 20 correct checkpoints</h3>
+              <p>The spare remembered a different pattern number and brightness on every restart.</p>
+              <details>
+                <summary>How did we know it really restarted?</summary>
+                <p>One cold start plus 20 different boot identities, all reporting the same firmware digest. Each restart consumed a checked record from memory that survives a software reset. Only a matching handoff earned the intentional restart label.</p>
+                <a href="../_tooling/bench/rollback/README.md">Repeat the bench procedure ↗</a>
+              </details>
+            </article>
+            <article>
+              <small>02 / Daily maintenance · Ember</small>
+              <h3>Wait until the room goes quiet</h3>
+              <p>We changed the running effect to Bass Sun and set brightness to 37. After a planned restart, both came back. Only the maintenance clock ran ahead.</p>
+              <details>
+                <summary>Follow the accelerated clock</summary>
+                <dl class="steps">
+                  <dt>23:59:59</dt><dd>Still running one second before the threshold.</dd>
+                  <dt>24:00:00</dt><dd>Restart armed. The board keeps rendering.</dd>
+                  <dt>24:01:40</dt><dd>A simulated web request starts the quiet wait again.</dd>
+                  <dt>24:04:39</dt><dd>179 seconds quiet. Still running.</dd>
+                  <dt>24:04:40</dt><dd>180 seconds quiet. Software restart. Bass Sun returns at 37.</dd>
+                </dl>
+                <p>Normally, connected clients, audio activity, updates and unsaved changes can defer the restart. Low memory can arm it earlier. The test used the actual reset and retained memory on a C3. It did not run for a calendar day.</p>
+                <a href="../PlatformIO/03_Visuals_Art/Ember/firmware/src/Reboot.h">Read the quiet checks ↗</a>
+              </details>
+            </article>
+            <article>
+              <small>03 / Watchdog · Ember</small>
+              <h3>When the picture stops moving</h3>
+              <p>We froze the main loop. Then we froze just the renderer. Each time the watchdog raised a fault after 60.80 seconds and the board restarted.</p>
+              <details>
+                <summary>How can a watchdog tell silence from a freeze?</summary>
+                <p>A quiet room can produce thousands of black frames. The main loop still reports advancing frame numbers. A separate timer checks for progress once per second. During an update it follows upload progress instead.</p>
+                <p>During the second fault the main loop kept responding while the frame count stayed at 1,266. Both faults produced panic resets. The board discarded the temporary brightness of 37 and loaded 14 from storage. After the last restart, the renderer reached 1,264 frames in about 11 seconds.</p>
+                <p>The scheduler kept switching tasks during these tests. What happens when it stops? See the scheduler trial below.</p>
+                <a href="../_tooling/bench/ember-health/README.md">Inspect the fault injections ↗</a>
+              </details>
+            </article>
+            <article>
+              <small>04 / Failed update · Wi-Fi fixture</small>
+              <h3>The bad build got one chance</h3>
+              <p>A deliberately broken update restarted after five seconds. The bootloader brought the previous version back automatically.</p>
+              <details>
+                <summary>Open the two application slots</summary>
+                <dl class="steps">
+                  <dt>Slot 1</dt><dd>Healthy A ran for 30 seconds and confirmed startup.</dd>
+                  <dt>Slot 0</dt><dd>Trial B started but reset before confirming. The bootloader marked it aborted.</dd>
+                  <dt>Slot 1</dt><dd>A returned with the exact same application fingerprint.</dd>
+                </dl>
+                <p>Both images traveled over Wi-Fi. USB carried test commands and evidence. The trial used a bootloader with rollback enabled. Shared settings and the portal filesystem do not automatically roll back with the application.</p>
+                <a href="lean.html#production">Explore the startup policy ↗</a>
+              </details>
+            </article>
+            <article id="locks">
+              <small>05 / Scheduler lock · Ember</small>
+              <h3>What if the watchdog freezes too?</h3>
+              <p>Stop the scheduler and the task that checks the picture never gets a turn. The first test exposed a gap. We had to let the board go after 12 seconds.</p>
+              <details>
+                <summary>Why two hardware watchdogs matter</summary>
+                <p>Ember now asks the chip to watch the idle task. Even a busy board needs to give that task a turn. We repeated the freeze and then tried blocking interrupts too.</p>
+                <dl class="steps">
+                  <dt>8.17 s</dt><dd>Task switching stopped. The task watchdog reported that the idle task had been starved. The board restarted with reset reason 6.</dd>
+                  <dt>0.81 s</dt><dd>Interrupts stopped. The interrupt watchdog reported a missing tick. The board restarted with reset reason 5.</dd>
+                </dl>
+                <p>Both boots reached 1,264 frames in about 11 seconds. The times above run from the host command to the first fault message, including a 150 ms delay before the freeze. They describe this run, not a guaranteed recovery deadline.</p>
+                <a href="../PlatformIO/03_Visuals_Art/Ember/firmware/src/Reboot.h">Read the watchdog setup ↗</a>
+              </details>
+            </article>
+            <article id="interruptions">
+              <small>06 / Interrupted download · Ember</small>
+              <h3>Does 99.5% count as an update?</h3>
+              <p>No. Even with just 5,088 bytes left to write, the board kept booting its original program. Select a recorded interruption to see what survived.</p>
+              <div class="stops" role="group" aria-label="Recorded interruption points">
+                <button type="button" value="4096" aria-pressed="false">First sector</button>
+                <button type="button" value="544768" aria-pressed="false">Halfway</button>
+                <button type="button" value="1085440" aria-pressed="true">Near the end</button>
+              </div>
+              <progress id="written" aria-label="Bytes written to slot 1" value="1085440" max="1090528"></progress>
+              <div aria-live="polite">
+                <b id="bytes">1,085,440 of 1,090,528 bytes</b>
+                <p id="verdict">A USB reset interrupted the transfer. Slot 0 started again. The partial image stayed in slot 1.</p>
+              </div>
+              <details>
+                <summary>How do we know the data reached flash?</summary>
+                <p>On the final retry, we paused the sender for five seconds, then completed the upload. The new build ran past the 30-second confirmation window and booted again after another reset.</p>
+                <p>We read the inactive slot and compared its written bytes with the file before and after each interruption. The updater held back the header that makes an image bootable.</p>
+                <p>Ember handled real HTTP uploads on a temporary test address. The receiver stayed powered. A reset between writes does not tell us what would happen if power disappeared during a flash operation.</p>
+                <a href="../_tooling/bench/ember-health/README.md">Repeat the transfer tests ↗</a>
+              </details>
+            </article>
+          </div>
+          <p class="note">Each result belongs to the named test image. A single board cannot establish average lifetime or certify every product. <a href="../PlatformIO/Recovery.md">Read the bench record ↗</a></p>
+        </section>
+      </div>
+    </div>
+    <section class="wrap block" id="next">
+      <div class="label">Choose your next step</div>
+      <h2>How deep <em>today?</em></h2>
+      <div class="routes">
+        <a href="learn.html"><b>Make a light blink ↗</b>Follow the first sketch through sensors and filtering.</a>
+        <a href="index.html#tests"><b>Break a virtual board ↗</b>Inspect power cuts, long uptime and input replay.</a>
+        <a href="lean.html#production"><b>Prove a rule ↗</b>Explore which startup decisions Lean checks and where physical testing begins.</a>
+      </div>
+    </section>
+  </main>
+  <footer><div class="wrap row"><a href="index.html">← Developer guide</a><a href="../PlatformIO/Apotheosis.md">Maintainer handbook</a><a href="#top">Back to top ↑</a></div></footer>
+</body>
+</html>

@@ -1,3 +1,4 @@
+#include <SettingsPublish.h>
 #include <StorageSchema.h>
 #include "PatternStorage.h"
 #include <cstring>
@@ -75,17 +76,7 @@ void saveCustomPatterns(const core::PatternRegistry& reg) {
     doc[storageSchema::key] = patternsVersion;
     appendPatterns(reg, doc["patterns"].to<JsonArray>());
     constexpr auto tmp = "/patterns.tmp";
-    if (doc.overflowed()) {
-        return;
-    }
-    File f = LittleFS.open(tmp, "w");
-    if (!f) {
-        return;
-    }
-    const size_t written = serializeJson(doc, f);
-    f.close();
-    if (written != measureJson(doc) || !LittleFS.rename(tmp, "/custom_patterns.json")) {
-        LittleFS.remove(tmp);
+    if (!settingsPublish::saveJson(LittleFS, tmp, "/custom_patterns.json", doc)) {
         log_e("Custom pattern save failed");
     }
 }

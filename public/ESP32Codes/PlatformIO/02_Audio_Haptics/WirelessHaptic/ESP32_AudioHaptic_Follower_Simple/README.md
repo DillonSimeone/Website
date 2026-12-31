@@ -1,26 +1,7 @@
-# ESP32_AudioHaptic_Follower_Simple
+# WirelessHaptic follower / Simple
 
-A microcontroller project built using PlatformIO.
+Maintained ESP-NOW receiver for the WirelessHaptic leader. Build esp32c3. GPIO 8 drives the onboard status LED. GPIO 0 and GPIO 1 supply forward and reverse PWM to a motor driver. Do not drive a motor directly.
 
-## ️ Project Specifications
+Watch serial at 115200 for Follower (Simple) Ready. If setup fails, check radio initialization and callback registration. If ready but silent, verify the leader channel, packet format and driver power. Check the [shared protocol](../shared/) before changing either end.
 
-- **Board:** `esp32-c3-devkitm-1`
-- **Platform:** `espressif32@^6.7.0`
-- **Framework:** `arduino`
-
-## Pin Configuration
-
-| Signal Name | GPIO Pin |
-| :--- | :--- |
-| `MOTOR_PIN_FWD` | `0` |
-| `MOTOR_PIN_REV` | `1` |
-| `ONBOARD_LED_PIN` | `8` |
-
-## Build & Upload Instructions
-
-This project is configured for **PlatformIO**.
-
-1. Install the [PlatformIO IDE](https://platformio.org/) extension in VS Code.
-2. Open this directory in VS Code.
-3. Use the PlatformIO toolbar to **Build** (checkmark icon) and **Upload** (arrow icon) the code to your board.
-4. Alternatively, run the local `upload.bat` script to build, upload, and launch the serial monitor automatically.
+Run node _tooling/regression.js from ESP32Codes for packet and replay checks. Build both followers and the leader after shared protocol changes. Validate physical response separately with the intended actuator. See [resource policy](../../../Apotheosis.md).

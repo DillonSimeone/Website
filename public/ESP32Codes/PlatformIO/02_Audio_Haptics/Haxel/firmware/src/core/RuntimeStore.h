@@ -19,6 +19,10 @@ struct RuntimeSnapshot {
     char        binPatterns[5][32] = {"none", "Pulse", "Rumble", "none", "none"};
 };
 
+#if defined(CONFIG_IDF_TARGET_ESP32C3)
+bool resumeIdle(RuntimeSnapshot& out);
+void serviceReboot(bool busy, Engine& engine);
+#endif
 bool loadRuntime(RuntimeSnapshot& out);
 bool saveRuntime(const RuntimeSnapshot& in);
 void markRuntimeDirty(const StagedState& s);

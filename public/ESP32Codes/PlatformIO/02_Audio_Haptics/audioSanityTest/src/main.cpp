@@ -10,7 +10,6 @@
 */
 
 
-#include "pin_config.h"
 #include <Wire.h> //pin 43: SDA pin 44: SCL. Is the default pins of LilyGo. 
 
 // Include I2S driver

@@ -1,3 +1,4 @@
+#include "../../../00_SharedCode/StartupHealth/src/FieldTrace.h"
 #include <Arduino.h>
 #include <driver/adc.h>
 #include "MicCapture.h"
@@ -101,7 +102,7 @@ static bool initAdcDma() {
     };
     esp_err_t e1 = adc_digi_initialize(&initCfg);
     if (e1 != ESP_OK) {
-        Serial.printf("adc_digi_initialize failed: %d\n", e1);
+        C3_TRACE(Serial.printf("adc_digi_initialize failed: %d\n", e1));
         return false;
     }
 
@@ -123,15 +124,15 @@ static bool initAdcDma() {
     };
     esp_err_t e2 = adc_digi_controller_configure(&digiCfg);
     if (e2 != ESP_OK) {
-        Serial.printf("adc_digi_controller_configure failed: %d\n", e2);
+        C3_TRACE(Serial.printf("adc_digi_controller_configure failed: %d\n", e2));
         return false;
     }
     esp_err_t e3 = adc_digi_start();
     if (e3 != ESP_OK) {
-        Serial.printf("adc_digi_start failed: %d\n", e3);
+        C3_TRACE(Serial.printf("adc_digi_start failed: %d\n", e3));
         return false;
     }
-    Serial.println("ADC DMA started OK");
+    C3_TRACE(Serial.println("ADC DMA started OK"));
     return true;
 }
 
@@ -146,7 +147,7 @@ bool beginCapture() {
     pinMode(3, ANALOG);
     adc1_config_width(ADC_WIDTH_BIT_12);
     adc1_config_channel_atten(ADC1_CHANNEL_3, ADC_ATTEN_DB_11);
-    Serial.printf("Pre-DMA analogRead(3) = %d\n", analogRead(3));
+    C3_TRACE(Serial.printf("Pre-DMA analogRead(3) = %d\n", analogRead(3)));
 
     return initAdcDma();
 }

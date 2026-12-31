@@ -139,7 +139,7 @@ const EmberPreview=(()=>{
 
   function paint(canvas,name,t,mini) {
     const matrix=view.group(name)===2;
-    const n=mini?64:Math.max(1,Math.min(600,view.state.count));
+    const n=mini?64:Math.max(1,Math.min(1200,view.state.count));
     const faces=Math.ceil(n/64);
     const columns=matrix?Math.min(5,faces):Math.min(mini?8:60,n);
     const rows=matrix?Math.ceil(faces/columns):Math.ceil(n/columns);
@@ -158,15 +158,22 @@ const EmberPreview=(()=>{
     ctx.shadowBlur=0;
     ctx.clearRect(0,0,w,h);
     const gated=tune?.[7]>0 && signal.level<=tune[7] && name!=='Cymatic Cube' && name!=='Bass Sun';
-    const gain=gated?0:mini?1:view.state.brightness/255;
+    for(let i=0;i<n;i++) {
+      let rgb=PreviewPatterns.pixel(name,i,n,name==='Cymatic Cube'?t:canvas.phase,signal,tune);
+      if (fade<1 && canvas.history[i]) rgb=rgb.map((v,j)=>canvas.history[i][j]*(1-fade)+v*fade);
+      canvas.history[i]=rgb;
+    }
+    if (!mini) {
+      view.power.update(canvas.history,view.state,mic?'live':'demo',t,gated);
+    }
     for(let i=0;i<n;i++) {
       const face=Math.floor(i/64);
       const x=matrix?(face%columns)*9+i%8:i%columns;
       const y=matrix?Math.floor(face/columns)*9+Math.floor(i%64/8):Math.floor(i/columns);
-      let rgb=PreviewPatterns.pixel(name,i,n,name==='Cymatic Cube'?t:canvas.phase,signal,tune);
-      if (fade<1 && canvas.history[i]) rgb=rgb.map((v,j)=>canvas.history[i][j]*(1-fade)+v*fade);
-      canvas.history[i]=rgb;
-      const values=rgb.map(c=>Math.round(245*Math.pow(clamp(c*gain),name==='Cymatic Cube'?.62:.5)));
+      const values=canvas.history[i].map((c,j)=>{
+        const linear=mini ? (gated?0:clamp(c)) : view.power.channels[i*3+j]/255;
+        return Math.round(245*Math.pow(linear,name==='Cymatic Cube'?.62:.5));
+      });
       if (!mini && name==='Cymatic Cube') {
         ctx.shadowBlur=Math.max(...values)*.065;
         ctx.shadowColor='rgb('+values.join(',')+')';
@@ -189,10 +196,10 @@ const EmberPreview=(()=>{
       lastTile=ms;
     }
   }
-  function mount(panel,state,name,group) {
+  function mount(panel,state,name,group,power) {
     const screen=panel.querySelector('.preview');
     const find=q=>screen.querySelector(q);
-    view={launch:find('.launch'),screen,state,name,group,canvas:find('canvas'),tiles:panel.querySelectorAll('.art'),
+    view={launch:find('.launch'),screen,state,name,group,power,canvas:find('canvas'),tiles:panel.querySelectorAll('.art'),
       button:find('.mic'),level:find('.meter i'),marker:find('.meter b'),note:find('.source'),readout:find('output')};
     find('h3').textContent=name;
     const pause=find('.motion');
@@ -216,5 +223,10 @@ const EmberPreview=(()=>{
     if(event.source===window.parent && event.data==='stop-mic') stopMic();
   });
   window.addEventListener('pagehide',stopMic);
-  return {mount,clear,stopMic};
+  function refresh() {
+    if (paused && view) {
+      paint(view.canvas,view.name,view.canvas.last ?? 1.5,false);
+    }
+  }
+  return {mount,clear,stopMic,refresh};
 })();

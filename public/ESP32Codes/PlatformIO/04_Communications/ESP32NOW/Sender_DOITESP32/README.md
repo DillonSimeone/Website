@@ -1,18 +1,3 @@
-# Sender_DOITESP32
+# ESP32NOW sender compatibility entry
 
-A microcontroller project built using PlatformIO.
-
-## ️ Project Specifications
-
-- **Board:** `esp32dev`
-- **Platform:** `espressif32@6.6.0`
-- **Framework:** `arduino`
-
-## Build & Upload Instructions
-
-This project is configured for **PlatformIO**.
-
-1. Install the [PlatformIO IDE](https://platformio.org/) extension in VS Code.
-2. Open this directory in VS Code.
-3. Use the PlatformIO toolbar to **Build** (checkmark icon) and **Upload** (arrow icon) the code to your board.
-4. Alternatively, run the local `upload.bat` script to build, upload, and launch the serial monitor automatically.
+Archived in place. Choose [Sender](../Sender/README.md) for new setups. Both entries retain esp32dev and esp32c3 and build [one implementation](../shared/MODULE.md). The directory name does not select the chip. Select esp32c3 explicitly on the SuperMini. Keep this path for historical configurations.

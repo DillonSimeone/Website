@@ -1,0 +1,36 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Viscera Remix | S66.6 Science</title>
+  <link rel="stylesheet" href="../../shared/shader-hud.css" />
+  <link rel="stylesheet" href="./style.css" />
+</head>
+<body>
+  <canvas id="gl-canvas" aria-hidden="true"></canvas>
+
+  <div class="control-stack">
+    <div class="mode-bar" role="group" aria-label="Geometry Mode">
+      <button type="button" class="mode-btn active" data-view="0">Dual Aligned Orbs</button>
+      <button type="button" class="mode-btn" data-view="1">Full Canvas</button>
+      <button type="button" class="mode-btn" data-view="2">Slab Split</button>
+    </div>
+
+    <div class="mode-bar palette-bar" role="group" aria-label="Biopalette">
+      <button type="button" class="pal-btn active" data-pal="0">Crimson</button>
+      <button type="button" class="pal-btn" data-pal="1">Ichor</button>
+      <button type="button" class="pal-btn" data-pal="2">Bile</button>
+      <button type="button" class="pal-btn" data-pal="3">Obsidian</button>
+    </div>
+  </div>
+
+  <div class="hero-caption">
+    <span class="caption-kicker">S66.6 // SPECIMEN 02</span>
+    <h1>Viscera Remix</h1>
+    <p>MirzaBeig FBM slime remix (X3BGD1). Move cursor to warp, drag orbs to align.</p>
+  </div>
+
+  <script type="module" src="./script.js"></script>
+</body>
+</html>

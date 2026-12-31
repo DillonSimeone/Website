@@ -20,3 +20,7 @@ An accessibility project for deaf individuals. A **Leader** ESP32-C3 with a MAX4
 - FollowerRadio.h owns receive, deferred pairing and forwarding, reconnect and radio heartbeat. AlertOutput.h owns the alert latch and motor cadence. MatrixDriver.cpp owns the timing-sensitive IRAM output routine. PairingButton.h handles reset. Keep the immediate motor pin write in the callback and frame rendering in the loop.
 - WebPortal.h owns networking, route registration and OTA. PortalHttp.h provides chunked output and services audio during responses. PortalTelemetry.h owns JSON and CSV diagnostics. PortalControls.h owns changes, pairing and test alerts. Keep embedded page assets separate.
 - Build Leader esp32c3, esp32c3-ota and leader-legacy and Follower esp32c3 and esp32c3-repeater. Bench checks are listed in ../../Modularization.md.
+
+## Long uptime
+
+Run node _tooling/test-modules.js doorbell-uptime from ESP32Codes. See [the virtual clock guide](../../../_tooling/tests/virtual-esp32/README.md#accelerated-uptime). Follower Uptime.h separates long-lived deadlines from short 32-bit elapsed intervals. Use esp_timer_get_time divided by 1000 for the former. Casting a wrapped millis() reading to a wider type loses earlier epochs. Keep the receive cache owned by the Wi-Fi callback. Preserve the immediate motor assertion. Never infer physical reliability or a historical incident's cause from virtual-time results alone.

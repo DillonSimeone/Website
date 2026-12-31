@@ -1,0 +1,218 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="description" content="A hands-on guide to reusable ESP32 libraries, the C3 firmware starter and regression testing.">
+  <title>Apotheosis · ESP32 development guide</title>
+  <link rel="stylesheet" href="style.css">
+  <script defer src="snapshot.js"></script>
+  <script defer src="report.js"></script>
+  <script defer src="practice.js"></script>
+  <script defer src="chamber-physics.js"></script>
+  <script defer src="chamber.js"></script>
+</head>
+<body id="top">
+  <a class="skip" href="#start">Skip to comparison</a>
+  <header>
+    <div class="wrap mast">
+      <a class="brand" href="#top"><svg viewBox="0 0 40 40" aria-hidden="true"><rect width="40" height="40" rx="11" fill="#006b56"/><path d="M8 29 19 9h3l11 20h-7L20 17l-6 12Z" fill="#effff4"/><circle cx="20" cy="27" r="2.7" fill="#d4fc81"/></svg>Apotheosis</a>
+      <nav aria-label="Guide"><a href="#start">Quick start</a><a href="#library">Libraries</a><a href="#uploader">Uploader</a><a href="#tests">Testing</a></nav>
+      <a class="source" href="#comparison">Before &amp; after ↘</a>
+    </div>
+  </header>
+  <main>
+    <div class="hero">
+      <div class="wrap intro">
+        <div class="copy">
+          <div class="label"><i></i>ESP32 / Developer guide</div>
+          <h1>Write the part<br><em>that’s new.</em></h1>
+          <p>Apotheosis is a kit for building ESP32 firmware. Start with a working C3 project, borrow the audio or radio code you need, then test what happens when something breaks.</p>
+          <a class="primary" href="field-guide.html">Take the short tour <span>↗</span></a>
+          <a class="more" href="learn.html">Build your first project ↗</a>
+          <a class="more" href="lean.html">Lean compiler lab ↗</a>
+        </div>
+        <figure class="board">
+          <img src="supermini.svg" width="620" height="460" alt="A SuperMini C3 with one example bench configuration for audio and LED work.">
+        </figure>
+      </div>
+    </div>
+    <dl class="wrap metrics" id="metrics"></dl>
+    <div class="wrap workflow">
+      <h2>What changes at <em>your desk?</em></h2>
+      <div id="tasks" aria-label="Compare workflows"></div>
+      <div class="pair" aria-live="polite">
+        <div>
+          <h4>Before / 0974ff9d</h4>
+          <p id="oldTask"></p>
+        </div>
+        <div>
+          <h4>Now / Apotheosis</h4>
+          <p id="newTask"></p>
+          <a class="link" id="jump" href="#start">Try this workflow ↓</a>
+        </div>
+      </div>
+    </div>
+    <section class="wrap block" id="start">
+      <div class="label">01 / Quick start</div>
+      <h2>From an idea to a <em>tested module.</em></h2>
+      <div class="split">
+        <div>
+          <p class="sub">Copying a nearby sketch brings along its pins, settings and assumptions. The starter generates a clean ESP32-C3 project with a synthetic signal, so you can test the processing before wiring a sensor.</p>
+          <ol>
+            <li><b>Name your project.</b> Run the first command from ESP32Codes with Node installed. The generator registers an experiment and wires its C++ test into regression.</li>
+            <li><b>Capture a baseline.</b> Refresh the uploader catalog. Choose esp32c3, then Build &amp; measure and Save reference. The starter needs no external pins.</li>
+            <li><b>Change one behavior.</b> Add a test for the response you want. Tune Envelope.h and run the second command with a C++11 compiler available. Add the sensor driver separately.</li>
+          </ol>
+          <a class="link" href="../PlatformIO/Apotheosis.md">Setup, tags and release checklist ↗</a>
+        </div>
+        <div class="terminal">
+          <label for="name">Project name</label>
+          <input id="name" value="PulseMeter" maxlength="48" spellcheck="false" autocomplete="off">
+          <div id="commands" aria-live="polite"></div>
+          <small>Command preview only. No files are created here.</small>
+        </div>
+      </div>
+    </section>
+    <section class="tint" id="library">
+      <div class="wrap block">
+        <div class="label">02 / Shared code</div>
+        <h2>One implementation, <em>many callers.</em></h2>
+        <p class="sub">Choose a library to see its boundary, a call site and the impact of editing its header. Examples assume an Arduino project directly under PlatformIO. Adjust relative paths for nested projects.</p>
+        <div class="browser">
+          <div id="modules" aria-label="Shared modules"></div>
+          <article id="contract" aria-live="polite"></article>
+        </div>
+      </div>
+    </section>
+    <section class="wrap block" id="uploader">
+      <div class="label">03 / Interactive walkthrough</div>
+      <h2>Rehearse a <em>release.</em></h2>
+      <p class="sub">Search MOTOR for Haxel or try Ember’s audio build. Measure the original firmware, save its reference and compare a change. This replica uses recorded boot reporter builds. It cannot run commands or connect to a device.</p>
+      <div class="demo">
+        <div class="row bar">
+          <b>PlatformIO Uploader <small> / PRACTICE</small></b>
+          <div><button id="affected">Test affected</button> <button id="full">Run regression tests</button></div>
+        </div>
+        <div class="desk">
+          <div class="catalog">
+            <input type="search" id="search" aria-label="Find by name or tag" placeholder="Search name or tag">
+            <select id="stage" aria-label="Lifecycle filter"><option value="">All stages</option></select>
+            <div id="results"></div>
+          </div>
+          <div class="work">
+            <h3 id="project"></h3>
+            <p id="tags"></p>
+            <label for="env">C3 environment</label>
+            <select id="env"></select>
+            <h4>Benchmark &amp; promotion readiness</h4>
+            <div class="controls"><button id="build">Build &amp; measure</button><button id="save">Save reference</button><button id="ready">Check readiness</button><button id="reset">Reset</button></div>
+            <div id="reading" aria-live="polite"></div>
+            <div id="hint" role="status"></div>
+          </div>
+        </div>
+      </div>
+      <p class="note">The real uploader compares compatible builds, checks board contracts, runs regression and simulated power cuts, and checks application and filesystem capacity. Growth thresholds are advisory. A physical acceptance run remains a separate step. <a href="../_tooling/uploader/README.md">Open uploader instructions ↗</a></p>
+    </section>
+    <section id="tests" class="tint">
+      <div class="wrap block">
+        <div class="label">04 / Regression lab</div>
+        <h2 id="cuts"></h2>
+        <div class="split">
+          <div>
+            <p class="sub">What if power fails while a device saves a setting? The host harness interrupts a simulated write at successive points, restarts the code and checks which state survives. Select a family to inspect the cases.</p>
+            <div id="families"></div>
+            <div id="campaigns" aria-live="polite"></div>
+          </div>
+          <div class="panel">
+            <h3>Inside a full regression run</h3>
+            <div id="suite"></div>
+            <p class="note">The cut points are part of the native fixtures. They exercise simulated storage. They don’t measure flash wear, brownouts or field reliability.</p>
+            <pre>node _tooling/regression.js</pre>
+            <a class="link" href="../_tooling/replay/README.md">How recorded replay works ↗</a>
+          </div>
+        </div>
+        <p class="sub">What happened on the workbench? We froze the scheduler, interrupted a Wi-Fi update at 99.5% and ran 20 planned restarts on a SuperMini C3. <a class="link" href="field-guide.html#bench">Follow the physical tests ↗</a></p>
+        <figure class="chamber" id="chamber">
+          <figcaption>
+            <b>SuperMini stress chamber</b>
+            <span>Grab and fling the C3 or loose parts. Tap empty space for a shockwave.</span>
+            <label class="warp">Time warp
+              <select id="warp" aria-label="Chamber playback speed">
+                <option value="0.5">0.5x</option>
+                <option value="1" selected>1x</option>
+                <option value="2">2x</option>
+                <option value="4">4x</option>
+              </select>
+            </label>
+            <button id="motion" type="button">Pause</button>
+          </figcaption>
+          <div class="telemetry" aria-label="Illustrated soak sequence">
+            <div>Virtual uptime <strong id="dayCount">DAY 000 / 400</strong><i id="dayRail"></i></div>
+            <div>32-bit clock <strong id="wrapCount">0 wraps</strong></div>
+            <div>Radio <strong id="linkState">Online</strong></div>
+            <div>Heap model <strong id="heapState">Idle</strong><div id="heapMap" aria-hidden="true"></div></div>
+          </div>
+          <div class="enclosure">
+            <canvas id="rig" width="1320" height="820" role="img" aria-label="Interactive simulation. A cartoon C3 grows a beard as 400 virtual days fly past. A gauge shows dropped radio, recovery and heap faults. A turret fires at the tumbling board. An AED shocks it twice and pulls its haloed ghost back into the board. It falls asleep during blackouts, wakes under floodlights, gets flung across the floor by hungry cables and watches the debris swept away before the next round."></canvas>
+            <div class="console">
+              <div class="shell"><span>● ● ●</span> regression.js</div>
+              <div id="stream" aria-hidden="true"></div>
+              <div class="progress"><i id="runner"></i></div>
+              <div id="counter"></div>
+            </div>
+          </div>
+        </figure>
+        <article class="uptime panel" id="uptime">
+          <div class="label">Accelerated uptime / maintained firmware</div>
+          <h3 id="coverage"></h3>
+          <div class="soak-grid">
+            <div><b>Radio recovery</b><p id="radioEvidence"></p></div>
+            <div><b>Heap pressure</b><p id="heapEvidence"></p></div>
+          </div>
+          <p class="note">The chamber compresses separate host tests into one illustrated run. Change playback speed to watch the clock wrap. The radio and heap displays illustrate fault injection. They do not read a connected board.</p>
+          <h4>Restart without losing the show</h4>
+          <p id="restartEvidence"></p>
+          <p class="note">Ember saves brightness and its current pattern. Haxel waits for motors to stop. DeafDoorbell defers during alerts and pairing. Every reboot leaves a short gap in service, so test real delivery before deploying a doorbell.</p>
+          <div class="label">Try the DeafDoorbell timing case</div>
+          <h3 id="duration"></h3>
+          <div class="split">
+            <div>
+              <p id="soak"></p>
+              <p>Try leaving a follower unpaired with its first heartbeat due three seconds after boot. When it finally pairs, a signed 32-bit deadline comparison can mistake an overdue heartbeat for a future one.</p>
+              <p class="note">This model isolates the first delayed check. A virtual clock can expose timer bugs. Physical tests still need to check radio dropouts, memory use and power stability.</p>
+            </div>
+            <div class="time-demo">
+              <label for="days">First pairing after <output id="pairDay" for="days"></output></label>
+              <input id="days" type="range" min="0" max="400" value="30" step="1">
+              <div id="jumpDays"></div>
+              <div id="timingResult" aria-live="polite"></div>
+            </div>
+          </div>
+          <pre>node _tooling/test-modules.js rejuvenation soak-radio soak-ble soak-wifi soak-heap webfastled webfastled-settings doorbell-uptime</pre>
+        </article>
+      </div>
+    </section>
+    <section id="comparison" class="block wrap">
+      <div class="label">05 / Before &amp; after</div>
+      <h2>Less repetition. <em>Where did the code go?</em></h2>
+      <div class="split">
+        <div>
+          <p class="sub" id="finding"></p>
+          <p>Five settings writers in Haxel, Ember and WebFastLed now use one checked file replacement routine. Haxel also shares its bin and pin serializers across Wi-Fi and BLE. The two microphone diagnostics share their FFT and pixel code while retaining different wiring and outputs.</p>
+          <p><span id="latest"></span> <a class="link" href="../PlatformIO/Overlap.md">Review the remaining matches ↗</a></p>
+          <p>Sharing also increases the reach of a bad change. Use the consumer list, test the affected code and rebuild each relevant environment. The scan measures source duplication. Hours saved and defects avoided remain unmeasured.</p>
+        </div>
+        <div class="panel ledger" id="ledger"></div>
+      </div>
+      <details>
+        <summary>How the comparison is measured</summary>
+        <p>Git revision <code id="revision"></code> versus the audited working tree under ESP32Codes. Sizes include visible untracked files, normalize common text formats to LF and omit the generated snapshot. The tree includes binaries. Firmware covers PlatformIO C/C++ headers, source and sketches except test folders and four image headers. Shared includes family directories and 00_SharedCode. Tooling counts code under _tooling.</p>
+        <p>Repeated lines occur in identical ten-line windows in earlier files, sorted by path. The scan trims indentation, skips blanks and full-line // comments, and counts overlapping positions once per later file. Exact copies count extra identical source files under src of at least 500 bytes. These measures miss equivalent algorithms written differently. Direct callers include projects that use a shared header from an external source directory.</p>
+        <a class="link" href="../_tooling/footprint.js">Inspect measurement code ↗</a>
+      </details>
+    </section>
+  </main>
+  <footer><div class="wrap row"><b>Apotheosis / ESP32</b><a href="../PlatformIO/Archive.md">Archive policy</a><a href="../PlatformIO/Modularization.md">Build evidence</a><a href="../AGENTS.md">Agent guide</a><a href="#top">Back to top ↑</a></div></footer>
+</body>
+</html>

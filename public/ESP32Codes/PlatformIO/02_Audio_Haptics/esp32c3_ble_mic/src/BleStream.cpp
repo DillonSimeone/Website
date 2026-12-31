@@ -1,3 +1,4 @@
+#include "../../../00_SharedCode/StartupHealth/src/FieldTrace.h"
 #include <Arduino.h>
 #include <BleNotifications.h>
 #include <NimBLEDevice.h>
@@ -24,13 +25,13 @@ class ServerCallbacks : public NimBLEServerCallbacks {
         s_bleConnected = true;
         // Request fast connection interval: 7.5 ms - 15 ms (units of 1.25 ms)
         pServer->updateConnParams(desc->conn_handle, 6, 12, 0, 100);
-        Serial.printf("BLE connected, handle=%d\n", desc->conn_handle);
+        C3_TRACE(Serial.printf("BLE connected, handle=%d\n", desc->conn_handle));
     }
 
     void onDisconnect(NimBLEServer* pServer) override {
         s_bleConnected = false;
         s_notifyEnabled = false;
-        Serial.println("BLE disconnected, restarting advertising");
+        C3_TRACE(Serial.println("BLE disconnected, restarting advertising"));
         NimBLEDevice::startAdvertising();
     }
 };
@@ -38,7 +39,7 @@ class ServerCallbacks : public NimBLEServerCallbacks {
 class CharCallbacks : public NimBLECharacteristicCallbacks {
     void onSubscribe(NimBLECharacteristic* pCharacteristic, ble_gap_conn_desc* desc, uint16_t subValue) override {
         s_notifyEnabled = bleNotifications::subscribed(subValue);
-        Serial.printf("BLE subscribe: subValue=%u, notifyEnabled=%d\n", subValue, s_notifyEnabled ? 1 : 0);
+        C3_TRACE(Serial.printf("BLE subscribe: subValue=%u, notifyEnabled=%d\n", subValue, s_notifyEnabled ? 1 : 0));
     }
 };
 
@@ -89,8 +90,8 @@ bool beginStream() {
     pAdv->setMaxPreferred(0x0C);
     pAdv->start();
 
-    Serial.printf("BLE advertising started as %s (MAC=%s)\n",
-                  BLE_DEVICE_NAME, NimBLEDevice::getAddress().toString().c_str());
+    C3_TRACE(Serial.printf("BLE advertising started as %s (MAC=%s)\n",
+                  BLE_DEVICE_NAME, NimBLEDevice::getAddress().toString().c_str()));
 
     return xTaskCreate(bleTxTask, "ble_tx", 4096, nullptr, 3, nullptr) == pdPASS;
 }

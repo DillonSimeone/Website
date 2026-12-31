@@ -1,3 +1,4 @@
+#include <FieldTrace.h>
 #include "MeshFollower.h"
 #include "EspNowTransport.h"
 #include "../core/Engine.h"
@@ -38,7 +39,7 @@ bool MeshFollower::begin(Engine* engine, Config* config) {
         onRecv_(mac, data, len);
     });
 
-    Serial.println("[MESH] Follower role active — advertising HELLO");
+    C3_TRACE(Serial.println("[MESH] Follower role active — advertising HELLO"));
     sendHello_();
     return true;
 }
@@ -196,7 +197,7 @@ void MeshFollower::handleClaim_(const uint8_t* mac, const ClaimPayload& p) {
     EspNowTransport::instance().ensurePeer(mac);
     claimed_ = true;
     lastMasterMs_ = millis();
-    Serial.printf("[MESH] claimed by %s\n", p.masterName);
+    C3_TRACE(Serial.printf("[MESH] claimed by %s\n", p.masterName));
     sendClaimAck_();
 }
 
@@ -204,7 +205,7 @@ void MeshFollower::handleRelease_(const uint8_t* mac) {
     if (claimed_ && !macEqual(mac, masterMac_)) return;
     claimed_ = false;
     memset(masterMac_, 0, 6);
-    Serial.println("[MESH] released — resuming public HELLO");
+    C3_TRACE(Serial.println("[MESH] released — resuming public HELLO"));
 }
 
 bool MeshFollower::isForMe_(const uint8_t* targetMac) const {
@@ -321,12 +322,12 @@ void MeshFollower::failsafeIfNeeded_() {
         s.on = false;
         s.mute = true;
         engine_->stageState(s);
-        Serial.println("[MESH] link failsafe — motors off");
+        C3_TRACE(Serial.println("[MESH] link failsafe — motors off"));
     }
     if (ageMs >= kLeaseTimeoutMs) {
         claimed_ = false;
         memset(masterMac_, 0, 6);
-        Serial.println("[MESH] master lease expired — resuming public HELLO");
+        C3_TRACE(Serial.println("[MESH] master lease expired — resuming public HELLO"));
     }
 }
 

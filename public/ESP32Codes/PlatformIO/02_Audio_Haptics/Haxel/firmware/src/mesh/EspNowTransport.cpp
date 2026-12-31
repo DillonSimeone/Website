@@ -1,3 +1,4 @@
+#include <FieldTrace.h>
 #include "EspNowTransport.h"
 
 #include <WiFi.h>
@@ -35,7 +36,7 @@ bool EspNowTransport::begin(uint8_t channel) {
     esp_wifi_set_channel(channel_, WIFI_SECOND_CHAN_NONE);
 
     if (esp_now_init() != ESP_OK) {
-        Serial.println("[MESH] esp_now_init failed");
+        C3_TRACE(Serial.println("[MESH] esp_now_init failed"));
         return false;
     }
     if (espNowReceive::listen<onDataRecv>() != ESP_OK) {
@@ -55,10 +56,10 @@ bool EspNowTransport::begin(uint8_t channel) {
         esp_wifi_get_mac(WIFI_IF_AP, ownMac_);
     }
     ready_ = true;
-    Serial.printf("[MESH] ESP-NOW ready ch=%u mac=%02X:%02X:%02X:%02X:%02X:%02X\n",
+    C3_TRACE(Serial.printf("[MESH] ESP-NOW ready ch=%u mac=%02X:%02X:%02X:%02X:%02X:%02X\n",
                   channel_,
                   ownMac_[0], ownMac_[1], ownMac_[2],
-                  ownMac_[3], ownMac_[4], ownMac_[5]);
+                  ownMac_[3], ownMac_[4], ownMac_[5]));
     return true;
 }
 
@@ -88,7 +89,7 @@ bool EspNowTransport::ensurePeer(const uint8_t* mac) {
     }
     esp_err_t err = esp_now_add_peer(&peer);
     if (err != ESP_OK) {
-        Serial.printf("[MESH] add_peer failed %d\n", (int)err);
+        C3_TRACE(Serial.printf("[MESH] add_peer failed %d\n", (int)err));
         return false;
     }
     return true;

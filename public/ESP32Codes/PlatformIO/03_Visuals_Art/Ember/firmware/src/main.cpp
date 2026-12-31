@@ -1,3 +1,4 @@
+#include <FieldTrace.h>
 // Ember — ESP32-C3 firmware
 // Stack-based bytecode VM, atomic program swap, FreeRTOS task isolation.
 // See ARCHITECTURE.md for the design rationale.
@@ -39,14 +40,32 @@
 #include "AudioEngine.h"
 #include "Renderer.h"
 #include "SettingsStore.h"
+#if defined(CONFIG_IDF_TARGET_ESP32C3)
+#include "Reboot.h"
+#endif
 #include "WebPortal.h"
 
 #include "Boot.h"
+#include <C3BootReport.h>
 
 static bool bootReady = false;
 
+#if defined(CONFIG_IDF_TARGET_ESP32C3)
+#define STARTUP_ASYNC_SERVER server
+#include <C3Startup.h>
+#undef STARTUP_ASYNC_SERVER
+#endif
+
 void setup() {
+#if defined(CONFIG_IDF_TARGET_ESP32C3)
+    startupHealth::begin();
+#endif
     bootReady = bootDevice();
+#if defined(CONFIG_IDF_TARGET_ESP32C3)
+    if (bootReady) {
+        bootReady = emberReboot::startMonitor();
+    }
+#endif
 }
 
 // Broadcast sensor, MAD, & audio gate data to all WS clients at ~6.6Hz (~150ms cadence).
@@ -91,8 +110,8 @@ static void serviceAutoCycle(unsigned long now) {
     String err;
     if (recompile(pat.code, err)) {
         g_cycleCount = g_cycleCount + 1;
-        if (Serial.availableForWrite() >= 64) {
-            Serial.printf("autocycle -> %s (#%d)\n", pat.name, nextIdx);
+        if (C3_TRACE_ROOM() >= 64) {
+            C3_TRACE(Serial.printf("autocycle -> %s (#%d)\n", pat.name, nextIdx));
         }
         if (g_stateMu) xSemaphoreTake(g_stateMu, portMAX_DELAY);
         g_currentName   = pat.name;
@@ -116,15 +135,34 @@ static void serviceAutoCycle(unsigned long now) {
 }
 
 void loop() {
+#if defined(CONFIG_IDF_TARGET_ESP32C3)
+    const uint32_t nowMs = millis();
+#ifdef EMBER_AUDIO
+    benchOutput::poll(nowMs);
+#endif
+    startupHealth::service(bootReady && !g_brownoutLockout, renderedFrames.load(std::memory_order_relaxed));
+    if (c3Boot::due(nowMs)) {
+#ifdef EMBER_AUDIO
+        constexpr auto variant = "ember-audio";
+#else
+        constexpr auto variant = "ember";
+#endif
+        c3Boot::report(variant, nowMs, renderedFrames.load(std::memory_order_relaxed),
+            !bootReady ? "boot-failed" : g_brownoutLockout ? "brownout-lockout" : "ok");
+    }
+#endif
     if (!bootReady) {
         delay(1000);
         return;
     }
+#if defined(CONFIG_IDF_TARGET_ESP32C3)
+    emberReboot::service();
+#endif
     unsigned long now = millis();
     if (g_pendingReboot && (int32_t)(now - g_rebootAtMs) >= 0) {
         g_otaInProgress = true; // Pause renderTask/audioTask during shutdown
         flushActivePatternIfDirty();
-        flushSettingsIfDirty();
+        commitSettings(true, true);
         delay(40);
         // Never call HWCDC Serial.flush(): it loops forever with no USB-CDC host attached.
         ESP.restart();
@@ -143,7 +181,7 @@ void loop() {
     if (g_otaInProgress) {
         // Watchdog: recover from stalled/aborted OTA transfers after 30s of inactivity.
         if (!g_pendingReboot && (int32_t)(millis() - g_otaLastActivityMs) >= 30000) {
-            Serial.println("OTA watchdog timeout: restoring normal tasks");
+            C3_TRACE(Serial.println("OTA watchdog timeout: restoring normal tasks"));
             if (Update.isRunning()) Update.abort();
             g_otaUploadSeen = false;
             g_otaUploadFinished = false;

@@ -20,14 +20,14 @@ inline void applyLatchedAlert(unsigned long now) {
     bool sameLook = (pkt.patternId == currentPattern && pkt.partyMode == currentPartyMode &&
                      pkt.r == currentColor.r && pkt.g == currentColor.g && pkt.b == currentColor.b);
     bool showStillRunning = isFlashing && elapsed < currentDuration;
-    bool showJustEnded = !isFlashing && showEndedMs != 0 && (now - showEndedMs) <= 200;
-        if (sameLook && (showStillRunning || showJustEnded)) {
+    bool showJustEnded = !isFlashing && recentShow.pending(uptimeMs());
+    if (sameLook && (showStillRunning || showJustEnded)) {
         uint32_t extended = elapsed + pkt.durationMs;
         if (extended < elapsed) extended = 0xFFFFFFFFUL;
         if (extended > currentDuration) currentDuration = extended;
         currentBrightness = constrain(pkt.brightness, 10, 100);
         isFlashing = true;
-        showEndedMs = 0;
+        recentShow = {};
         matrixBlankPending = false;
         FastLED.setBrightness((uint8_t)(currentBrightness * 255 / 100));
         return;
@@ -41,7 +41,7 @@ inline void applyLatchedAlert(unsigned long now) {
     currentPartyMode  = pkt.partyMode;
     partyStartHue     = rgb2hsv_approximate(currentColor).hue;
     alertStartMs      = now;
-    showEndedMs       = 0;
+    recentShow = {};
     isFlashing        = true;
 
     FastLED.setBrightness((uint8_t)(currentBrightness * 255 / 100));
@@ -58,14 +58,12 @@ inline void applyLatchedAlert(unsigned long now) {
 
 // Rhythmic double-pulse haptic motor cadence (250ms ON, 120ms OFF, 250ms ON, 380ms OFF)
 inline void serviceHapticMotor(unsigned long now) {
-    unsigned long phaseMs = (now - alertStartMs) % 1000;
-    bool motorOn = (phaseMs < 250) || (phaseMs >= 370 && phaseMs < 620);
-    digitalWrite(MOTOR_PIN, motorOn ? HIGH : LOW);
+    digitalWrite(MOTOR_PIN, doorbell::motorOn(now, alertStartMs) ? HIGH : LOW);
 }
 
 inline void stopAlert() {
     isFlashing = false;
-    showEndedMs = millis();
+    recentShow.arm(uptimeMs(), 201);
     digitalWrite(MOTOR_PIN, LOW);
     digitalWrite(ONBOARD_LED, HIGH);
     fill_solid(leds, LED_COUNT, CRGB::Black);

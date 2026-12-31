@@ -2,6 +2,16 @@
 const ModuleContracts = (() => {
   function describe({ ember, c6, pins, audio }) {
     const fields = {};
+    const straps = c6 ? {
+      8: 'Check the C6 reset level.',
+      9: 'Check the C6 reset level.',
+      15: 'Check the C6 reset level.'
+    } : {
+      2: 'Keep high during reset to avoid glitches.',
+      8: 'Keep high for download mode when GPIO 9 is low.',
+      9: 'Keep high at reset for normal flash boot.'
+    };
+    const conflicts = c6 ? [] : ['micData', 'micGnd', 'micSel'];
     function gpio(key, label, direction, allowed = pins, defaultValue = -1) {
       fields[key] = {
         key, label, direction, type: 'gpio', unit: 'GPIO', editable: true,
@@ -60,7 +70,24 @@ const ModuleContracts = (() => {
         required: true, message: 'Assign all motor inputs'
       });
     }
-    return { version: 1, fields, groups };
+    return { version: 1, fields, groups, straps, conflicts };
+  }
+
+  function bootHazards(contract, input) {
+    const hazards = [];
+    for (const field of Object.values(contract.fields)) {
+      const pin = input[field.key];
+      if (field.type !== 'gpio' || !Number.isInteger(pin) || !contract.straps[pin]) {
+        continue;
+      }
+      const blocked = pin === 9 && contract.conflicts.includes(field.key);
+      const message = field.label + ' on GPIO ' + pin + '. ' + contract.straps[pin];
+      hazards.push({
+        key: field.key, pin, blocked,
+        message: blocked ? message + ' Move this mic connection to another GPIO.' : message
+      });
+    }
+    return hazards;
   }
   function validatePins(contract, input) {
     const pins = {};
@@ -96,10 +123,15 @@ const ModuleContracts = (() => {
         throw Error('Assign a matching mic first');
       }
     }
-    return { pins, enabled, used };
+    const hazards = bootHazards(contract, pins);
+    const conflict = hazards.find(hazard => hazard.blocked);
+    if (conflict) {
+      throw Error(conflict.message);
+    }
+    return { pins, enabled, used, hazards };
   }
 
-  return { describe, validatePins };
+  return { describe, validatePins, bootHazards };
 })();
 if (typeof module !== 'undefined') {
   module.exports = ModuleContracts;

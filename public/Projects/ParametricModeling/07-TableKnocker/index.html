@@ -173,7 +173,7 @@
     <script type="module">
         import * as THREE from 'https://cdn.skypack.dev/three@0.136.0';
         import { OrbitControls } from 'https://cdn.skypack.dev/three@0.136.0/examples/jsm/controls/OrbitControls.js';
-        import Module from 'https://unpkg.com/manifold-3d/manifold.js';
+        import Module from 'https://unpkg.com/manifold-3d@4.0.0/manifold.js';
 
         let wasm, Manifold;
         const scene = new THREE.Scene();
@@ -626,7 +626,7 @@
                 currentMeshes.funnel = toMesh(funnel, 0xa855f7, 1.0, [0, 0, expl*120]);
 
                 updateVisibility();
-                [baseFlare, sOuter, solBulge, tBodyCyl, tBodyBox, shellOuterShape, shellOuterExpanded, tCapBody, tCapOuterLip, padBody, hex1, hex2, hex3, padHole, leftTrack, rightTrack, batPocketOuter, batPocketInner].forEach(m => m.delete());
+                [baseFlare, sOuter, solBulge, tBodyCyl, tBodyBox, shellOuterShape, shellOuterExpanded, tCapBody, tCapOuterLip, padBody, hex1, hex2, hex3, padHole, batPocketOuter, batPocketInner].forEach(m => m.delete());
             } catch (e) { console.error("Modeling Error:", e); }
         }
 

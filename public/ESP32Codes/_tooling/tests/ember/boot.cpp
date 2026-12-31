@@ -11,7 +11,10 @@ namespace shared_wifi {
 int g_progMu, g_rmtAdcMu, g_wsMu, g_showcaseIdx;
 uint32_t g_lastCycleMs;
 String g_currentSource, g_currentName, g_lastError;
-void initFastLED() { board.record("pixels"); }
+bool initFastLED() {
+    board.record("pixels");
+    return true;
+}
 bool recompile(const String& src, String&) {
     board.record("compile:" + src);
     return src != "invalid";
@@ -28,6 +31,7 @@ namespace audio {
     void start() { board.record("audio"); }
 }
 #include "Boot.h"
+#include "RuntimeHealth.h"
 
 static void reset(ResetReason reason) {
     board.reset(reason);
@@ -43,6 +47,23 @@ static void reset(ResetReason reason) {
 }
 
 int main() {
+    static_assert(emberHealth::maintenanceMs == 86400000ULL, "Daily maintenance");
+    emberHealth::Monitor monitor;
+    const uint32_t nearWrap = UINT32_MAX - 30000;
+    assert(!monitor.stalled(nearWrap, 10));
+    assert(!monitor.stalled(nearWrap + 59999, 10));
+    assert(monitor.stalled(nearWrap + 60000, 10));
+    assert(!monitor.stalled(nearWrap + 60001, 11));
+    for (uint32_t i = 1; i <= 180; ++i) {
+        assert(!monitor.stalled(nearWrap + 60001 + 1000 * i, i * 1000));
+    }
+#ifdef EMBER_AUDIO
+    constexpr auto settingsCase = "ember-audio-settings";
+    constexpr auto patternCase = "ember-audio-pattern";
+#else
+    constexpr auto settingsCase = "ember-settings";
+    constexpr auto patternCase = "ember-pattern";
+#endif
     auto seed = [] {
         LittleFS = {};
         board.nvs.clear();
@@ -52,7 +73,7 @@ int main() {
         assert(saveSettingsStruct(settings, false));
         assert(storeActivePattern("previous", "alpha"));
     };
-    virtualEsp::campaign("ember-settings", "fs:published", seed, [] {
+    virtualEsp::campaign(settingsCase, "fs:published", seed, [] {
         settings.brightness = 88;
         settings.cpuMHz = 80;
         assert(saveSettingsStruct(settings, false));
@@ -61,7 +82,7 @@ int main() {
         return bootDevice() && !LittleFS.exists("/ember.tmp") &&
             settings.brightness == (published ? 88 : 42) && board.cpuMHz == (published ? 80 : 160);
     });
-    virtualEsp::campaign("ember-pattern", "fs:published", seed, [] {
+    virtualEsp::campaign(patternCase, "fs:published", seed, [] {
         assert(storeActivePattern("next", "beta"));
     }, [](bool published) {
         reset(ESP_RST_POWERON);

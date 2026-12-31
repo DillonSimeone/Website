@@ -1,5 +1,5 @@
 // Manifold WASM initialization module for 19-DeafDoorbellEnclosures
-import Module from 'https://unpkg.com/manifold-3d/manifold.js';
+import Module from 'https://unpkg.com/manifold-3d@4.0.0/manifold.js';
 import { context } from './state.js';
 
 export async function initManifold(rebuildCallback, animateCallback) {

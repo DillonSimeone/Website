@@ -15,7 +15,7 @@ Ember is split from a single monolithic `main.cpp` into focused modules, plus a 
 | `VmEngine.h` | Public VM include. The vm/ directory separates bytecode, lexing, compilation, built-ins and execution. LiveProgram.h owns showcase selection during compilation and the program swap. |
 | `AudioEngine.h` | Optional FFT audio task (`C3Analog.h` for ADC1, `C6Mic.h` for I2S), MAD/VU/beat/pitch tracking. |
 | `BrownoutGuard.h` | NVS-tracked brownout lockout (`>= 2` consecutive `ESP_RST_BROWNOUT` resets) and non-blocking onboard blue LED alert on GPIO 8 (`pulse -> flick flick flick -> fade -> Morse "BROWN OUT"`). Clean resets clear lockout automatically. |
-| `Renderer.h` | Native RMT WS2812B output (`MirrorOutput.h` on C6), `showStrip()` (with toggleable 450 mA `powerCap`), `initFastLED()`, and `renderTask()` (yields every frame so AsyncTCP/Wi-Fi never starve at 1200 px; uses `double clock`). |
+| `Renderer.h` | C3 uses SPI2 DMA via `C3PixelBus.h`. Keep `EMBER_C3_RMT` for comparisons and preserve C6 RMT mirrors. Check driver startup, brightness, power cap and frame pacing. |
 | `SettingsStore.h` | Atomic LittleFS writes (`writeFileAtomic` via fixed `"/ember.tmp"`), `loadSettings()`, `saveSettingsStruct()`, playlist persistence, and pattern CRUD. |
 | `WebPortal.h` | Assembles the portal modules and registers handlers in order. Keep the captive handler ahead of local pages and the not-found fallback last. |
 | `Showcase.h` | Built-in showcase patterns (including `White Light`: `hsv(0, 0, 1);`). |
@@ -82,3 +82,7 @@ DeviceSettings.h defines the settings and pin check. SettingsPersistence.h owns 
 ## Boot and storage checks
 
 Boot.h contains the setup sequence exercised by ember-boot and ember-audio-boot. Keep the settings and power-store checks ahead of LED initialization. Failed startup leaves the loop idle. settings.json and ember_pwr have independent storage versions. Run both boot cases with the settings and visual checks. The virtual fixture covers brownout lockout and a stable interval across millis rollover.
+
+## Active pattern recovery
+
+ActivePattern.h publishes name and source together in active.json through writeFileAtomic. Read the legacy pair only when the new record is absent. Keep unsupported records intact and retry ordinary failed writes. Run both Ember boot fixtures and the power-cut campaigns. Verify large custom patterns, fallback and restart on hardware.

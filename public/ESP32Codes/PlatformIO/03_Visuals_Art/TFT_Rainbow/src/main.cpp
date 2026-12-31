@@ -16,7 +16,7 @@
 
 #include <TFT_eSPI.h> // Graphics and font library for ST7735 driver chip
 #include <SPI.h>
-#include "pin_config.h"
+constexpr uint8_t displayPowerPin = 15;
 
 #if ESP_IDF_VERSION >= ESP_IDF_VERSION_VAL(5,0,0)
 #error  "The current version is not supported for the time being, please use a version below Arduino ESP32 3.0"
@@ -36,8 +36,8 @@ void setup(void)
 {
     Serial.begin(115200);
 
-    pinMode(PIN_POWER_ON, OUTPUT);
-    digitalWrite(PIN_POWER_ON, HIGH);
+    pinMode(displayPowerPin, OUTPUT);
+    digitalWrite(displayPowerPin, HIGH);
 
     tft.init();
     tft.setRotation(1);
@@ -144,10 +144,3 @@ void loop()
         tft.drawString(" is pi", xpos, ypos, font); // Continue printing from new x position
     }
 }
-
-
-
-
-
-
-

@@ -14,3 +14,7 @@ A versatile project that uses an I2S microphone to drive visual colors (NeoPixel
 *   **Volume-to-Brightness Mapping:** Adjusts LED brightness based on audio magnitude.
 *   **Multi-Channel Motor Control:** Supports independent thresholds for multiple haptic motors.
 *   **Configuration Portal:** Includes a web interface (Captive Portal) to adjust motor thresholds dynamically.
+
+## Current diagnostic scope
+
+The active diagnostic prints mean magnitude and drives LEDs. Motors and the threshold portal are active only on CogworksMiniESP32C3. Shared analysis and pixel output live in [Spectrum16](../../00_SharedCode/Spectrum16/MODULE.md). The original pins are retained and require a wiring check before hardware use.

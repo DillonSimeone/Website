@@ -1,4 +1,4 @@
-# DeafDoorbell — Follower Node
+# DeafDoorbell / Follower Node
 
 ESP-NOW visual & haptic receiver node with store-and-forward mesh repeating and 8×8 WS2812B matrix animations.
 
@@ -22,3 +22,9 @@ ESP-NOW visual & haptic receiver node with store-and-forward mesh repeating and 
 
 - **USB Flash & Monitor:** Run `upload.bat`
 - **Build Binary Only:** Run `compile_bin.bat`
+
+## Verification
+
+Choose esp32c3 for a normal receiver. The esp32c3-repeater environment enables REPEATER_ONLY. Check discovery or retained pairing after boot. For missed alerts verify leader compatibility, channel and pairing before resetting any stored state.
+
+Run node _tooling/regression.js from ESP32Codes. Build both roles when the shared protocol changes. Check a real alert end to end before release. See [resource policy](../../Apotheosis.md).

@@ -1,5 +1,7 @@
+#include "../../../../00_SharedCode/StartupHealth/src/FieldTrace.h"
 #include "FollowerRadio.h"
 #include "PairingButton.h"
+#include "DoorbellReboot.h"
 
 // ============================================================
 //  DeafDoorbell - Follower Node (Firmware v3.2 Low-Latency)
@@ -14,8 +16,8 @@ bool heartbeatState = false;
 
 void setup() {
     startLoopWatchdog();
-    Serial.begin(115200);
-    Serial.setTxTimeoutMs(0); // Never block if running headless on USB power brick
+    C3_TRACE(Serial.begin(115200));
+    C3_TRACE(Serial.setTxTimeoutMs(0)); // Never block if running headless on USB power brick
     DEBUG_PRINTF("Boot reset reason %d\n", esp_reset_reason());
 
     pinMode(ONBOARD_LED, OUTPUT);
@@ -48,6 +50,8 @@ void setup() {
     WiFi.macAddress(myMac);
 
     loadSettings();
+    doorbellReboot::State saved{};
+    doorbellReboot::controller.begin(saved);
     pairingModeStartMs = millis();
 
     tryInitEspNow();
@@ -83,11 +87,13 @@ void loop() {
 
     // 5. Paired presence beat. One broadcast, no retry, skipped during an alert.
     now = millis();
-    serviceHeartbeat(now);
+    serviceHeartbeat();
+    const bool busy = !isPaired || bootPressed || isFlashing || newAlertPending ||
+        pairOfferPending || relayPending || matrixBlankPending;
+    doorbellReboot::service(busy, espNowReady, 0);
 
 #ifdef REPEATER_ONLY
-    if (repeaterLedOffMs != 0 && (long)(now - repeaterLedOffMs) >= 0) {
-        repeaterLedOffMs = 0;
+    if (repeaterLedOff.dueMs && repeaterLedOff.consume(uptimeMs())) {
         if (isPaired) digitalWrite(ONBOARD_LED, HIGH);
     }
 #endif

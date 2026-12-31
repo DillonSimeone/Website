@@ -1,3 +1,4 @@
+#include <FieldTrace.h>
 #pragma once
 #include <StorageSchema.h>
 // ─── Brownout Lockout + Onboard Blue LED Status (GPIO 8, active LOW) ────────
@@ -41,7 +42,7 @@ static bool initBrownoutGuard() {
     g_lastResetReason = (int)esp_reset_reason();
     g_bootMs = millis();
     if (!storageSchema::open(g_pwrPrefs, "ember_pwr", false, 1)) {
-        Serial.println("[pwr] NVS unavailable or unsupported");
+        C3_TRACE(Serial.println("[pwr] NVS unavailable or unsupported"));
         return false;
     }
     g_brownoutCount = g_pwrPrefs.getUInt("brownouts", 0);
@@ -50,8 +51,8 @@ static bool initBrownoutGuard() {
         g_brownoutCount++;
         g_pwrPrefs.putUInt("brownouts", g_brownoutCount);
         g_brownoutLockout = (g_brownoutCount >= kBrownoutLockThreshold);
-        Serial.printf("[pwr] brownout detected! count=%lu lockout=%d\n",
-                      (unsigned long)g_brownoutCount, g_brownoutLockout ? 1 : 0);
+        C3_TRACE(Serial.printf("[pwr] brownout detected! count=%lu lockout=%d\n",
+                      (unsigned long)g_brownoutCount, g_brownoutLockout ? 1 : 0));
     } else if (g_lastResetReason == ESP_RST_POWERON || g_lastResetReason == ESP_RST_EXT ||
                g_lastResetReason == ESP_RST_SW
 #ifdef ESP_RST_USB
@@ -64,13 +65,13 @@ static bool initBrownoutGuard() {
             g_brownoutCount = 0;
             g_pwrPrefs.putUInt("brownouts", 0);
         }
-        Serial.printf("[pwr] reset=%s (clean boot, lockout cleared)\n",
-                      resetReasonLabel(g_lastResetReason));
+        C3_TRACE(Serial.printf("[pwr] reset=%s (clean boot, lockout cleared)\n",
+                      resetReasonLabel(g_lastResetReason)));
     } else {
         g_brownoutLockout = (g_brownoutCount >= kBrownoutLockThreshold);
-        Serial.printf("[pwr] reset=%s brownouts=%lu lockout=%d (preserved across fault reset)\n",
+        C3_TRACE(Serial.printf("[pwr] reset=%s brownouts=%lu lockout=%d (preserved across fault reset)\n",
                       resetReasonLabel(g_lastResetReason),
-                      (unsigned long)g_brownoutCount, g_brownoutLockout ? 1 : 0);
+                      (unsigned long)g_brownoutCount, g_brownoutLockout ? 1 : 0));
     }
 
     if (statusLedAvailable()) {
@@ -84,7 +85,7 @@ static void startBrownoutRamp() {
     g_bootMs = millis();
     g_brownoutCleared = false;
     if (g_brownoutLockout) {
-        Serial.println("[pwr] BROWNOUT LOCKOUT active: LED strip forced OFF, onboard LED signaling BROWN OUT");
+        C3_TRACE(Serial.println("[pwr] BROWNOUT LOCKOUT active: LED strip forced OFF, onboard LED signaling BROWN OUT"));
     }
 }
 
@@ -94,7 +95,7 @@ static void resetBrownoutGuard() {
     g_brownoutCleared = true;
     g_pwrPrefs.putUInt("brownouts", 0);
     setStatusLedLevel(0);
-    Serial.println("[pwr] brownout lockout cleared");
+    C3_TRACE(Serial.println("[pwr] brownout lockout cleared"));
 }
 
 struct LedStep { uint16_t ms; uint8_t startLvl; uint8_t endLvl; };
@@ -160,6 +161,6 @@ static void serviceBrownoutGuard(unsigned long now) {
         g_brownoutCount = 0;
         g_brownoutCleared = true;
         g_pwrPrefs.putUInt("brownouts", 0);
-        Serial.println("[pwr] stable boot: brownout counter cleared");
+        C3_TRACE(Serial.println("[pwr] stable boot: brownout counter cleared"));
     }
 }

@@ -17,4 +17,7 @@ Both consumers use the left channel at 16000 Hz. The hardcoded INMP411sanitytest
 
 Bytes measured under esp32c3 with Espressif 32 6.6.0, Arduino 2.0.14 and GCC 8.4.0. The leader also adopted EspNowPeer, so its delta is combined. These figures include the setup failure guard. DMA heap and timing remain unmeasured.
 
-Rebuild both consumers after changes. On hardware check known microphone input, sample alignment, DMA overruns, leader portal responsiveness and startup failure behavior.
+Rebuild all indexed consumers after changes. On hardware check known microphone input, sample alignment, DMA overruns, leader portal responsiveness and startup failure behavior.
+
+
+The 8 kHz left-channel callers hapticsSoundReactive, DeafClock and Mircocontroller2PCB2025Winter use four DMA buffers of 1024 and InputBlock.h. Call readBlock on an initialized 32-bit input, passing a fixed array and a timeout in ticks. A failed read, oversize count or partial slot returns zero. Callers decide how to handle inactivity. See the later measurements in ../../Overlap.md. Run node _tooling/test-modules.js i2s-failures.

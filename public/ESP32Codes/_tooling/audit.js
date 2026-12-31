@@ -7,6 +7,8 @@ const { dependencies } = require('./uploader/dependencies');
 
 const root = path.resolve(__dirname, '..');
 const projects = [];
+const lifecycle = require('./lifecycle');
+const registry = lifecycle.load();
 const sources = new Map();
 const consumers = Object.create(null);
 const relative = file => path.relative(root, file).split(path.sep).join('/');
@@ -33,7 +35,7 @@ function scan(dir) {
       }
       projects.push({
         path: relative(dir),
-        ...describe(relative(dir), Object.fromEntries(targets)),
+        ...describe(relative(dir), Object.fromEntries(targets), registry),
         c3: targets.filter(([, target]) => target.chip === 'esp32c3').map(([name]) => name),
         sharedInputs: shared.digest,
         modules: shared.modules,
@@ -54,5 +56,11 @@ function scan(dir) {
 }
 
 scan(path.join(root, 'PlatformIO'));
+if (process.argv.includes('--check')) {
+  lifecycle.validate(registry, projects);
+  if (projects.some(p => p.sharedInputs === null || !p.readme)) {
+    throw Error('Missing project README or unresolved dependency');
+  }
+}
 const duplicates = [...sources.values()].filter(group => group.length > 1);
 console.log(JSON.stringify({ projects, duplicates, consumers }, null, 2));

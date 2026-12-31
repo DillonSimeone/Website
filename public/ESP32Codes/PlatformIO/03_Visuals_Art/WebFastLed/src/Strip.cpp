@@ -24,7 +24,10 @@ void updateLeds() {
     lastLedUpdate = now;
 
     // WebSocket edits take effect between frames.
-    const String code = patternCode();
+    static String code;
+    if (refreshPattern(code)) {
+        vm.resetVariables();
+    }
     float t = now / 1000.0f;
 
     for (int i = 0; i < activeCount; i++) {

@@ -4,12 +4,26 @@ const { execFileSync } = require('node:child_process');
 const { withDriver, pcmFromWav, fft, mic, digest } = require('../replay');
 
 const modes = ['rgb', 'cube', 'sun'];
+const ember = path.resolve(__dirname, '../../PlatformIO/03_Visuals_Art/Ember/firmware/src');
+const fastLed = path.resolve(ember, '../.pio/libdeps/esp32c3/FastLED/src');
+
+// The FastLED 3.6 platform headers require an MCU. Compile the installed
+// scalar rainbow implementation with its portable scaling routines on host.
+function prepareRainbow(tmp) {
+  const source = fs.readFileSync(path.join(fastLed, 'hsv2rgb.cpp'), 'utf8');
+  const start = source.indexOf('#define FORCE_REFERENCE');
+  const end = source.indexOf('void hsv2rgb_raw(const struct CHSV *', start);
+  if (start < 0 || end <= start) {
+    throw Error('Expected Ember esp32c3 FastLED 3.6.0 rainbow implementation');
+  }
+  fs.writeFileSync(path.join(tmp, 'Rainbow.inc'), source.slice(start, end));
+}
 
 function capture(pcm) {
-  const ember = path.resolve(__dirname, '../../PlatformIO/03_Visuals_Art/Ember/firmware/src');
-  return withDriver(pcm, 'visual.cpp', [ember, fft], (binary, cwd, samples) => {
+  return withDriver(pcm, 'visual.cpp', [ember, fft, fastLed], (binary, cwd, samples) => {
     const output = execFileSync(binary, [], {
-      cwd, windowsHide: true, encoding: 'utf8', maxBuffer: samples * 6 + 2048
+      cwd, windowsHide: true, encoding: 'utf8', stdio: ['ignore', 'pipe', 'inherit'],
+      maxBuffer: samples * 6 + 2048
     });
     const lines = output.trim().split(/\r?\n/);
     const frames = Math.ceil(samples / 256);
@@ -35,7 +49,7 @@ function capture(pcm) {
       report[mode] = stream;
     }
     return report;
-  });
+  }, prepareRainbow);
 }
 
 function compare(actual, expected) {

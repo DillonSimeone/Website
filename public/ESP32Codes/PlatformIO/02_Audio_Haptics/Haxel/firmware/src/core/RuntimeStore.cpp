@@ -1,5 +1,10 @@
+#include <SettingsPublish.h>
+#include <WriteWindow.h>
 #include <StorageSchema.h>
 #include "RuntimeStore.h"
+#if defined(CONFIG_IDF_TARGET_ESP32C3)
+#include <Rejuvenation.h>
+#endif
 #include "PatternRegistry.h"
 #include <LittleFS.h>
 #include <ArduinoJson.h>
@@ -19,6 +24,7 @@ static bool runtimeBlocked = false;
 static bool            sDirty = false;
 static uint32_t        sDirtyMs = 0;
 static RuntimeSnapshot sPending{};
+static settingsPublish::WriteWindow runtimeWrites;
 #ifndef HAXEL_HOST_TEST
 static SemaphoreHandle_t sRuntimeMux = nullptr;
 static void lockRuntime_() {
@@ -62,6 +68,31 @@ static void snapshotFromState_(const StagedState& s, RuntimeSnapshot& out) {
         out.patternId[sizeof(out.patternId) - 1] = '\0';
     }
 }
+
+#if defined(CONFIG_IDF_TARGET_ESP32C3)
+static RTC_NOINIT_ATTR rejuvenation::Record<RuntimeSnapshot> memory;
+static rejuvenation::Controller<RuntimeSnapshot> controller(memory, 0x48415801);
+
+bool resumeIdle(RuntimeSnapshot& out) {
+    return controller.begin(out) && !out.on;
+}
+
+void serviceReboot(bool busy, Engine& engine) {
+    lockRuntime_();
+    const bool pending = sDirty || runtimeBlocked;
+    unlockRuntime_();
+    if (!controller.ready(busy || pending)) {
+        return;
+    }
+    StagedState state;
+    engine.copyState(state);
+    if (!state.on && engine.state() == EngineState::IDLE) {
+        RuntimeSnapshot snapshot;
+        snapshotFromState_(state, snapshot);
+        controller.restart(snapshot);
+    }
+}
+#endif
 
 bool loadRuntime(RuntimeSnapshot& out) {
     File f = LittleFS.open(kRuntimePath, "r");
@@ -148,13 +179,7 @@ bool saveRuntime(const RuntimeSnapshot& in) {
     static String sLastSaved;
     if (serialized == sLastSaved) return true;
 
-    File f = LittleFS.open(kRuntimeTmpPath, "w");
-    if (!f) return false;
-    const size_t written = f.print(serialized);
-    f.flush();
-    f.close();
-    if (written != serialized.length() || !LittleFS.rename(kRuntimeTmpPath, kRuntimePath)) {
-        LittleFS.remove(kRuntimeTmpPath);
+    if (!settingsPublish::saveText(LittleFS, kRuntimeTmpPath, kRuntimePath, serialized)) {
         return false;
     }
     sLastSaved = serialized;
@@ -169,38 +194,37 @@ void markRuntimeDirty(const StagedState& s) {
     unlockRuntime_();
 }
 
-void flushRuntimeIfDirty() {
+static void flushPending(bool force) {
     RuntimeSnapshot snap;
     lockRuntime_();
-    if (!sDirty) { unlockRuntime_(); return; }
-    if (sDirtyMs == 0) { sDirtyMs = millis(); unlockRuntime_(); return; }
-    if (millis() - sDirtyMs < 1000) { unlockRuntime_(); return; }
+    const uint32_t nowMs = millis();
+    if (!sDirty || (!force && uint32_t(nowMs - sDirtyMs) < 1000u) ||
+        !runtimeWrites.claim(nowMs, force)) {
+        unlockRuntime_();
+        return;
+    }
     snap = sPending;
     sDirty = false;
-    sDirtyMs = 0;
     unlockRuntime_();
 
-    if (saveRuntime(snap)) {
-        log_i("runtime.json saved (pattern=%s on=%d)", snap.patternId, (int)snap.on);
-    } else {
+    if (!saveRuntime(snap)) {
+        lockRuntime_();
+        // A newer edit may have arrived during the write. Keep that snapshot.
+        if (!sDirty && !runtimeBlocked) {
+            sDirty = true;
+            sDirtyMs = millis();
+        }
+        unlockRuntime_();
         log_e("runtime.json save failed");
     }
 }
 
-void flushRuntimeNow() {
-    RuntimeSnapshot snap;
-    lockRuntime_();
-    if (!sDirty) { unlockRuntime_(); return; }
-    snap = sPending;
-    sDirty = false;
-    sDirtyMs = 0;
-    unlockRuntime_();
+void flushRuntimeIfDirty() {
+    flushPending(false);
+}
 
-    if (saveRuntime(snap)) {
-        log_i("runtime.json flushed (pattern=%s on=%d)", snap.patternId, (int)snap.on);
-    } else {
-        log_e("runtime.json flush failed");
-    }
+void flushRuntimeNow() {
+    flushPending(true);
 }
 
 } // namespace haxel::core

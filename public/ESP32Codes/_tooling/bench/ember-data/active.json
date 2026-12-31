@@ -1,0 +1,5 @@
+{
+  "schemaVersion": 1,
+  "name": "C3Bench",
+  "code": "rgb(0, clamp((mad() - 0.008) * 24, 0, 1), 0.08);"
+}

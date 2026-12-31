@@ -1,12 +1,18 @@
 #pragma once
 #include "SettingsPersistence.h"
+#include <WriteWindow.h>
 
 // Snapshot under the state mutex. Keep filesystem operations outside it.
-static void commitSettings(bool dirtyOnly) {
+static settingsPublish::WriteWindow settingsWrites;
+
+static void commitSettings(bool dirtyOnly, bool force = false) {
     if (g_stateMu) {
         xSemaphoreTake(g_stateMu, portMAX_DELAY);
     }
-    if (g_stagedReboot || (dirtyOnly && !g_settingsDirty)) {
+    const uint32_t nowMs = millis();
+    if (g_stagedReboot || (dirtyOnly && !g_settingsDirty) ||
+        (dirtyOnly && !force && int32_t(nowMs - g_settingsChangedAtMs) < 250) ||
+        !settingsWrites.claim(nowMs, force || !dirtyOnly)) {
         if (g_stateMu) {
             xSemaphoreGive(g_stateMu);
         }

@@ -1,3 +1,4 @@
+#include <SettingsPublish.h>
 #include <StorageSchema.h>
 #include "Config.h"
 #include <LittleFS.h>
@@ -416,13 +417,7 @@ bool Config::save() {
         return true; // Dedup identical writes to spare flash.
     }
 
-    File f = LittleFS.open(kTmpPath, "w");
-    if (!f) return false;
-    const size_t written = f.print(serialized);
-    f.flush();
-    f.close();
-    if (written != serialized.length() || !LittleFS.rename(kTmpPath, kPath)) {
-        LittleFS.remove(kTmpPath);
+    if (!settingsPublish::saveText(LittleFS, kTmpPath, kPath, serialized)) {
         return false;
     }
     lastSavedJson_ = serialized;

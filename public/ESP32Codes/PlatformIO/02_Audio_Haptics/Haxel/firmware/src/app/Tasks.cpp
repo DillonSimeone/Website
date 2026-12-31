@@ -1,5 +1,6 @@
 #include "Application.h"
 #include "Cadence.h"
+#include "BootProgress.h"
 #include <esp_task_wdt.h>
 #include "../web/StateApi.h"
 #include "../core/LedController.h"
@@ -41,6 +42,14 @@ void engineTask(void*) {
     TickType_t last = xTaskGetTickCount();
     for (;;) {
         gEngine.tick();
+#if defined(CONFIG_IDF_TARGET_ESP32C3)
+        static uint32_t ticks = 0;
+        if (gEngine.state() != core::EngineState::IDLE) {
+            motorActivity.store(true);
+        }
+        engineFault.store(gEngine.state() == core::EngineState::FAULT, std::memory_order_relaxed);
+        engineTicks.store(++ticks, std::memory_order_relaxed);
+#endif
 #if HAXEL_FEATURE_OLED
         gOled.sample();
 #endif

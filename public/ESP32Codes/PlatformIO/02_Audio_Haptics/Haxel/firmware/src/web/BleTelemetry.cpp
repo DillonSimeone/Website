@@ -1,3 +1,4 @@
+#include "StateFields.h"
 #include "BleServer.h"
 #include <BleNotifications.h>
 #include "StateApi.h"
@@ -37,8 +38,7 @@ void BleServer::broadcastState() {
     data["pattern"] = patId;
     data["startupFloor"] = round3(s.startupFloor);
     data["audioReactive"] = s.audioReactive;
-    uint8_t nb = (s.numBins < 1) ? 1 : (s.numBins > 5 ? 5 : s.numBins);
-    data["numBins"] = nb;
+    data["numBins"] = binCount(s.numBins);
     auto ch = data["channels"].to<JsonArray>();
     for (int i = 0; i < s.channelCount && i < 8; ++i) {
         ch.add(s.channels[i].on);
@@ -100,17 +100,7 @@ void BleServer::broadcastBins() {
     JsonDocument doc;
     doc["type"] = "bins";
     auto data = doc["data"].to<JsonObject>();
-    uint8_t nb = (s.numBins < 1) ? 1 : (s.numBins > 5 ? 5 : s.numBins);
-    data["numBins"] = nb;
-    auto divs = data["dividers"].to<JsonArray>();
-    for (int i = 0; i < nb - 1 && i < 4; ++i) {
-        divs.add(s.dividers[i]);
-    }
-    auto binPats = data["binPatterns"].to<JsonArray>();
-    for (int i = 0; i < nb && i < 5; ++i) {
-        binPats.add(s.binPatterns[i]);
-    }
-
+    writeBins(data, s);
     notifyJson_(doc);
 }
 
@@ -216,17 +206,9 @@ void BleServer::broadcastConfig() {
         doc["type"] = "config";
         doc["section"] = "pins";
         auto data = doc["data"].to<JsonObject>();
-        int maxPin = haxel::hal::getChipMaxPin();
-        data["maxPin"] = maxPin;
-        auto unavail = data["unavail"].to<JsonArray>();
-        for (int p = 0; p <= maxPin; ++p) {
-            const char* reason = haxel::hal::getPinConflictReason((int8_t)p, *config_);
-            if (reason) {
-                auto u = unavail.add<JsonObject>();
-                u["p"] = p;
-                u["r"] = reason;
-            }
-        }
+        writePinInfo(data, PinFormat::Ble, haxel::hal::getChipMaxPin(), [this](int pin) {
+            return haxel::hal::getPinConflictReason(static_cast<int8_t>(pin), *config_);
+        });
         notifyJson_(doc);
     }
     {

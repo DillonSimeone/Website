@@ -1,3 +1,5 @@
+#include <FieldTrace.h>
+#include "StateFields.h"
 #include "StateApi.h"
 #include "../core/Engine.h"
 #include "../core/AudioAnalyzer.h"
@@ -28,7 +30,7 @@ bool isDeferredRebootDue() {
 static void logIncomingJson_(const char* source, JsonObjectConst obj) {
     char buf[256];
     serializeJson(obj, buf, sizeof(buf));
-    Serial.printf("[CTRL] %s <- %s\n", source, buf);
+    C3_TRACE(Serial.printf("[CTRL] %s <- %s\n", source, buf));
 }
 
 bool upsertCustomPattern(const char* id, const char* name, const char* code, String& errOut,
@@ -41,7 +43,7 @@ bool upsertCustomPattern(const char* id, const char* name, const char* code, Str
     patterns::CustomPatternEvaluator evaluator;
     if (!evaluator.compile(code)) {
         errOut = evaluator.getLastError().c_str();
-        Serial.printf("[CTRL] custom-pattern compile failed: %s\n", errOut.c_str());
+        C3_TRACE(Serial.printf("[CTRL] custom-pattern compile failed: %s\n", errOut.c_str()));
         return false;
     }
 
@@ -51,7 +53,7 @@ bool upsertCustomPattern(const char* id, const char* name, const char* code, Str
     if (existing && strcmp(existing->meta().category, "custom") != 0) {
         reg.unlockEval();
         errOut = "cannot overwrite built-in pattern";
-        Serial.printf("[CTRL] custom-pattern '%s' blocked (built-in)\n", id);
+        C3_TRACE(Serial.printf("[CTRL] custom-pattern '%s' blocked (built-in)\n", id));
         return false;
     }
     patterns::CustomPattern* cp = new patterns::CustomPattern(
@@ -65,8 +67,8 @@ bool upsertCustomPattern(const char* id, const char* name, const char* code, Str
     if (!draft) {
         patterns::saveCustomPatterns(reg);
     }
-    Serial.printf("[CTRL] custom-pattern registered id='%s' name='%s' draft=%d len=%u\n",
-                  id, name ? name : "", (int)draft, (unsigned)strlen(code));
+    C3_TRACE(Serial.printf("[CTRL] custom-pattern registered id='%s' name='%s' draft=%d len=%u\n",
+                  id, name ? name : "", (int)draft, (unsigned)strlen(code)));
     return true;
 }
 
@@ -88,7 +90,7 @@ bool deleteCustomPattern(const char* id, String& errOut, Engine* engine) {
     reg.unregisterPattern(id);
     reg.unlockEval();
     patterns::saveCustomPatterns(reg);
-    Serial.printf("[CTRL] custom-pattern deleted id='%s'\n", id);
+    C3_TRACE(Serial.printf("[CTRL] custom-pattern deleted id='%s'\n", id));
     return true;
 }
 
@@ -126,18 +128,7 @@ void serializeState(JsonObject root, Engine* engine) {
     root["pattern"] = patId;
     root["startupFloor"] = s.startupFloor;
     root["audioReactive"] = s.audioReactive;
-    uint8_t nb = (s.numBins < 1) ? 1 : (s.numBins > 5 ? 5 : s.numBins);
-    root["numBins"] = nb;
-
-    auto divs = root["dividers"].to<JsonArray>();
-    for (int i = 0; i < nb - 1 && i < 4; ++i) {
-        divs.add(s.dividers[i]);
-    }
-
-    auto binPats = root["binPatterns"].to<JsonArray>();
-    for (int i = 0; i < nb && i < 5; ++i) {
-        binPats.add(s.binPatterns[i]);
-    }
+    writeBins(root, s);
 
     auto ch = root["channels"].to<JsonArray>();
     for (int i = 0; i < s.channelCount; ++i) {
@@ -201,7 +192,7 @@ void applyStatePatch(JsonObjectConst patch, Engine* engine, Config* config) {
 
     if (patch["estop"].is<bool>() && patch["estop"].as<bool>()) {
         engine->requestEStop();
-        Serial.println("[CTRL] E-stop requested");
+        C3_TRACE(Serial.println("[CTRL] E-stop requested"));
         return;
     }
     if (patch["clear"].is<bool>() && patch["clear"].as<bool>()) {
@@ -238,10 +229,7 @@ void applyStatePatch(JsonObjectConst patch, Engine* engine, Config* config) {
     if (patch["startupFloor"].is<float>()) s.startupFloor = patch["startupFloor"].as<float>();
     if (patch["audioReactive"].is<bool>()) s.audioReactive = patch["audioReactive"].as<bool>();
     if (patch["numBins"].is<int>()) {
-        int nb = patch["numBins"].as<int>();
-        if (nb < 1) nb = 1;
-        if (nb > 5) nb = 5;
-        s.numBins = (uint8_t)nb;
+        s.numBins = binCount(patch["numBins"].as<int>());
     }
     if (patch["dividers"].is<JsonArrayConst>()) {
         int i = 0;
@@ -278,17 +266,17 @@ void applyStatePatch(JsonObjectConst patch, Engine* engine, Config* config) {
             if (upsertCustomPattern(pid, pname, patch["code"].as<const char*>(), err, engine)) {
                 p = PatternRegistry::instance().find(pid);
             } else {
-                Serial.printf("[CTRL] inline custom-pattern failed: %s\n", err.c_str());
+                C3_TRACE(Serial.printf("[CTRL] inline custom-pattern failed: %s\n", err.c_str()));
             }
         }
         if (p) {
             s.pattern = p;
-            Serial.printf("[CTRL] pattern '%s' -> loaded '%s'\n", pid, pid);
+            C3_TRACE(Serial.printf("[CTRL] pattern '%s' -> loaded '%s'\n", pid, pid));
         } else {
             char curId[32] = "";
             PatternRegistry::instance().copyIdIfValid(s.pattern, curId, sizeof(curId));
-            Serial.printf("[CTRL] pattern '%s' -> NOT FOUND (keeping '%s')\n",
-                          pid, curId[0] ? curId : "(none)");
+            C3_TRACE(Serial.printf("[CTRL] pattern '%s' -> NOT FOUND (keeping '%s')\n",
+                          pid, curId[0] ? curId : "(none)"));
         }
     }
     if (patch["seg"][0]["fx"].is<int>()) {
@@ -296,7 +284,7 @@ void applyStatePatch(JsonObjectConst patch, Engine* engine, Config* config) {
         IPattern* p = PatternRegistry::instance().at((size_t)idx);
         if (p) {
             s.pattern = p;
-            Serial.printf("[CTRL] seg.fx=%d -> pattern '%s'\n", idx, p->id());
+            C3_TRACE(Serial.printf("[CTRL] seg.fx=%d -> pattern '%s'\n", idx, p->id()));
         }
     }
     if (patch["params"].is<JsonObjectConst>() && s.pattern) {
@@ -304,7 +292,7 @@ void applyStatePatch(JsonObjectConst patch, Engine* engine, Config* config) {
         if (PatternRegistry::instance().contains(s.pattern)) {
             for (auto kv : patch["params"].as<JsonObjectConst>()) {
                 s.pattern->setParam(kv.key().c_str(), kv.value().as<float>());
-                Serial.printf("[CTRL] param %s=%g\n", kv.key().c_str(), kv.value().as<float>());
+                C3_TRACE(Serial.printf("[CTRL] param %s=%g\n", kv.key().c_str(), kv.value().as<float>()));
             }
         }
         PatternRegistry::instance().unlockEval();
@@ -353,9 +341,9 @@ void applyStatePatch(JsonObjectConst patch, Engine* engine, Config* config) {
     engine->stageState(s);
     char stagedPatId[32] = "";
     PatternRegistry::instance().copyIdIfValid(s.pattern, stagedPatId, sizeof(stagedPatId));
-    Serial.printf("[CTRL] staged on=%d intensity=%.2f speed=%.2f pattern=%s\n",
+    C3_TRACE(Serial.printf("[CTRL] staged on=%d intensity=%.2f speed=%.2f pattern=%s\n",
                   (int)s.on, s.intensity, s.speed,
-                  stagedPatId[0] ? stagedPatId : "(none)");
+                  stagedPatId[0] ? stagedPatId : "(none)"));
     if (config && patch["channels"].is<JsonArrayConst>()) {
         syncChannelEnablesToConfig_(config, s);
         config->markDirty();

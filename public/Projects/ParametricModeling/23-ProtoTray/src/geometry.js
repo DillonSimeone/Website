@@ -19,7 +19,7 @@ let lastTime = performance.now();
 
 export async function initManifold() {
     if (M) return M;
-    const mod = await import('https://unpkg.com/manifold-3d/manifold.js');
+    const mod = await import('https://unpkg.com/manifold-3d@4.0.0/manifold.js');
     const wasm = await mod.default();
     wasm.setup();
     M = wasm.Manifold;

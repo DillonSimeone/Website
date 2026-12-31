@@ -1,3 +1,4 @@
+#include <FieldTrace.h>
 #pragma once
 
 static bool readPortalFlag(AsyncWebServerRequest* request, const char* key, bool fallback) {
@@ -55,7 +56,7 @@ static void registerControlRoutes() {
         if (r->hasParam("bright")) {
             int prevB = settings.brightness;
             setPortalBrightness(r->getParam("bright")->value().toInt());
-            Serial.printf("[net] /api/set bright=%d (was %d)\n", settings.brightness, prevB);
+            C3_TRACE(Serial.printf("[net] /api/set bright=%d (was %d)\n", settings.brightness, prevB));
         }
         if (r->hasParam("count") && !setPortalCount(r->getParam("count")->value().toInt())) {
             AsyncWebServerResponse* busy = r->beginResponse(503, "application/json", "{\"ok\":false,\"error\":\"busy\"}");
@@ -69,7 +70,7 @@ static void registerControlRoutes() {
             settings.powerCap = (v == "1" || v == "true");
             markSettingsDirty();
             g_broadcastStatus = true;
-            Serial.printf("[net] /api/set powerCap=%d (was %d)\n", settings.powerCap ? 1 : 0, prevCap ? 1 : 0);
+            C3_TRACE(Serial.printf("[net] /api/set powerCap=%d (was %d)\n", settings.powerCap ? 1 : 0, prevCap ? 1 : 0));
         }
         if (r->hasParam("resetPower")) {
             String v = r->getParam("resetPower")->value();

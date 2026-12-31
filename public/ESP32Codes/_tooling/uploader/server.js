@@ -1,4 +1,5 @@
 const { parsePartitionsBin } = require('./partitions');
+const emberUsb = require('./ember-usb');
 const shared = require('./shared-inputs');
 const express = require('express');
 const http = require('http');
@@ -34,9 +35,11 @@ let activeProcesses = {
   monitor: null
 };
 let currentBuildRunId = 0;
+let nativeSession = null;
 let probing = false;
 let pendingBuildTimer = null;
 let pendingMonitorTimer = null;
+let monitorClosedAt = 0;
 
 // Configured state for active device monitoring
 let monitorConfig = {
@@ -126,8 +129,8 @@ function buildEnv(projectDir,env) {
   return result;
 }
 
-async function uniqueUsbPort(port) {
-  const ports = await listSerialPortsAsync();
+async function uniqueUsbPort(port, devices) {
+  const ports = devices || await listSerialPortsAsync();
   if (port) {
     if (!ports.some(p=>p.port===port)) throw Error('Selected port disconnected. Scan Ports again.');
     return port;
@@ -138,10 +141,12 @@ async function uniqueUsbPort(port) {
 }
 
 async function checkTarget(port, runId) {
-  const selected = await uniqueUsbPort(port);
+  const ports = await listSerialPortsAsync();
+  const selected = await uniqueUsbPort(port, ports);
   if (runId !== currentBuildRunId) return null;
-  const chip = await tools.identify(resolveEsptool(),selected,childEnv());
-  return {port:selected,chip};
+  const hwid = ports.find(item => item.port === selected)?.hwid;
+  const chip = await tools.identify(resolveEsptool(), selected, childEnv(), false, hwid);
+  return { port: selected, chip, hwid };
 }
 async function scanTarget(runId,log) {
   const usb = (await listSerialPortsAsync()).filter(p=>/303A|CP210|CH34|CH91|FTDI|1A86|10C4|0403|Espressif/i.test(p.hwid+' '+p.description))
@@ -595,6 +600,10 @@ async function tryRecoverPioFailure(outputText, runId, triedSet) {
 }
 
 function startSerialMonitorProcess(projectDir, port, baud, logExit = false) {
+  if (activeProcesses.acceptance) {
+    broadcast({ type: 'status', stream: 'monitor', active: false });
+    return null;
+  }
   if (!port) {
     broadcast({ type: 'log', stream: 'monitor', text: '[Monitor] No serial port specified or detected.\n' });
     broadcast({ type: 'status', stream: 'monitor', active: false });
@@ -602,23 +611,9 @@ function startSerialMonitorProcess(projectDir, port, baud, logExit = false) {
   }
   const pythonExe = resolvePioPython() || (process.platform === 'win32' ? 'python' : 'python3');
   const baudRate = String(baud || 115200);
-  const pyScript = [
-    'import sys, serial',
-    'ser = serial.Serial(sys.argv[1], int(sys.argv[2]), timeout=0.1)',
-    'try:',
-    '    while True:',
-    '        data = ser.read(1024)',
-    '        if data:',
-    '            sys.stdout.buffer.write(data)',
-    '            sys.stdout.buffer.flush()',
-    'except KeyboardInterrupt:',
-    '    pass',
-    'finally:',
-    '    ser.close()'
-  ].join('\n');
 
   console.log(`[WS] Spawning pyserial monitor: ${pythonExe} (${port} @ ${baudRate})`);
-  const monProc = spawn(pythonExe, ['-u', '-c', pyScript, port, baudRate], {
+  const monProc = spawn(pythonExe, ['-u', path.join(__dirname, 'serial-monitor.py'), port, baudRate], {
     cwd: projectDir || WORKSPACE_DIR,
     env: childEnv()
   });
@@ -626,7 +621,11 @@ function startSerialMonitorProcess(projectDir, port, baud, logExit = false) {
   activeProcesses.monitor = monProc;
   broadcast({ type: 'status', stream: 'monitor', active: true });
 
+  const boot = require('./boot-diagnostics').diagnostics(undefined, code => {
+    broadcast({ type: 'log', stream: 'monitor', text: '\n[Boot] ' + code + '\n' });
+  }, true);
   monProc.stdout.on('data', data => {
+    boot.push(data);
     broadcast({ type: 'log', stream: 'monitor', text: data.toString('utf8') });
   });
   monProc.stderr.on('data', data => {
@@ -638,6 +637,9 @@ function startSerialMonitorProcess(projectDir, port, baud, logExit = false) {
     activeProcesses.monitor = null;
   });
   monProc.on('close', code => {
+    if (activeProcesses.monitor !== monProc) {
+      return;
+    }
     if (logExit) {
       broadcast({ type: 'log', stream: 'monitor', text: `\n[Monitor] Process exited with code ${code}\n` });
     }
@@ -666,18 +668,22 @@ function runPioTargetsAfterPackages(projectDir, env, port, targets, wasMonitorin
     if (runId !== currentBuildRunId) return;
     if (step >= targets.length) {
       activeProcesses.build = null;
-      broadcast({ type: 'status', stream: 'build', active: false, flashed:true });
+      broadcast({ type: 'status', stream: 'build', active: false, flashed:true, flashedPort: port });
       broadcast({ type: 'log', stream: 'build', text: '\n[System] Flash SUCCESSFUL!\n' });
       resumeMonitor(wasMonitoring);
       return;
     }
 
     const target = targets[step++];
-    const args = ['run', '-t', target, '-e', env];
+    const combined = nativeSession?.runId === runId && nativeSession.port === port &&
+      targets[targets.length - 1] === 'uploadfs';
+    const native = combined && target === 'uploadfs' ? nativeSession : null;
+    const args = combined && target === 'upload' ? ['run', '-e', env]
+      : ['run', '-t', native ? 'buildfs' : target, '-e', env];
     // The temporary data_dir changes the project checksum. Preserve the app
     // binary and object cache from the immediately preceding upload.
-    if (target === 'uploadfs' && files) args.push('--disable-auto-clean');
-    if (port) args.push('--upload-port', port);
+    if (target === 'uploadfs' && (files || native)) args.push('--disable-auto-clean');
+    if (port && !combined) args.push('--upload-port', port);
 
     broadcast({
       type: 'log',
@@ -690,6 +696,16 @@ function runPioTargetsAfterPackages(projectDir, env, port, targets, wasMonitorin
     if (files?.['settings.json']?.usbCdc===false) {
       options.EMBER_UART_BOOT='1';
       options.PLATFORMIO_BUILD_DIR=path.join(projectDir,'.pio','uploader-uart');
+    }
+    const buildDir = path.join(options.PLATFORMIO_BUILD_DIR, env);
+    let table;
+    if (native) {
+      try {
+        table = fs.readFileSync(path.join(buildDir, 'partitions.bin'));
+      } catch (error) {
+        finishBuildJob(wasMonitoring, false, '[ERROR] Cannot verify Ember partitions. ' + error.message + '\n', runId);
+        return;
+      }
     }
     let staged;
     if (target === 'uploadfs' && files) {
@@ -739,6 +755,27 @@ function runPioTargetsAfterPackages(projectDir, env, port, targets, wasMonitorin
           stream: 'build',
           text: errMsg ? `\n[System] ${errMsg}\n` : `\n[System] Flash FAILED at target "${target}" (exit ${code}).\n`
         });
+        return;
+      }
+      if (native) {
+        try {
+          const ports = await listSerialPortsAsync();
+          if (runId !== currentBuildRunId) {
+            return;
+          }
+          emberUsb.verifyPort(native, ports);
+          const images = emberUsb.images(buildDir, table, findBootApp0Bin(options.PLATFORMIO_PACKAGES_DIR));
+          broadcast({ type: 'log', stream: 'build', text: '[System] Writing Ember + LittleFS together, then resetting via USB watchdog.\n' });
+          spawnEsptoolFlash(native.tool, projectDir, 'esp32c3', port, images, runId, code => {
+            if (code === 0) {
+              runNext();
+            } else {
+              finishBuildJob(wasMonitoring, false, '[ERROR] Ember flash or reset failed.\n', runId);
+            }
+          });
+        } catch (error) {
+          finishBuildJob(wasMonitoring, false, '[ERROR] ' + error.message + '\n', runId);
+        }
         return;
       }
       if (inputs && inputs === shared.sharedInputs(projectDir, env)) {
@@ -833,6 +870,9 @@ function buildEsptoolFlashArgs(resolved, chip, port, flashTargets) {
   args.push('--chip', chip);
   if (port) args.push('--port', port);
   args.push('--baud', '921600');
+  if (resolved.watchdog && chip === 'esp32c3' && resolved.major >= 5) {
+    args.push(...tools.usbEntry(resolved, resolved.hwid), '--after', 'watchdog-reset');
+  }
   args.push(resolved.major >= 5 ? 'write-flash' : 'write_flash', '--no-progress');
   if (Array.isArray(flashTargets)) {
     for (const item of flashTargets) {
@@ -1384,6 +1424,9 @@ function killProcess(type, notify = true) {
     pendingMonitorTimer = null;
   }
   if (activeProcesses[type]) {
+    if (type === 'monitor') {
+      monitorClosedAt = Date.now();
+    }
     try {
       if (process.platform === 'win32') {
         execSync(`taskkill /pid ${activeProcesses[type].pid} /f /t`, { stdio: 'ignore' });
@@ -1405,10 +1448,27 @@ function killProcess(type, notify = true) {
   }
 }
 
-require('./regression-route').install(app);
+require('./acceptance').install(app, {
+  metadata, ports: listSerialPortsAsync, active: activeProcesses, env: childEnv,
+  identify: (port, profile) => tools.identify(resolveEsptool(), port, childEnv(), profile === 'bench'),
+  python: () => resolvePioPython() || (process.platform === 'win32' ? 'python' : 'python3'),
+  busy: () => probing || pendingBuildTimer || pendingMonitorTimer || activeProcesses.monitor ||
+    activeProcesses.build || activeProcesses.benchmark
+});
+require('./regression-route').install(app, undefined, activeProcesses);
+const rememberCandidate = require('./deployment').install(app, {
+  active: activeProcesses, broadcast, executable: PIO_PATH, buildEnv,
+  busy: () => activeProcesses.acceptance || activeProcesses.regression || activeProcesses.benchmark ||
+    activeProcesses.build || pendingBuildTimer || probing
+});
+require('./promotion-route').install(app, {
+  rememberCandidate,
+  metadata, broadcast, active: activeProcesses,
+  busy: () => activeProcesses.acceptance || activeProcesses.regression || activeProcesses.benchmark || activeProcesses.build || pendingBuildTimer || probing
+});
 require('./benchmark-route').install(app, {
   metadata,
-  busy: () => activeProcesses.benchmark || activeProcesses.build || pendingBuildTimer || probing,
+  busy: () => activeProcesses.acceptance || activeProcesses.benchmark || activeProcesses.build || pendingBuildTimer || probing,
   executable: PIO_PATH,
   options: buildEnv,
   active: activeProcesses,
@@ -1420,6 +1480,7 @@ app.get('/api/projects', (req, res) => {
   const searchDir = path.join(WORKSPACE_DIR, 'public/ESP32Codes');
   const projects = [];
   const logLines = [];
+  const registry = require('../lifecycle').load();
 
   logLines.push(`=== Catalog Scan Start at ${new Date().toISOString()} ===`);
   logLines.push(`Search directory: ${searchDir}`);
@@ -1487,7 +1548,7 @@ app.get('/api/projects', (req, res) => {
       projects.push({
         name: path.relative(WORKSPACE_DIR, dir).replace(/\\/g, '/'),
         path: dir,
-        ...require('./catalog').describe(relToSearch, envMeta),
+        ...require('./catalog').describe(relToSearch, envMeta, registry),
         folder,
         isPlatformIO: hasPio,
         envs,
@@ -1772,6 +1833,12 @@ wss.on('connection', ws => {
       }
       return;
     }
+    if (activeProcesses.acceptance && ['start-monitor', 'identify', 'run-upload'].includes(msg.type)) {
+      const stream = msg.type === 'start-monitor' ? 'monitor' : 'build';
+      ws.send(JSON.stringify({ type: 'log', stream, text: 'Device acceptance in progress. Wait or cancel.\n' }));
+      ws.send(JSON.stringify({ type: 'status', stream, active: false }));
+      return;
+    }
     if (msg.type === 'start-monitor') {
       killProcess('monitor');
 
@@ -1833,10 +1900,11 @@ wss.on('connection', ws => {
       killProcess('build', false);
       buildLogHistory = '';
       const runId = ++currentBuildRunId;
+      nativeSession = null;
       broadcast({ type: 'status', stream: 'build', active: true });
 
       // Give Windows/esptool a brief delay to release the COM port handle
-      const delayTime = wasMonitoring ? 800 : 0;
+      const delayTime = Math.min(800, Math.max(0, monitorClosedAt + 800 - Date.now()));
       pendingBuildTimer = setTimeout(async () => {
         pendingBuildTimer = null;
         if (runId !== currentBuildRunId) return;
@@ -1875,6 +1943,12 @@ wss.on('connection', ws => {
               finishBuildJob(wasMonitoring,true,'[System] '+reason+' No download or flash started.\n',runId);
               return;
             }
+            if (emberUsb.nativeEmber(resolvedProj, env, found)) {
+              nativeSession = emberUsb.plan(resolvedProj, env, found, resolveEsptool(), runId);
+              if (!nativeSession) {
+                log('Native USB reset requires esptool 5. Using the PlatformIO reset. Press RESET if the C3 stays in download mode.');
+              }
+            }
           } else if (!port) port = await autoDetectPortAsync();
           if (msg.payload.setup) {
             if (!envNeedsUploadFs(resolvedProj,env)) throw Error('Setup unavailable on '+env+'. Choose a supported profile.');
@@ -1896,7 +1970,10 @@ wss.on('connection', ws => {
           return;
         } finally { probing = false; }
         if (runId !== currentBuildRunId) return;
-        if (quick) {
+        if (nativeSession?.runId === runId && envNeedsUploadFs(resolvedProj, env)) {
+          const targets = quick ? ['uploadfs'] : ['upload', 'uploadfs'];
+          runPioTargets(resolvedProj, env, port, targets, wasMonitoring && !msg.payload.auto, runId, files);
+        } else if (quick) {
           runQuickFlash(resolvedProj, env, port, wasMonitoring && !msg.payload.auto, runId, { forceQuick: !!forceQuick, files });
         } else {
           const targets = ['upload'];
@@ -1933,7 +2010,7 @@ app.post('/api/shutdown', (req, res) => {
   }, 500);
 });
 
-module.exports = {PIO_PATH,planFlash,parsePlatformioIni, buildEnv, resolveEsptool, uniqueUsbPort, server, hardware};
+module.exports = {PIO_PATH,planFlash,parsePlatformioIni, buildEnv, resolveEsptool, uniqueUsbPort, server, hardware, buildEsptoolFlashArgs};
 if (require.main === module) server.listen(PORT, () => {
   console.log(`==================================================`);
   console.log(`[Uploader Server] Running at http://localhost:${PORT}`);

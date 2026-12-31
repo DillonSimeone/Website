@@ -7,6 +7,18 @@ const boardSetup = (() => {
   let advancedOpen=false,soundTab=true,selected;
   let category=0,pinsOpen=false;
   let model, state, key, patterns = [];
+  let power;
+  const help = {
+    enabled:'Write this setup with the firmware. Leaving it off uses the project defaults.',
+    audioReactive:'Use the board microphone for sound patterns. Mic In in this preview uses your computer microphone separately.',
+    wifiEnabled:'Start Ember’s wireless access point. Turn it off for offline playback. Restoring wireless control then requires a USB flash.',
+    portalEnabled:'Serve the controls, pattern editor and updates from the board. Requires Wi-Fi.',
+    captive:'Ask phones to open the control page when joining Ember’s network. If nothing opens, browse to 192.168.4.1.',
+    localControl:'Also join your local Wi-Fi so devices on that network can reach Ember. Enable Web UI for browser controls.',
+    powerCap:'Dim the whole frame when its RGB total exceeds 9,000 per output. This limits brightness, not measured USB current. Idle pixels and the C3 still draw power.',
+    volumeBrightness:'Make louder sounds launch brighter rings. Global brightness and the power cap still apply.',
+    usbCdc:'Send development logs through native USB at boot. Leave this on for the uploader serial monitor.'
+  };
   const demo=document.body?.dataset?.demo==='cube';
   fetch(demo?'../../../PlatformIO/03_Visuals_Art/Ember/DEMO_PATTERNS.json':'/api/ember/patterns').then(r=>r.json()).then(list=>{
     patterns = demo?list.map(x=>x.name):list;
@@ -87,6 +99,9 @@ const boardSetup = (() => {
     Object.assign(input,{type:'checkbox',checked:!disabled && !!state[k],disabled});
     input.onchange=()=>{
       state[k]=input.checked;
+      if (k === 'wifiEnabled' && !input.checked) {
+        state.localControl = false;
+      }
       if (k==='enabled') {
         localStorage.setItem(key,JSON.stringify(state));
         render();
@@ -101,6 +116,41 @@ const boardSetup = (() => {
       }
     };
     label.append(input,title);
+    if (model.ember && help[k]) {
+      const wrap = node('div','switch-help');
+      const tip = node('div','switch-tip');
+      tip.id = 'help-' + k;
+      const info = node('button','help-dot','?');
+      info.type = 'button';
+      info.setAttribute('aria-label','Help for ' + title);
+      input.setAttribute('aria-describedby',tip.id);
+      info.setAttribute('aria-describedby',tip.id);
+      const link = node('a','','Try Ember’s phone simulator ↗');
+      link.href = 'https://dillonsimeone.com/Projects/Ember/index.html#simulator';
+      link.target = '_blank';
+      link.rel = 'noopener noreferrer';
+      tip.append(node('strong','',title),node('span','',help[k]),link);
+      wrap.append(label,info,tip);
+      const align = () => {
+        const left = wrap.getBoundingClientRect().left;
+        const edge = Math.min(window.innerWidth,panel.getBoundingClientRect().right);
+        tip.style.left = Math.min(0,edge-left-tip.offsetWidth-10)+'px';
+      };
+      wrap.onpointerenter = align;
+      wrap.onfocusin = () => {
+        wrap.classList.remove('dismissed');
+        align();
+      };
+      info.onclick = () => info.focus();
+      wrap.onkeydown = event => {
+        if (event.key === 'Escape') {
+          document.activeElement.blur();
+          wrap.classList.add('dismissed');
+        }
+      };
+      wrap.onpointerleave = () => wrap.classList.remove('dismissed');
+      return wrap;
+    }
     return label;
   }
 
@@ -165,6 +215,63 @@ const boardSetup = (() => {
     return bar;
   }
 
+  const calibration = {channel:12, idle:0};
+  function powerPanel(count) {
+    const box = node('div','led-meter');
+    const cells = {};
+    const meter = LedPower.meter(count);
+    for (const key of ['current','average','max']) {
+      const row = node('div','led-reading');
+      const amps = node('b','','… A');
+      const watts = node('b','','… W');
+      row.append(node('span','',key[0].toUpperCase()+key.slice(1)),amps,watts);
+      box.append(row);
+      cells[key] = {amps,watts};
+    }
+    const settings = node('details','led-model');
+    const summary = node('summary');
+    const explain = () => {
+      summary.textContent = '5 V · '+calibration.channel+' mA/channel · '+calibration.idle+' mA idle/px';
+    };
+    explain();
+    settings.append(summary);
+    for (const [key,title] of [['channel','Full channel (mA)'],['idle','Idle per pixel (mA)']]) {
+      const input = node('input');
+      Object.assign(input,{type:'number',step:'any',min:key==='idle'?0:0.1,max:100,value:calibration[key]});
+      const label = node('label','',title);
+      input.onchange = () => {
+        if (input.value && input.validity.valid) {
+          calibration[key] = input.valueAsNumber;
+          explain();
+          savePreview();
+        } else {
+          input.value = calibration[key];
+        }
+      };
+      label.append(input);
+      settings.append(label);
+    }
+    settings.append(node('p','','Preview only. Includes mirrored lines. Excludes the controller. Average and Max cover frames since this preview or source started. Match your LED data sheet or meter.'));
+    box.append(settings);
+    let last = -Infinity;
+    function update(pixels, config, source, t, gated) {
+      const values = meter.sample(pixels,config,source,calibration.channel,calibration.idle,gated);
+      if (t-last < .1 && t > last) {
+        return;
+      }
+      last = t;
+      for (const [key,cell] of Object.entries(cells)) {
+        cell.amps.textContent = values[key].toFixed(3)+' A';
+        cell.watts.textContent = (values[key]*5).toFixed(2)+' W';
+      }
+    }
+    function savePreview() {
+      last = -Infinity;
+      EmberPreview.refresh();
+    }
+    return {box,update,channels:meter.channels};
+  }
+
   function hardware() {
     const row=node('div','setup-fields');
     const { count, brightness } = model.contract.fields;
@@ -184,23 +291,14 @@ const boardSetup = (() => {
       range.oninput=()=>{
         label.firstChild.textContent='Brightness · '+range.value;
         state.brightness=+range.value;
-        updatePower();
+        EmberPreview.refresh();
       };
       range.onchange=save;
       const ceiling=BoardProfiles.fpsLimit(state.count,model.c6);
       const fps=field('LED line ceiling',node('strong','fps','≤ '+ceiling+' FPS'));
       fps.title='120 FPS target. Estimated from WS2812B data time and reset. Rendering, power limits and audio affect actual performance.';
-      const power=node('strong','fps');
-      const updatePower=()=>{
-        const copies=1+Number(state.mirrorA>=0)+Number(state.mirrorB>=0);
-        const white=state.count*3*state.brightness;
-        const capped=state.powerCap!==false;
-        const amps=(capped?Math.min(9000,white):white)*.00005*copies;
-        power.textContent='≈ '+amps.toFixed(2)+' A · '+(amps*5).toFixed(1)+' W';
-        power.title='5 V full white, '+(capped?'Ember 9000-channel-sum cap per line':'power cap disabled')+', '+copies+' line(s). Excludes idle pixels and board.';
-      };
-      updatePower();
-      row.append(label,fps,field(state.powerCap===false?'LED estimate · uncapped':'LED estimate · capped',power));
+      power = powerPanel(state.count);
+      row.append(label,fps,field(state.powerCap===false?'LED estimate · uncapped':'LED estimate · capped',power.box));
     }
     if(demo) {panel.append(row);return;}
     const switches=node('div','switches');
@@ -210,7 +308,7 @@ const boardSetup = (() => {
       switches.append(toggle('Wi-Fi','wifiEnabled'),toggle('Web UI','portalEnabled',!state.wifiEnabled),
         toggle('Captive portal','captive',!state.wifiEnabled||!state.portalEnabled),
         toggle('Local control','localControl',!state.wifiEnabled),
-        toggle('Power cap (450 mA)','powerCap'));
+        toggle('Power cap','powerCap'));
     }
     if (!model.ember) {
       state.ledEnabled??=state.pin>=0;
@@ -218,10 +316,12 @@ const boardSetup = (() => {
         toggle('OLED','oledEnabled'),toggle('Mesh','meshEnabled'));
       if (state.meshEnabled) switches.append(toggle('Follower (off = master)','meshFollower'));
     }
-    if (!model.ember || state.wifiEnabled) {
+    {
       const ssid=node('input');
       Object.assign(ssid,{type:'text',maxLength:32,placeholder:'Automatic',value:state.apSSID||''});
       ssid.setAttribute('aria-label','Wi-Fi access point name');
+      ssid.disabled = model.ember && !state.wifiEnabled;
+      ssid.className = 'access-point';
       ssid.oninput=()=>{state.apSSID=ssid.value.trim();};
       ssid.onchange=save;
       row.append(field('Wi-Fi access point name',ssid));
@@ -437,7 +537,7 @@ const boardSetup = (() => {
       if (selected==='Strobe') screen.append(node('p','notice','Preview softened. The LED pattern flashes at 5 Hz.'));
     }
     panel.append(screen,studio);
-    EmberPreview.mount(panel,state,selected,group);
+    EmberPreview.mount(panel,state,selected,group,power);
   }
 
   function render() {
@@ -481,7 +581,7 @@ const boardSetup = (() => {
       const role = Object.keys(roles).find(k=>state[k]===pin);
       label.className = role ? 'assigned' : '';
       label.style.gridColumn = model.left.includes(pin)?1:3;
-      label.title = (c6?[8,9,15]:[2,8,9]).includes(pin) ? 'Boot strap pin' : 'GPIO '+pin;
+      label.title = model.contract.straps[pin] || 'GPIO '+pin;
       label.append(String(pin).padStart(2,'0'),menu([['','Unused'],...Object.entries(roles).filter(
         ([k])=>model.allowed(k,pin))],role||'',value=>{
           if (role) delete state[role];
@@ -503,7 +603,7 @@ const boardSetup = (() => {
     const edit = document.createElement('button');
     edit.className = 'neo-btn neo-btn-cyan btn-small';
     edit.textContent = 'Edit pins & startup';
-    edit.onclick = ()=>{ tab.click(); panel.querySelector("details").open=true; panel.scrollIntoView({block:'nearest'}); };
+    edit.onclick = ()=>{ tab.click(); panel.querySelector("details.pins").open=true; panel.scrollIntoView({block:'nearest'}); };
     head.append(title,edit);
     wiring.append(head);
     const pins = document.createElement('div');
@@ -515,7 +615,7 @@ const boardSetup = (() => {
       item.setAttribute('aria-label','Edit '+label+' on GPIO '+data[role]);
       item.onclick = ()=>{
         tab.click();
-        panel.querySelector('details').open=true;
+        panel.querySelector('details.pins').open=true;
         const control = panel.querySelector('[aria-label="GPIO '+data[role]+'"]');
         control?.scrollIntoView({block:'center'});
         control?.focus({preventScroll:true});
@@ -542,9 +642,8 @@ const boardSetup = (() => {
     drawWiring();
     const error = check();
     info.classList.toggle('invalid',!!error);
-    const straps = (model.c6?[8,9,15]:[2,8,9]).filter(pin=>
-      Object.keys(model.roles).some(role=>state[role]===pin));
-    const caution = straps.length ? 'Boot strap GPIO '+straps.join(', ')+'. Check reset levels. ' : '';
+    const hazards = ModuleContracts.bootHazards(model.contract, state);
+    const caution = hazards.map(hazard => hazard.message + ' ').join('');
     const mode = model.ember && !state.portalEnabled || model.ember && !state.wifiEnabled
       ? 'Web UI off. Reflash over USB to restore it. '
       : state.audioReactive === false && state.startup==='Cymatic Cube'

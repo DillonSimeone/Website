@@ -29,7 +29,9 @@ struct File {
         return write(&value, 1);
     }
     size_t write(const uint8_t* bytes, size_t count) {
-        return data->write(bytes, shortWrite ? count / 2 : count);
+        const size_t written = data->write(bytes, shortWrite ? count / 2 : count);
+        virtualEsp::board.checkpoint("fs:chunk");
+        return written;
     }
     // Directory enumeration is outside the settings fixture.
     bool isDirectory() const { std::abort(); }

@@ -1,3 +1,4 @@
+#include <FieldTrace.h>
 #include "BleServer.h"
 #include "../core/StatusLed.h"
 
@@ -30,10 +31,10 @@ bool BleServer::begin(core::Engine* engine, Config* config, StatusLed* statusLed
         devName = "Haxel-" + devName;
     }
 
-    Serial.println("\n==============================================");
-    Serial.println("[System] BLUETOOTH LOW ENERGY (BLE) MODE ENABLED");
-    Serial.printf("[System] Advertising BLE Device Name: '%s'\n", devName.c_str());
-    Serial.println("==============================================\n");
+    C3_TRACE(Serial.println("\n=============================================="));
+    C3_TRACE(Serial.println("[System] BLUETOOTH LOW ENERGY (BLE) MODE ENABLED"));
+    C3_TRACE(Serial.printf("[System] Advertising BLE Device Name: '%s'\n", devName.c_str()));
+    C3_TRACE(Serial.println("==============================================\n"));
 
     if (!rxQueue_) {
         rxQueue_ = xQueueCreate(8, sizeof(BleRxPacket));
@@ -41,16 +42,16 @@ bool BleServer::begin(core::Engine* engine, Config* config, StatusLed* statusLed
 #if HAXEL_BLE_V4
     BTStatus initStatus = BLE.begin(devName);
     if (!initStatus) {
-        Serial.printf("[BLE] BLE.begin('%s') failed: %s\n", devName.c_str(), initStatus.toString());
+        C3_TRACE(Serial.printf("[BLE] BLE.begin('%s') failed: %s\n", devName.c_str(), initStatus.toString()));
         return false;
     }
     BTStatus mtuStatus = BLE.setMTU(512);
     if (!mtuStatus) {
-        Serial.printf("[BLE] BLE.setMTU(512) warning: %s\n", mtuStatus.toString());
+        C3_TRACE(Serial.printf("[BLE] BLE.setMTU(512) warning: %s\n", mtuStatus.toString()));
     }
     server_ = BLE.createServer();
     if (!server_) {
-        Serial.println("[BLE] BLE.createServer() failed");
+        C3_TRACE(Serial.println("[BLE] BLE.createServer() failed"));
         return false;
     }
     server_.onConnect([this](BLEServer, const BLEConnInfo&) {
@@ -62,7 +63,7 @@ bool BleServer::begin(core::Engine* engine, Config* config, StatusLed* statusLed
 
     BLEService svc = server_.createService(BLEUUID(HAXEL_SERVICE_UUID));
     if (!svc) {
-        Serial.println("[BLE] server.createService() failed");
+        C3_TRACE(Serial.println("[BLE] server.createService() failed"));
         return false;
     }
 
@@ -72,7 +73,7 @@ bool BleServer::begin(core::Engine* engine, Config* config, StatusLed* statusLed
         BLEPermission::None
     );
     if (!txChar_) {
-        Serial.println("[BLE] createCharacteristic(TX) failed");
+        C3_TRACE(Serial.println("[BLE] createCharacteristic(TX) failed"));
         return false;
     }
 
@@ -82,7 +83,7 @@ bool BleServer::begin(core::Engine* engine, Config* config, StatusLed* statusLed
         BLEPermission::WriteOpen
     );
     if (!rxChar_) {
-        Serial.println("[BLE] createCharacteristic(RX) failed");
+        C3_TRACE(Serial.println("[BLE] createCharacteristic(RX) failed"));
         return false;
     }
     rxChar_.onWrite([this](BLECharacteristic chr, const BLEConnInfo&) {
@@ -91,7 +92,7 @@ bool BleServer::begin(core::Engine* engine, Config* config, StatusLed* statusLed
 
     BTStatus srvStatus = server_.start();
     if (!srvStatus) {
-        Serial.printf("[BLE] server.start() failed: %s\n", srvStatus.toString());
+        C3_TRACE(Serial.printf("[BLE] server.start() failed: %s\n", srvStatus.toString()));
         return false;
     }
 
@@ -99,10 +100,10 @@ bool BleServer::begin(core::Engine* engine, Config* config, StatusLed* statusLed
     adv.addServiceUUID(BLEUUID(HAXEL_SERVICE_UUID));
     BTStatus advStatus = adv.start();
     if (!advStatus) {
-        Serial.printf("[BLE] adv.start() failed: %s\n", advStatus.toString());
+        C3_TRACE(Serial.printf("[BLE] adv.start() failed: %s\n", advStatus.toString()));
         return false;
     }
-    Serial.printf("[BLE] Server started & advertising as '%s'\n", BLE.getDeviceName().c_str());
+    C3_TRACE(Serial.printf("[BLE] Server started & advertising as '%s'\n", BLE.getDeviceName().c_str()));
 #else
     BLEDevice::init(devName.c_str());
     BLEDevice::setMTU(512);

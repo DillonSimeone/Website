@@ -1,3 +1,6 @@
+#include "../../../../00_SharedCode/StartupHealth/src/FieldTrace.h"
+#include <esp_timer.h>
+#include <C3BootReport.h>
 #include <Arduino.h>
 #include <WiFi.h>
 #include <I2sAudioInput.h>
@@ -18,7 +21,7 @@ static LeaderEngine engine;
 static bool ready = false;
 
 void setup() {
-    Serial.begin(115200);
+    C3_TRACE(Serial.begin(115200));
     delay(1000);
     pinMode(groundPin, OUTPUT);
     digitalWrite(groundPin, LOW);
@@ -32,7 +35,7 @@ void setup() {
     WiFi.mode(WIFI_AP_STA);
     setupWebUI(config, engine);
     if (esp_now_init() != ESP_OK || espNowPeer::addStationPeer(destination) != ESP_OK) {
-        Serial.println("ESP-NOW setup failed");
+        C3_TRACE(Serial.println("ESP-NOW setup failed"));
         return;
     }
     const i2sAudioInput::Config mic = {
@@ -41,11 +44,16 @@ void setup() {
     };
     ready = i2sAudioInput::begin(mic) == ESP_OK;
     if (!ready) {
-        Serial.println("I2S microphone setup failed");
+        C3_TRACE(Serial.println("I2S microphone setup failed"));
     }
 }
 
 void loop() {
+    static uint32_t packets = 0;
+    const uint32_t reportMs = millis();
+    if (c3Boot::due(reportMs)) {
+        c3Boot::report("wireless-leader", reportMs, packets, ready ? "ok" : "boot-failed");
+    }
     servicePortal(digitalRead(buttonPin) == HIGH, millis());
     if (!ready) {
         delay(100);
@@ -57,19 +65,21 @@ void loop() {
     if (result != ESP_OK || bytesRead > sizeof(samples)) {
         return;
     }
-    const uint32_t nowMs = millis();
+    const uint64_t nowMs = esp_timer_get_time() / 1000ULL;
     HapticMessage packet;
     if (!engine.process(samples, bytesRead / sizeof(samples[0]), nowMs, config, packet)) {
         return;
     }
-    esp_now_send(destination, reinterpret_cast<const uint8_t*>(&packet), sizeof(packet));
+    if (esp_now_send(destination, reinterpret_cast<const uint8_t*>(&packet), sizeof(packet)) == ESP_OK) {
+        ++packets;
+    }
     const uint8_t duty = packet.channels[0].intensity;
     ledcWrite(ledChannel, 255 - duty);
-    static uint32_t lastLogMs = 0;
+    static uint64_t lastLogMs = 0;
     if (nowMs - lastLogMs > 200) {
-        Serial.printf("MAD: %.1f | LP: %.1f | Duty: %d | Freq: %.1f Hz | Transient: %s\n",
+        C3_TRACE(Serial.printf("MAD: %.1f | LP: %.1f | Duty: %d | Freq: %.1f Hz | Transient: %s\n",
                       engine.currentMAD, engine.levelLP, duty, engine.currentFreq,
-                      engine.transient(nowMs) ? "YES" : "NO");
+                      engine.transient(nowMs) ? "YES" : "NO"));
         lastLogMs = nowMs;
     }
 }

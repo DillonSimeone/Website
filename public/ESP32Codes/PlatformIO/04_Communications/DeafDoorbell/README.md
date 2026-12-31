@@ -90,3 +90,15 @@ DeafDoorbell/
 3. **Pure Broadcast Alert Bursts:** Alerts are transmitted as a 4-packet broadcast burst (`FF:FF:FF:FF:FF:FF` spaced 12ms apart) so offline Followers never stall the ESP32-C3 Wi-Fi TX queue with 802.11 unicast MAC ACK retries.
 4. **0ms Haptic + Immediate Frame 0 LED Render:** Followers assert `MOTOR_PIN` immediately inside `onDataRecv()` and render Frame 0 on the very next `loop()` tick with phase-aligned patterns that start at 100% peak brightness.
 5. **Mid-Trigger Network Gate & Batched HTTP:** If chunk 1 of a chime crosses the threshold, HTTP processing is deferred for 6.4ms until the 3-chunk verification finishes and Packet 1 is on the air.
+
+The manual downloads [DoorbellProtocol.h](shared/DoorbellProtocol.h) directly from shared/. Serve web/ and shared/ as siblings. Replace old direct links to web/DoorbellProtocol.h. Both firmware roles include shared/DoorbellDebug.h after selecting their own debug policy. The leader embeds OtaUploadForm in its own update page.
+
+## Timing after long idle periods
+
+A short deadline checked with a signed 32-bit difference becomes ambiguous after about 24.86 days without polling. A follower waiting to pair can skip heartbeat checks for that long. A 32-bit millisecond clock also wraps every 49.71 days, so old duplicate entries or a recently ended show can look current again. Timestamp zero is a valid reading at boot and rollover.
+
+The follower now uses monotonic 64-bit milliseconds for heartbeats, duplicate expiration, the 200 ms continuation window and the repeater LED deadline. Alert and motor elapsed times remain bounded unsigned 32-bit differences. The wire protocol is unchanged.
+
+Run `node _tooling/test-modules.js doorbell-uptime` from ESP32Codes. This exercises production timing functions with virtual time. A prior field failure around day 30 has no confirmed root cause. The current campaign does not measure real packet loss, memory fragmentation, oscillator drift or watchdog behavior.
+
+C3 comparison against the previous versions showed +206 flash bytes and +104 static RAM bytes for the normal follower and +186 flash bytes and +104 static RAM bytes for the repeater. All five C3 environments passed budget checks. Check re-pairing, duplicate suppression, short repeat alerts and both outputs on actual devices before release.

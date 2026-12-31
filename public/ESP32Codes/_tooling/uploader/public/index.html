@@ -45,6 +45,14 @@
         </div>
         <div class="catalog-filters">
           <input type="search" id="project-search" aria-label="Search projects and tags" placeholder="Name or tags, e.g. motor ble">
+          <select id="project-stage" aria-label="Filter by lifecycle">
+            <option value="">All lifecycles</option>
+            <option value="maintained">Maintained</option>
+            <option value="experiment">Experiment</option>
+            <option value="diagnostic">Diagnostic</option>
+            <option value="reference">Reference</option>
+            <option value="archived">Archived</option>
+          </select>
           <select id="project-tag" aria-label="Filter by tag"></select>
         </div>
         <div class="project-list" id="project-list">
@@ -110,21 +118,68 @@
             <button class="neo-btn neo-btn-cyan action-large" id="btn-build-flash">FLASH</button>
           </div>
 
+          <details id="acceptance-panel" class="project-notes" hidden>
+            <summary>Device acceptance · SuperMini C3</summary>
+            <p id="acceptance-target"></p>
+            <p>Stop the monitor and select a USB port. Secure motors and lights. Opening serial can restart some boards. No flashing.</p>
+            <p>C3Bench, Haxel, Ember and WirelessHaptic leader report progress. Other C3 targets get fault diagnostics only. Check physical output separately.</p>
+            <div class="benchmark-actions">
+              <button id="acceptance-listen" data-mode="listen" data-count="1" title="Capture 18 seconds at 115200 baud. Press RESET once to inspect boot without an esptool probe.">Listen for boot</button>
+              <button data-mode="reset" data-count="1" title="Restart via esptool and verify C3, firmware variant, reset cause and live progress after a flash.">Reset &amp; test</button>
+              <button data-mode="reset" data-count="3" title="Repeat the reset test three times before promotion. Stop on the first unsuccessful boot.">Test 3 boots</button>
+              <button id="acceptance-cancel" hidden>Cancel</button>
+              <button id="acceptance-download" hidden>Download JSON</button>
+            </div>
+            <div id="acceptance-fixture" hidden>
+              <p>Watch GPIO 5 for red, green, blue, white, then off. Keep GPIO 3 quiet for the baseline. Phone and speaker tests play two short tones on the uploader PC.</p>
+              <div class="benchmark-actions">
+                <button data-mode="inspect" data-count="1" title="Check LED timing and quiet MAX4466 readings without playing audio.">LED &amp; mic baseline</button>
+                <button data-mode="phone" data-count="1" title="Place the vibrating phone near the mic. Verify two increases in sound level and quiet recovery.">Phone vibration</button>
+                <button data-mode="tones" data-count="1" title="With speakers connected, check for 700 and 1200 Hz responses in order.">Speaker tones</button>
+              </div>
+              <p>For guided voice testing, run Test-C3Bench.bat from ESP32Codes.</p>
+            </div>
+            <div id="acceptance-ember" hidden>
+              <p>Requires the offline one-pixel C3Bench pattern on Ember Audio. Watch for two green pulses on dim blue. The test restarts the C3 and plays two short signals.</p>
+              <button data-mode="ember-phone" data-count="1" title="Verify microphone activity and green LED driver output during both pulses and quiet recovery.">Test Ember response</button>
+            </div>
+            <p id="acceptance-status" role="status"></p>
+            <ol id="acceptance-cycles"></ol>
+          </details>
           <details id="benchmark-panel" class="project-notes" hidden>
-            <summary>Benchmark C3 firmware</summary>
+            <summary>Benchmark &amp; promotion readiness</summary>
             <p id="benchmark-target"></p>
-            <p>Checks flash and static RAM budgets. Uses the firmware defaults without staging Board Setup or touching the device.</p>
+            <p>Checks the final image against the app slot and static RAM against the target limit. Growth targets are advisory. No device connection required.</p>
             <div class="benchmark-actions">
               <button id="benchmark-run">Build &amp; measure</button>
+              <button id="benchmark-promote" title="Check this C3 build against a saved reference, budgets, board contracts, full regression, power cuts and applicable filesystem. No flashing.">Check readiness</button>
               <button id="benchmark-save" disabled>Save reference</button>
               <button id="benchmark-stop" hidden>Stop build</button>
             </div>
             <p role="status" id="benchmark-status"></p>
             <p role="status" id="benchmark-budget" hidden></p>
             <table id="benchmark-sizes" hidden>
-              <thead><tr><th>Bytes</th><th>Reference</th><th>Current</th><th>Change</th><th>Device free</th><th>Budget</th><th>Budget left</th></tr></thead>
+              <thead><tr><th>Bytes</th><th>Reference</th><th>Current</th><th>Change</th><th>Target limit</th><th>Free</th><th>Advisory</th></tr></thead>
               <tbody></tbody>
             </table>
+            <section id="promotion-report" hidden>
+              <h3>Promotion readiness</h3>
+              <strong id="promotion-decision" role="status"></strong>
+              <p id="promotion-identity"></p>
+              <table>
+                <thead><tr><th>Check</th><th>Result</th><th>Evidence</th></tr></thead>
+                <tbody id="promotion-gates"></tbody>
+              </table>
+              <p>Confirm only checks performed on this build. Rerun after edits. This report never flashes or promotes firmware.</p>
+              <div id="promotion-fixture" hidden>
+                <label>Attach C3Bench control from this rig <input id="promotion-import" type="file" accept=".json"></label>
+                <p id="promotion-import-status" role="status"></p>
+              </div>
+              <fieldset id="promotion-bench" aria-label="Operator hardware checks"></fieldset>
+              <button id="promotion-download">Download JSON report</button>
+              <button id="promotion-field" hidden>Build silent deployment image</button>
+              <p id="promotion-field-status" role="status"></p>
+            </section>
           </details>
           <details class="project-notes"><summary>Project notes &amp; dependencies</summary>
           <div class="library-section">
@@ -179,11 +234,16 @@
   <script src="profiles.js"></script>
   <script src="pattern-preview.js"></script>
   <script src="/api/ember/response.js"></script>
+  <script src="led-power.js"></script>
   <script src="preview.js"></script>
   <script src="board.js"></script>
   <script src="comparison.js"></script>
   <script src="regression.js"></script>
+  <script src="physical.js"></script>
+  <script src="readiness.js"></script>
+  <script src="promotion.js"></script>
   <script src="benchmark.js"></script>
+  <script src="acceptance.js"></script>
   <script src="script.js"></script>
 </body>
 

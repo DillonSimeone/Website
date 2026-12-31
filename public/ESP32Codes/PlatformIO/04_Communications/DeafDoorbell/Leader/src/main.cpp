@@ -1,3 +1,4 @@
+#include <FieldTrace.h>
 #include <Arduino.h>
 #include <esp_system.h>
 #include <esp_task_wdt.h>
@@ -6,6 +7,8 @@
 #include "EspNowManager.h"
 #include "AudioEngine.h"
 #include "WebPortal.h"
+#define DOORBELL_LEADER_BOOT
+#include "DoorbellReboot.h"
 
 // ============================================================
 //  DeafDoorbell - Leader Node (Firmware v3.2 Low-Latency)
@@ -43,10 +46,17 @@ void serviceBootButton(unsigned long now) {
     }
 }
 
+#if defined(CONFIG_IDF_TARGET_ESP32C3)
+#include <C3Startup.h>
+#endif
+
 void setup() {
+#if defined(CONFIG_IDF_TARGET_ESP32C3)
+    startupHealth::begin();
+#endif
     startLoopWatchdog();
-    Serial.begin(115200);
-    Serial.setTxTimeoutMs(0); // Never block loop() if running on a USB wall adapter
+    C3_TRACE(Serial.begin(115200));
+    C3_TRACE(Serial.setTxTimeoutMs(0)); // Never block loop() if running on a USB wall adapter
     delay(300);
 
     // Check previous reset reason for watchdog diagnostics
@@ -66,6 +76,10 @@ void setup() {
     loadPairedFollowers();
     alertSeqCounter = (esp_random() & 0x7FFFFFFFu) + 100u;
 
+    doorbellReboot::State saved{};
+    if (doorbellReboot::controller.begin(saved)) {
+        alertSeqCounter = saved.sequence;
+    }
     setupLED();
     setupAudio();
     setupNetworking();
@@ -101,6 +115,18 @@ void loop() {
 
     // 5. Service Captive Portal DNS, HTTP WebServer & OTA (skipped if mid-trigger)
     serviceNetworking(millis());
+    static bool portalBusy = true;
+    static uint32_t lastPortalMs = 0;
+    if (now - lastPortalMs >= 500) {
+        lastPortalMs = now;
+        portalBusy = WiFi.softAPgetStationNum() || Update.isRunning();
+    }
+    const bool busy = portalBusy || digitalRead(BOOT_PIN) == LOW || settingsSavePending ||
+        wifiRestartPending || nvsSaveFollowersPending || isAudioMidTrigger() ||
+        currentMAD >= threshold || uiTriggered || isLeaderAlertActive(now) || isPairingActive(now);
+    static uint32_t completedLoops = 0;
+    startupHealth::service(espNowReady && !nvsFault, ++completedLoops);
+    doorbellReboot::service(busy, espNowReady && !nvsFault, alertSeqCounter);
 
     // 6. Non-blocking diagnostic serial output (~4Hz, only when USB host is listening)
     static unsigned long lastLogTime = 0;

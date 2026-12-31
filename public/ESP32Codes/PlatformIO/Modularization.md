@@ -112,3 +112,56 @@ SignalForwarder originally failed to compile with its pinned Arduino core. Its c
 Both Ember filesystem images built at 131072 bytes each. WirelessHaptic leader and WebFastLed images built at 1441792 bytes each. These sizes are partition images. No device was flashed.
 
 See the [virtual boot fixture](../_tooling/tests/virtual-esp32/README.md) and [per-store version contract](00_SharedCode/StorageSchema/MODULE.md). Test startup and recovery with physical boards before promotion. A rejected primary file stops Haxel and Ember before their portals start. The existing format-on-mount-failure policy is separate from schema validation. Protect real data with backups before testing recovery or downgrades.
+
+## Power-loss recovery and readiness
+
+C3 release builds compared with the preceding schema candidates under identical project-local CLI conditions. The ignored .pio/phase10-original-* snapshots preserve edited sources. The flagship references are phase9-*-checked.json. The WirelessHaptic leader reference is phase9-esp32c3-final.json. All five builds passed budgets.
+
+| Environment | Flash bytes | Change | Static RAM bytes | Change | Filesystem image bytes |
+| --- | ---: | ---: | ---: | ---: | ---: |
+| Haxel c3BLU | 1196950 | +60 | 51692 | 0 | 524288 |
+| Haxel c3WIFI | 1603526 | +60 | 71276 | 0 | 524288 |
+| Ember esp32c3 | 1015566 | +892 | 59180 | 0 | 131072 |
+| Ember audio | 1012848 | +854 | 59172 | 0 | 131072 |
+| WirelessHaptic leader esp32c3 | 865132 | +442 | 41636 | 0 | 1441792 |
+
+The [fault campaigns](../_tooling/tests/virtual-esp32/README.md#power-cut-campaigns) covered 264 interruption points across 11 scenarios. Ember now commits active name and code together. WirelessHaptic commits a complete alternate bank before selecting it. The legacy files and namespace may contain stale data after a downgrade. Preserve backups and use firmware compatible with the current stores. Two banks consume extra NVS space. JSON serialization requires temporary heap on Ember.
+
+The [readiness workflow](../_tooling/uploader/README.md#promotion-readiness) was exercised through the uploader endpoint with Ember esp32c3 and its preceding measured baseline. The automatic gates passed. Hardware checks remain pending. No device was flashed or promoted.
+
+## SuperMini C3 boot acceptance
+
+Compared with the preceding power-loss recovery builds in the same C3 environments. Each build met its configured budget. Values are bytes. The reporter uses stack space in addition to static RAM. No portal assets changed.
+
+| Target | Flash | Delta | Static RAM | Delta |
+| --- | ---: | ---: | ---: | ---: |
+| Haxel c3BLU | 1197634 | +684 | 51732 | +40 |
+| Haxel c3WIFI | 1604216 | +690 | 71316 | +40 |
+| Ember esp32c3 | 1016206 | +640 | 59212 | +32 |
+| Ember audio | 1013496 | +648 | 59204 | +32 |
+| WirelessHaptic leader esp32c3 | 865748 | +616 | 41660 | +24 |
+
+The app descriptor digest matched the corresponding ELF for each measured image. The native reporter fixture feeds the production serial parser. HTTP tests exercise synthetic boards, cancellation, port exclusion and repeated boots. A separate pyserial loopback exercised the capture reader. The Ember esp32c3 uploader readiness run passed the automated gates including the 131072-byte LittleFS image and stopped at hardware checks pending.
+
+See [device acceptance](../_tooling/uploader/README.md#device-acceptance) for the reset procedure and [C3BootReport](00_SharedCode/C3BootReport/MODULE.md) for the wire contract. No USB board was available during this run. USB enumeration across resets, actual boot timing and physical outputs still need bench verification.
+
+## Ember Audio paired fixture run
+
+The offline single-pixel fixture used the same application binary as the Ember audio promotion worker and a different LittleFS image. Compared with the preceding audio baseline, flash was 1013956 bytes (+460) and static RAM was 59212 bytes (+8). C3Bench responded to both phone pulses. Ember's median green bytes were 0, 50, 0, 49 and 0 across quiet, first pulse, gap, second pulse and recovery. The initial detector set an unreachable threshold after a background spike. A fresh run with the upper-quartile baseline passed all 18 stimulus samples. No physical light measurement was made. See [fixture procedure](../_tooling/bench/README.md).
+
+## Exact source consolidation
+
+Compared to the immediate pre-consolidation builds in esp32c3, using isolated object trees and shared packages. Sizes in bytes.
+
+| Project | Flash before | Flash after | Static RAM before | Static RAM after |
+| --- | ---: | ---: | ---: | ---: |
+| audioSanityTest | 332498 | 332498 | 14544 | 14544 |
+| TFT_Rainbow | 291480 | 291480 | 14280 | 14280 |
+| ESP32NOW Sender | 696704 | 696712 | 37428 | 37436 |
+| ESP32NOW Sender_DOITESP32 | 696704 | 696712 | 37428 | 37436 |
+
+Removed the unused S3 pin map from the audio test and kept the display power constant local to TFT_Rainbow. Both sender environments now compile [one implementation](04_Communications/ESP32NOW/shared/MODULE.md). Initialization failure leaves the sender idle. Host tests cover sampling cadence, timer wrap and change threshold. No physical radio delivery, display wiring or audio input was verified in this comparison.
+
+The exact duplicate audit covers source files under src of at least 500 bytes. Zero matches does not establish that every remaining algorithm is unique.
+
+See [the follow-up overlap review](Overlap.md) for shared settings, networking, audio and radio changes and C3 measurements.

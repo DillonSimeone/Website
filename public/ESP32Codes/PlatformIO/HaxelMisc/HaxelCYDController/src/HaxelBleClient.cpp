@@ -203,7 +203,13 @@ void HaxelBleClient::pump() {
     if (!rxQueue_) return;
     BleRxMsg msg;
     while (xQueueReceive(rxQueue_, &msg, 0) == pdTRUE) {
-        handleIncomingJson(msg.data, msg.len);
+        // A queued state reply can outlive the disconnect callback.
+        if (connected_) {
+            handleIncomingJson(msg.data, msg.len);
+            if (!connected_) {
+                state_.valid = false;
+            }
+        }
     }
 }
 

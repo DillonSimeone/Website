@@ -7,7 +7,7 @@ let wasmModule = null;
 
 export async function getManifold() {
   if (Manifold) return Manifold;
-  const module = await import('https://unpkg.com/manifold-3d/manifold.js');
+  const module = await import('https://unpkg.com/manifold-3d@4.0.0/manifold.js');
   wasmModule = await module.default();
   wasmModule.setup();
   Manifold = wasmModule.Manifold;

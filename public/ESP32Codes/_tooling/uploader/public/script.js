@@ -86,6 +86,7 @@ function connectWS() {
         onEnvChanged();
       }
       portSelectEl.value = msg.port;
+      acceptancePanel.select(selectedProject, envSelectEl.value);
       targetResult.textContent = msg.port+' · '+msg.chip.toUpperCase().replace('ESP32','ESP32-').replace(/-$/,'')+
         (msg.matching.length ? ' detected' : ' · no matching target in this project');
       if (msg.inspectOnly || !msg.matching.includes(msg.env)) {
@@ -123,7 +124,17 @@ function connectWS() {
       updateProcessStatus(msg.stream, msg.active);
       if (msg.stream==='build' && !msg.active && flashRequested) {
         flashRequested=false;
-        if (msg.flashed) document.querySelector('[data-tab="monitor"]').click();
+        if (msg.flashed) {
+          const port = msg.flashedPort || portSelectEl.value;
+          if (currentTab === 'monitor') {
+            startMonitor(port);
+          } else {
+            const tab = document.querySelector('[data-tab="monitor"]');
+            tab.dataset.flashPort = port;
+            tab.click();
+            delete tab.dataset.flashPort;
+          }
+        }
       }
     }
   };
@@ -201,9 +212,6 @@ async function loadProjects(options = {}) {
     if (tags.includes(previousTag)) {
       projectTag.value = previousTag;
     }
-    for (const project of projects) {
-      if (project.name.endsWith('/Ember/firmware')) project.envs=project.envs.filter(e=>e!=='audio');
-    }
 
     if (selectedProject) {
       const updated = projects.find(p => p.path === selectedProject.path);
@@ -224,6 +232,8 @@ async function loadProjects(options = {}) {
 
 const projectSearch = document.getElementById('project-search');
 const projectTag = document.getElementById('project-tag');
+const projectStage = document.getElementById('project-stage');
+projectStage.addEventListener('change', renderProjects);
 projectSearch.addEventListener('input', renderProjects);
 projectTag.addEventListener('change', renderProjects);
 
@@ -255,8 +265,9 @@ function renderProjects() {
 
   const terms = projectSearch.value.toLowerCase().trim().split(/\s+/);
   const matches = projects.filter(project => {
-    const text = [project.title, ...project.tags, ...project.envs].join(' ').toLowerCase();
-    return (!projectTag.value || project.tags.includes(projectTag.value)) &&
+    const text = [project.title, project.lifecycle?.id, project.lifecycle?.stage, ...project.tags, ...project.envs].join(' ').toLowerCase();
+    return (!projectStage.value || project.lifecycle?.stage === projectStage.value) &&
+      (!projectTag.value || project.tags.includes(projectTag.value)) &&
       terms.every(term => text.includes(term));
   }).sort((a, b) => a.title.localeCompare(b.title));
   if (!matches.length) {
@@ -267,7 +278,7 @@ function renderProjects() {
   for (const project of matches) {
     const card = document.createElement('div');
     card.className = 'project-card';
-    card.title = project.name;
+    card.title = [project.name, project.lifecycle?.reason, project.lifecycle?.related].filter(Boolean).join(' · ');
     card.classList.toggle('active', selectedProject?.path === project.path);
     const displayName = project.title;
 
@@ -284,6 +295,8 @@ function renderProjects() {
     const boardLabel = BoardProfiles.board(project.path,"c6") || BoardProfiles.board(project.path,"c6WIFI") ? "Multi-board · USB scan" : project.board;
     card.innerHTML = `
       <h3>${escapeHtml(displayName)}</h3>
+      ${project.lifecycle ? '<small>' + escapeHtml(project.lifecycle.stage) +
+        (project.lifecycle.related ? ' · See ' + escapeHtml(project.lifecycle.related) : '') + '</small>' : ''}
       <p class="project-tags">${escapeHtml(project.tags.join(" "))}</p>
       <span class="board-tag">${escapeHtml(boardLabel)}</span>
       <p style="margin-top: 8px; opacity: 0.8; font-size: 0.8rem;">Envs: ${escapeHtml(envsDisplay)}</p>
@@ -314,7 +327,7 @@ function syncWorkspaceFromSelectedProject(preferredEnv, { refreshReadme = true }
     opt.value = env;
     const meta = selectedProject.envMeta && selectedProject.envMeta[env];
     opt.textContent = selectedProject.name.endsWith('/Ember/firmware') && meta?.chip
-      ? meta.chip.toUpperCase().replace('ESP32','ESP32-') : meta?.label || env;
+      ? meta.chip.toUpperCase().replace('ESP32','ESP32-') + (env === 'audio' ? ' · Audio' : '') : meta?.label || env;
     envSelectEl.appendChild(opt);
   });
   if (preferredEnv && (selectedProject.envs || []).includes(preferredEnv)) {
@@ -383,6 +396,7 @@ function renderLibraries() {
 const targetResult = document.getElementById('target-result');
 let detectedChip = '';
 
+portSelectEl.addEventListener('change', () => acceptancePanel.select(selectedProject, envSelectEl.value));
 portSelectEl.addEventListener('change',()=>{ detectedChip=''; targetResult.textContent=''; });
 function onEnvChanged() {
   targetResult.textContent='';
@@ -394,12 +408,13 @@ function onEnvChanged() {
 }
 
 function updateEnvFlags() {
+  acceptancePanel.select(selectedProject, envSelectEl.value);
   benchmarkPanel.select(selectedProject, envSelectEl.value);
   const transport=document.getElementById('transport');
   const variant=envSelectEl.value.replace(/(WIFI|BLU)$/,'');
   addEnvSelectEl.hidden=/\/(Ember|Haxel)\/firmware$/.test(selectedProject.name);
   transport.hidden=!selectedProject.name.endsWith('/Haxel/firmware') || !selectedProject.envs.includes(variant+'BLU');
-  envSelectEl.hidden=addEnvSelectEl.hidden || (selectedProject.envs||[]).length<2;
+  envSelectEl.hidden = selectedProject.name.endsWith('/Haxel/firmware') || (selectedProject.envs || []).length < 2;
   document.querySelector('[for="env-select"]').hidden=envSelectEl.hidden;
   if (!transport.hidden) {
     const mode=envSelectEl.value.slice(variant.length);
@@ -623,6 +638,7 @@ async function loadPorts() {
     if (currentVal && seenPorts.has(currentVal)) {
       portSelectEl.value = currentVal;
     }
+    acceptancePanel.select(selectedProject, envSelectEl.value);
   } catch (err) {
     console.error('Failed to load ports:', err);
   } finally {
@@ -635,7 +651,7 @@ async function loadPorts() {
 }
 
 // Start and Stop Serial Monitor WebSocket helper
-function startMonitor() {
+function startMonitor(port = portSelectEl.value) {
   if (ws && ws.readyState === WebSocket.OPEN) {
     document.getElementById('telemetry').hidden=true;
     logMonitorOutputEl.textContent = '[System] Connecting serial monitor...\n';
@@ -643,7 +659,7 @@ function startMonitor() {
       type: 'start-monitor',
       payload: {
         projectDir: selectedProject ? selectedProject.path : null,
-        port: portSelectEl.value,
+        port,
         baud: parseInt(baudSelectEl.value, 10)
       }
     }));
@@ -687,7 +703,7 @@ tabButtons.forEach(btn => {
       } else {
         consoleBuildEl.classList.remove('active');
         consoleMonitorEl.classList.add('active');
-        startMonitor();
+        startMonitor(btn.dataset.flashPort);
       }
     }
   });

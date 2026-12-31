@@ -1,3 +1,4 @@
+#include "../../StartupHealth/src/FieldTrace.h"
 #include "WifiPortalLite.h"
 
 namespace shared_wifi {
@@ -33,9 +34,9 @@ bool StaMonitor::connect(const StaConfig& cfg) {
         WiFi.setHostname(cfg.hostname);
     }
 
-    Serial.printf("Connecting to %s (%u attempts max)...\n", cfg.ssid, (unsigned)cfg.maxAttempts);
+    C3_TRACE(Serial.printf("Connecting to %s (%u attempts max)...\n", cfg.ssid, (unsigned)cfg.maxAttempts));
     for (uint8_t attempt = 1; attempt <= cfg.maxAttempts; attempt++) {
-        Serial.printf("Attempt %u...\n", (unsigned)attempt);
+        C3_TRACE(Serial.printf("Attempt %u...\n", (unsigned)attempt));
         WiFi.begin(cfg.ssid, cfg.pass ? cfg.pass : "");
         unsigned long start = millis();
         while (WiFi.status() != WL_CONNECTED && (millis() - start < cfg.attemptTimeoutMs)) {
@@ -43,27 +44,27 @@ bool StaMonitor::connect(const StaConfig& cfg) {
         }
         if (WiFi.status() == WL_CONNECTED) {
             wasConnected_ = true;
-            Serial.print("STA ");
-            Serial.println(WiFi.localIP());
+            C3_TRACE(Serial.print("STA "));
+            C3_TRACE(Serial.println(WiFi.localIP()));
             return true;
         }
         if (attempt == 1) {
             int n = WiFi.scanNetworks(false, false);
-            Serial.printf("WiFi scan: %d AP(s) found\n", n);
+            C3_TRACE(Serial.printf("WiFi scan: %d AP(s) found\n", n));
             bool targetSeen = false;
             for (int i = 0; i < n; i++) {
                 String s = WiFi.SSID(i);
-                Serial.printf("  [%d] %s (rssi=%d, ch=%d)\n",
-                              i + 1, s.c_str(), WiFi.RSSI(i), WiFi.channel(i));
+                C3_TRACE(Serial.printf("  [%d] %s (rssi=%d, ch=%d)\n",
+                              i + 1, s.c_str(), WiFi.RSSI(i), WiFi.channel(i)));
                 if (s == cfg.ssid) targetSeen = true;
             }
             if (!targetSeen) {
-                Serial.printf("Target SSID '%s' not seen in 2.4GHz scan.\n", cfg.ssid);
+                C3_TRACE(Serial.printf("Target SSID '%s' not seen in 2.4GHz scan.\n", cfg.ssid));
             }
             WiFi.scanDelete();
         }
     }
-    Serial.println("Connection failed. Falling back to AP mode.");
+    C3_TRACE(Serial.println("Connection failed. Falling back to AP mode."));
     return false;
 }
 
@@ -74,11 +75,11 @@ void StaMonitor::service(unsigned long now, const char* ssid, const char* hostna
     if (connected) {
         if (!wasConnected_) {
             wasConnected_ = true;
-            Serial.printf("[wifi] reconnected IP=%s\n", WiFi.localIP().toString().c_str());
+            C3_TRACE(Serial.printf("[wifi] reconnected IP=%s\n", WiFi.localIP().toString().c_str()));
             MDNS.end();
             if (hostname && hostname[0] != '\0' && MDNS.begin(hostname)) {
                 MDNS.addService("http", "tcp", 80);
-                Serial.printf("mDNS: %s.local\n", hostname);
+                C3_TRACE(Serial.printf("mDNS: %s.local\n", hostname));
             }
             ArduinoOTA.end();
             ArduinoOTA.begin();
@@ -89,13 +90,13 @@ void StaMonitor::service(unsigned long now, const char* ssid, const char* hostna
     if (wasConnected_) {
         wasConnected_ = false;
         lastRetryMs_ = now - kRetryIntervalMs;
-        Serial.printf("[wifi] link lost, will retry '%s' every %lus\n",
-                      ssid, (unsigned long)(kRetryIntervalMs / 1000));
+        C3_TRACE(Serial.printf("[wifi] link lost, will retry '%s' every %lus\n",
+                      ssid, (unsigned long)(kRetryIntervalMs / 1000)));
     }
 
     if ((uint32_t)(now - lastRetryMs_) >= kRetryIntervalMs) {
         lastRetryMs_ = now;
-        Serial.printf("[wifi] reconnecting to %s...\n", ssid);
+        C3_TRACE(Serial.printf("[wifi] reconnecting to %s...\n", ssid));
         WiFi.reconnect();
     }
 }

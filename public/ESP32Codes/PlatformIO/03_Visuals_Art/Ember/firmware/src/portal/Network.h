@@ -1,3 +1,4 @@
+#include <FieldTrace.h>
 #pragma once
 
 static bool mdnsHostnameTaken(const char* name) {
@@ -14,7 +15,7 @@ static void setupMDNS() {
         uint8_t mac4 = 0, mac5 = 0;
         getDeviceMacSuffix(mac4, mac5);
         snprintf(settings.hostname, sizeof(settings.hostname), "ember-%02x%02x", mac4, mac5);
-        Serial.printf("mDNS: ember.local taken, using %s.local\n", settings.hostname);
+        C3_TRACE(Serial.printf("mDNS: ember.local taken, using %s.local\n", settings.hostname));
         saveSettings();
     }
 
@@ -24,9 +25,9 @@ static void setupMDNS() {
 
     if (MDNS.begin(settings.hostname)) {
         MDNS.addService("http", "tcp", 80);
-        Serial.printf("mDNS: %s.local\n", settings.hostname);
+        C3_TRACE(Serial.printf("mDNS: %s.local\n", settings.hostname));
     } else {
-        Serial.printf("mDNS: failed to start for %s\n", settings.hostname);
+        C3_TRACE(Serial.printf("mDNS: failed to start for %s\n", settings.hostname));
     }
 
     ArduinoOTA.setHostname(settings.hostname);
@@ -131,7 +132,7 @@ static void handleCaptiveDnsPacket(AsyncUDPPacket& packet) {
 static bool bringUpAp(const char* ssid) {
     bool apOk = startSoftApOnce(ssid);
     if (!apOk) {
-        Serial.println("AP start failed, retrying");
+        C3_TRACE(Serial.println("AP start failed, retrying"));
         apOk = startSoftApOnce(ssid);
     }
     g_apIp = WiFi.softAPIP();
@@ -140,12 +141,12 @@ static bool bringUpAp(const char* ssid) {
     if (g_dnsStarted) {
         g_dnsUdp.onPacket(handleCaptiveDnsPacket);
     }
-    Serial.printf("AP up ssid=%s IP=%s ok=%d dns=%d ch=%d\n",
+    C3_TRACE(Serial.printf("AP up ssid=%s IP=%s ok=%d dns=%d ch=%d\n",
                   ssid,
                   g_apIp.toString().c_str(),
                   (int)apOk,
                   (int)g_dnsStarted,
-                  WiFi.channel());
+                  WiFi.channel()));
     return apOk;
 }
 

@@ -1,6 +1,6 @@
 # PlatformIO Web Uploader
 
-Browser UI for compiling, flashing, and serial-monitoring any PlatformIO project under `public/ESP32Codes`. For projects with a `data/` folder (LittleFS), a full flash runs **`upload` then `uploadfs`** so firmware and the captive-portal UI stay in sync.
+Browser UI for compiling, flashing and monitoring PlatformIO projects under `public/ESP32Codes`. A full flash includes LittleFS when required. On Ember C3 native USB with esptool 5+, the uploader writes firmware and filesystem in one connection.
 
 ## Board Setup
 
@@ -44,9 +44,9 @@ node start-wrapper.js
 | Project list | Scans `PlatformIO/` (+ MicroPython) for `platformio.ini` projects |
 | ENV dropdown | PlatformIO environments from that project's `platformio.ini`, with feature-flag labels when present (e.g. Haxel `c3WIFILED_MASTER — WiFi · LED · Audio · Mesh Master`) |
 | Port / Baud | Target serial port and monitor baud |
-| **FLASH** | `pio run -t upload` (and `-t uploadfs` when that env needs LittleFS — WiFi/Master portals; skipped for BLE and mesh Followers) |
-| **QUICK FLASH** | Reuses an existing `.pio/uploader/<env>/` binary when present |
-| Serial monitor tab | Live `pio device monitor`; paused during flash, auto-resumes after |
+| **FLASH** | Normally PlatformIO upload followed by uploadfs for filesystem profiles. Ember native USB uses the combined write described below. |
+| **QUICK FLASH** | Reuses fresh application artifacts and stages settings separately. |
+| Serial monitor tab | Pauses for flashing and retries the flashed port with RTS and DTR inactive. |
 | Kill | Stops the active build/monitor process |
 
 ### Haxel Command Mode (example)
@@ -132,6 +132,8 @@ The uploader and CLI reject comparisons across different environments, boards, p
 
 ## Board contracts v1
 
+The C3 board editor labels GPIO2, GPIO8 and GPIO9 with reset-level guidance. The shared validator rejects GPIO9 for a mic data source, mic ground or SEL-low role, including when loading an older setup. Reassign the indicated role before uploading. The validator cannot see physical pulldowns. Check [C3 startup and recovery](../../PlatformIO/Recovery.md) before wiring.
+
 public/contracts.js supplies the fields for the Ember and Haxel Wi-Fi profiles. Each descriptor has a stable setup key, type, label, units, default and editability. GPIO descriptors also declare direction and legal choices. Groups express required pins, all-or-none assignments, mutually exclusive sources and dependent roles.
 
 Update a field in the descriptor first. public/profiles.js maps the validated values to existing firmware wire keys. The browser and Node server independently construct the model. Never accept client-provided descriptors as authority. Keep transport selection in profiles.js and special controls in board.js. Current coverage includes GPIO, pixel count, brightness and cycle duration. The generated firmware headers cover the fields described below. Product-specific runtime configuration and portal rendering stay in the product.
@@ -162,17 +164,17 @@ A shared object cache reused Prototype 2's main.cpp.o for Prototype 3. Never sha
 
 ## Automated resource budgets
 
-Select **Benchmark C3 firmware** and **Build & measure** to check flash and static RAM with firmware defaults. Device free uses the limits reported by PlatformIO. Budget left uses the configured caps. A negative number shows the overrun in bytes. Saving a reference changes only the comparison baseline in this browser. A project can be over budget even when it fits the device.
+Select **Benchmark C3 firmware** and **Build & measure**. Flash and static RAM use PlatformIO linked sizes and limits. App slot compares the actual firmware.bin with the smaller of the reported flash limit and the smallest OTA slot (factory partition on non-OTA layouts). Use this row for update headroom. Runtime stacks, heap and DMA allocations need separate measurements.
 
-Edit _tooling/budgets.json using the exact directory relative to PlatformIO with forward slashes, then the environment name. Each override supplies both Flash and RAM in bytes. Caps cannot exceed the current build limits. Haxel and Ember C3 budgets reserve roughly 16 to 21 KiB of flash growth and 2 to 3 KiB of static RAM growth from the reference builds. Other environments use 95% of each reported limit. Review headroom deliberately when features grow. Static RAM excludes runtime heap and task stack allocations. Filesystem images have separate partition checks.
+Project thresholds in _tooling/budgets.json and the default percentage are advisory. Crossing either shows growth without blocking readiness or deployment. Saving a browser reference changes only the comparison baseline. The target limits and filesystem partition checks still apply.
 
-Normal firmware uploads report a warning in the build log when PlatformIO prints sizes. Budget checks never interrupt a flash. Cached Quick Flash and filesystem-only operations do not provide fresh application measurements. For a non-flashing promotion check, run the following from the firmware directory using its actual C3 environment name.
+During upload, size lines provide linked figures only. Cached and filesystem-only operations may have no new measurements. For a non-flashing check including the final application image, run this from the firmware directory with its C3 environment.
 
 ```powershell
 node ../../../../_tooling/benchmark.js esp32c3 --check-budget
 ```
 
-The example starts in Ember/firmware. An optional reference JSON path follows the environment. Standard output is the JSON report. Diagnostics go to standard error. With --check-budget the exit code is 2 for an overrun and 1 for build, configuration or comparison errors. Without the flag, overruns are advisory. The regression button also checks budget logic and Ember visual replay without compiling targets.
+The example starts in Ember/firmware. An optional reference JSON path follows the environment. Standard output is JSON. Diagnostics go to standard error. With --check-budget, exit 2 means a measured target or app partition overrun. Build, configuration and comparison errors return 1. The regression button tests this logic without compiling boards.
 
 ## Test affected
 
@@ -196,3 +198,99 @@ The migration fixtures run the real settings loaders and serializers with synthe
 The full suite now includes the [virtual ESP32 boot scenarios](../tests/virtual-esp32/README.md). Build WebFastLed esp32c3 once as well as Haxel c3BLU, both Ember C3 environments and the WirelessHaptic leader to install the local test headers. No tests install dependencies or flash hardware.
 
 New Haxel config.json and Ember settings.json setup images include schemaVersion 1. Named setups and transport JSON keep their existing contracts. Firmware accepts legacy settings and checks the marker before applying fields. If an unsupported primary file prevents the portal from starting, preserve the data and boot firmware compatible with its layout. Uploading a fresh filesystem can replace existing settings. See the [storage contract](../../PlatformIO/00_SharedCode/StorageSchema/MODULE.md).
+
+## Promotion readiness
+
+Select a C3 environment and expand **Benchmark & promotion readiness**. Before changing firmware, use **Build & measure** and **Save reference** on a known-good build. Keep the reference until the candidate has been reviewed. To check a candidate, click **Check readiness**. The build log shows progress and **Stop build** cancels the worker. No board or serial port is needed.
+
+The worker uses a fixed command and isolated .pio/promotion output. It checks generated contracts, the complete regression suite, power-cut evidence, the selected C3 firmware and target capacity including the final image. It builds a filesystem image for projects with a data directory or filesystem configuration. The input fingerprint covers the selected project, shared dependency digest and budgets, excluding build caches. The report records SHA-256 and byte size for each built image. The uploader never uses these images for Quick Flash.
+
+| Decision | What to do |
+| --- | --- |
+| Blocked | Inspect the failed rows and build log. A changed input, missing campaign, failed compile, filesystem error, incompatible reference or overrun blocks readiness. Rerun after correcting the cause. |
+| Reference required | Measure the preserved reference revision in this browser, then rerun the candidate. Do not substitute a new measurement of the candidate for a missing baseline. |
+| Hardware checks pending | Confirm the actual build on the bench, including reboot, I/O, communication and interrupted-save behavior. Tick only verified items. |
+| Ready for promotion | The automated checks passed, the saved reference was compatible and the operator recorded all hardware checks. Inspect the deltas and archive the report with the release decision. |
+
+**Download JSON report** exports the current snapshot, including failed checks, image hashes, per-campaign counts, baseline deltas and any operator confirmation times. Confirmations apply to this run only. Switching environments or starting a new measurement clears the displayed report. Rerun after edits. A ready result does not flash a device, change the official firmware, replace a reference or restrict routine development flashing.
+
+From a firmware directory, the following example runs the automated gates for Ember. Standard output contains JSON. Progress goes to standard error. Exit 0 means the automated checks passed, 2 means the report has blocked gates, and 1 means the worker could not complete. Browser reference comparison and manual checks are separate.
+
+```powershell
+node ../../../../_tooling/promotion.js esp32c3
+```
+
+For a focused non-flashing run from ESP32Codes, use `node _tooling/faults.js`. See [simulated faults](../tests/virtual-esp32/README.md#power-cut-campaigns). The readiness endpoint accepts a validated project and C3 environment only. It never accepts an executable, shell command, caller-supplied test list, confirmation or reference update.
+
+## Device acceptance
+
+Use a SuperMini C3 with an existing firmware, a data-capable USB cable, PlatformIO's pyserial and a working esptool. Secure any motors, lights and other attached loads first. A reset starts the installed firmware and can actuate outputs. Opening a serial connection can also reset some adapters.
+
+1. Select the project and exact C3 environment. Scan ports, explicitly choose the connected USB port and stop all serial monitors. Auto-detect is unavailable for acceptance.
+2. Open **Device acceptance**. **Listen for boot** opens a reader at 115200 baud for 18 seconds. Press RESET once. It sends no esptool probe and reports the chip as unverified. The ordinary monitor also highlights common startup faults and progress with [Boot] annotations.
+3. **Reset & test** uses the existing read-only esptool chip probe to enter the loader and restart the board. **Test 3 boots** repeats that procedure with a fresh capture each time. The runner stops before another reset on any failure or inconclusive cycle. These tests do not write flash, send application commands or interrupt power. Cancel closes the reader. Port enumeration or a running probe can take several seconds to finish.
+4. Save **Download JSON** with the run. Record physical observations separately, including wiring, supply, attached loads and firmware configuration. Rerun after changes. Switching selections clears the device panel. The acceptance report contains the selected port and parsed evidence. Raw serial output, USB serial numbers and MAC addresses are excluded. The ordinary monitor still displays raw output.
+5. **Check readiness** can run before or after acceptance in the same selection. A reset report with matching project, environment and exact embedded ELF digest joins the promotion JSON. A matching unsuccessful run blocks that decision until retested. A different ELF stays excluded. The serial gate is supplemental. Manual bench checks remain necessary and must apply to the candidate. A new build can have a different ELF even with similar source. Never substitute a promotion build for the normal flashing path.
+
+| Firmware | Environments | Measured activity | Verify on the bench |
+| --- | --- | --- | --- |
+| Haxel | c3WIFI, c3BLU | Engine ticks and fault state | Correct transport, safe idle, commanded motor output and stop |
+| Ember | esp32c3, audio | Render iterations and lockout state | Actual pixel output, portal, pattern and applicable microphone response |
+| WirelessHaptic leader | esp32c3 | ESP-NOW packets accepted for sending | Known sound input, receiver response and loss behavior |
+
+Each reset cycle needs a C3 probe, the requested firmware variant, a known healthy reset cause, at least three reports over two seconds, two counter advances and no detected faults. Repeated boot IDs between cycles, changing firmware, resets within a capture, panic, watchdog, brownout, storage or driver errors and four seconds of stalled progress or lost heartbeat fail the test. Reports are emitted during the first 40 seconds only. A silent port, old firmware or other C3 project cannot produce a pass. Check port ownership, USB CDC settings, boot timing and the selected build. If the probe changes the COM number, scan again and select the new port.
+
+A serial pass describes activity on the running firmware. The local image labels compare the reported digest with the app descriptor in .pio/uploader, .pio/uploader-uart and .pio/promotion. This comparison cannot authenticate a board or prove source freshness, filesystem contents, physical signals, radio delivery or cold power-loss recovery.
+
+The fixed POST /api/acceptance endpoint accepts projectDir, env, port, mode (listen or reset) and cycles (1, or 3 for reset). Only use the uploader on a trusted local machine. The regression suite exercises this endpoint with simulated devices and the native C++ reporter with a fake serial sink. It never opens a hardware port. For a focused run from the uploader directory use `node --test setup.test.js toolchains.test.js acceptance.test.js`.
+
+## C3Bench physical checks
+
+Select [C3Bench](../../PlatformIO/01_Starters_Tests/C3Bench/README.md) for the dedicated GPIO 5 WS2812 and direct-plug MAX4466 fixture (OUT on GPIO 3, GND on GPIO 4, VCC on 3V3). The firmware holds GPIO 4 low, so leave it dedicated to the microphone return. Use **LED & mic baseline** without sound, **Phone vibration** for a desktop-audio-triggered phone or **Speaker tones** for an acoustic frequency check. Playback happens on the uploader PC. The Windows batch runner also supports guided voice stimulus. Select the port explicitly and run only one reader. Use Download JSON to save the visual response and measurements.
+
+The fixture modes inspect, phone and tones use one cycle and the same acceptance lock. Only C3Bench esp32c3 can invoke them. The fixed Python worker accepts native Espressif USB and checks the versioned stream before sending BENCHLED. It never flashes or changes system volume. An ADC window count in a boot test proves scheduling even when every reading is clipped. Keep physical evidence separate from promotion and boot status. For a new target, verify its own hardware profile before adding controls.
+
+## Ember Audio hardware evidence
+
+See [Ember Audio on C3Bench](../bench/README.md) for dedicated fixture installation, testing, reporting and restoration. The Ember audio environment alone exposes Test Ember response. The fixed ember-phone mode restarts the selected native USB C3 and uses the PC's current playback device. No upload is performed by acceptance or readiness.
+
+Readiness can include the C3Bench control and Ember response together. A fixture control can also be attached from the batch runner's local JSON. Review port and timestamps. C3Bench proves the rig's behavior. Ember response requires the candidate ELF. Matching failures block the report and a pending Ember observation keeps hardware checks pending. A later run must earn its own visual confirmation. Other projects keep their existing readiness checks.
+
+## Project lifecycle
+
+From ESP32Codes run `node _tooling/new-firmware.js PulseMeter` for a new C3 experiment. Reload the catalog. Filter by stage or search a stable ID alongside capability tags. Hover a historical entry for its rationale. Archived paths remain selectable to preserve named setups. A stage describes maintenance intent. Chip detection cannot verify wiring or physical acceptance.
+
+Use `node _tooling/audit.js --check` to validate inventory changes. See the [developer guide](../../apotheosis/index.html) for a local rehearsal with historical measurements and the [handoff](../../PlatformIO/Apotheosis.md) for the actual workflow.
+
+### Intentional restarts
+
+The live diagnostics parser accepts HYGIENE_REBOOT only alongside a software reset. Startup faults and unexpected boot changes still fail acceptance. The regression suite checks the handoff policy. Use the separate [Jumperless fixture and bounded restart verifier](../jumperless/README.md) for physical cycles. The V5 USB ports belong to the matrix and are not native Espressif flash ports.
+
+## Startup policy regression prerequisite
+
+Install [Lean 4.22.0](https://github.com/leanprover/lean4/releases/tag/v4.22.0) for full regression, promotion and selections containing startup-health. Set LEAN to the executable path, extract the Windows release under %LOCALAPPDATA%\\Apotheosis, or put this version on PATH. Restart the uploader after changing its environment. The checker uses the standard library and the existing CXX or g++ compiler. It downloads nothing.
+
+Run `node _tooling/startup-policy.js` to diagnose a proof or generated file failure. See [StartupHealth](../../PlatformIO/00_SharedCode/StartupHealth/MODULE.md#verification) before regenerating. Readiness requires one successful proof result plus native fault injection and both replays. The browser simulator and temporary negative controls cannot substitute for a current generated header. Quick Flash and regular PlatformIO builds use the checked-in header.
+
+## Build a silent C3 application
+
+Restart the uploader after updating the server. Use the diagnostic image for development and device acceptance. Quick Flash builds a diagnostic image even after a field download.
+
+1. Preserve a compatible reference and run **Check readiness** for the intended project and C3 environment. Review the budget and regression evidence. Attach the required device evidence and only confirm observations made on that candidate. For startup-protected profiles, follow the [physical rollback and repair trials](../../PlatformIO/Recovery.md).
+2. When the decision is **Ready for promotion**, choose **Build silent deployment image**. The supported list in deployment.js covers 14 C3 profiles. Unsupported builds have no field button. Recheck readiness after restarting the server, changing inputs or checking another candidate.
+3. Save the downloaded application and the updated readiness JSON together. Compare the application's SHA-256 with fieldSha256. This is an application only. It excludes the bootloader, partition table and filesystem. The action neither flashes hardware nor promotes a release.
+4. Test the exact silent image on a spare before rollout. Check cold boot, normal operation, recovery, idle behavior and application log silence. Keep the previous working binary and compatible settings. A diagnostic ELF or a simulation cannot establish these results.
+
+The server rechecks the latest candidate, confirmations and source fingerprint. It builds under .pio/deployment with APOTHEOSIS_FIELD=1 and CORE_DEBUG_LEVEL=0 and checks the budget, package compatibility, distinct ELF identity and known telemetry markers. Application diagnostics including C3BootReport compile out. Serial data protocols stay functional. Boot ROM, bootloader, SDK panic and third-party output may still appear. Silence is a build property, never a persisted user setting.
+
+## Ember C3 native USB
+
+Restart the server and refresh the browser after changing uploader code. Select the board port explicitly. Both Ember C3 profiles on confirmed 303A:1001 native USB with esptool 5+ use USB reset for connection, verify the port and min_spiffs layout, and write bootloader, partitions, OTA initializer, application and LittleFS together. This replaces device settings. The final watchdog reset is deliberate and separate from software rejuvenation. The monitor retries the same port for a bounded interval. Re-select the port if Windows assigns a new number. A successful write alone does not establish boot or device acceptance. USB bridges and older tools retain their existing paths.
+
+## Ember preview power
+
+The main preview and Current, Average and Max share the same brightness-scaled channels. Thumbnail animations do not contribute. Expand the 5 V line to set current per full channel and idle current per pixel for this tab. Calibration never enters firmware settings. The default of 12 mA per channel is an assumption based on the [WS2812B-V5/W test current](https://www.world-semi.com/web/userfiles/productfile/WS2812B_V5WDatasheet_V6.1_EN.pdf). Idle defaults to zero until calibrated. Excludes controller, conversion loss and cable drop.
+
+Each frame uses up to 1,200 pixels per line. Match PixelOutput.h by summing the rounded linear RGB bytes before canvas glow, computing the 9,000-count limiter when enabled, and shifting each channel product right by eight bits. Multiply the packed sum by the channel mA divided by 255, add idle mA per pixel, multiply by output lines, then convert to amps and multiply by 5 for watts. Average is per sampled frame. Max is the highest observed frame. A new preview, source or calibration resets history. Pausing freezes it. Use a meter for actual consumption. Preview audio and patterns approximate the device.
+
+Hover a toggle or focus its help button to reach the [Ember simulator](https://dillonsimeone.com/Projects/Ember/index.html#simulator). Turning off Wi-Fi disables the access point field and clears Local control selection while retaining entered values in the browser.

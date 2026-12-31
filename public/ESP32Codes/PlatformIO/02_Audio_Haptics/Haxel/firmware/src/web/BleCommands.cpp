@@ -1,3 +1,4 @@
+#include <FieldTrace.h>
 #include "BleServer.h"
 #include "StateApi.h"
 #include "../hal/PinSanity.h"
@@ -14,13 +15,13 @@ void BleServer::processWrite_(const char* data, size_t len) {
     DeserializationError err = deserializeJson(doc, data, len);
     if (err) {
         log_e("BLE JSON parse error: %s", err.c_str());
-        Serial.printf("[CTRL] BLE JSON parse error: %s\n", err.c_str());
+        C3_TRACE(Serial.printf("[CTRL] BLE JSON parse error: %s\n", err.c_str()));
         return;
     }
 
     const char* type = doc["type"] | "";
     if (strcmp(type, "sync-request") == 0) {
-        Serial.println("[CTRL] BLE sync requested (config + state)");
+        C3_TRACE(Serial.println("[CTRL] BLE sync requested (config + state)"));
         configSyncPending_ = true;
         stateSyncPending_ = true;
         binsSyncPending_ = true;
@@ -31,7 +32,7 @@ void BleServer::processWrite_(const char* data, size_t len) {
         configWriteNeedsReboot_ = false;
         pendingKnobCount_ = 0;
         pendingKnobsUpdated_ = false;
-        Serial.println("[CTRL] BLE config upload started");
+        C3_TRACE(Serial.println("[CTRL] BLE config upload started"));
         return;
     } else if (strcmp(type, "config-complete") == 0) {
         if (configWriteInProgress_) {
@@ -43,7 +44,7 @@ void BleServer::processWrite_(const char* data, size_t len) {
             }
             config_->setFirstRunComplete();
             config_->save();
-            Serial.println("[CTRL] BLE config upload complete");
+            C3_TRACE(Serial.println("[CTRL] BLE config upload complete"));
             if (configWriteNeedsReboot_) {
                 requestDeferredReboot(300);
 
@@ -72,10 +73,10 @@ void BleServer::processWrite_(const char* data, size_t len) {
         const char* id = doc["id"] | "";
         String delErr;
         if (!deleteCustomPattern(id, delErr, engine_)) {
-            Serial.printf("[CTRL] BLE custom-pattern-delete failed: %s\n", delErr.c_str());
+            C3_TRACE(Serial.printf("[CTRL] BLE custom-pattern-delete failed: %s\n", delErr.c_str()));
         }
     } else {
-        Serial.printf("[CTRL] BLE unknown type '%s'\n", type);
+        C3_TRACE(Serial.printf("[CTRL] BLE unknown type '%s'\n", type));
     }
 }
 
@@ -128,7 +129,7 @@ void BleServer::applyConfigSection_(JsonDocument& doc) {
     } else if (doc["data"].is<JsonObjectConst>()) {
         patch[section] = doc["data"];
     } else {
-        Serial.printf("[CTRL] BLE config section '%s' rejected: bad data\n", section);
+        C3_TRACE(Serial.printf("[CTRL] BLE config section '%s' rejected: bad data\n", section));
         return;
     }
 
@@ -138,7 +139,7 @@ void BleServer::applyConfigSection_(JsonDocument& doc) {
     if (configPatchNeedsReboot(patchConst)) {
         configWriteNeedsReboot_ = true;
     }
-    Serial.printf("[CTRL] BLE config section '%s' applied\n", section);
+    C3_TRACE(Serial.printf("[CTRL] BLE config section '%s' applied\n", section));
 }
 
 void BleServer::acceptPattern_(JsonDocument& doc) {
@@ -151,7 +152,7 @@ void BleServer::acceptPattern_(JsonDocument& doc) {
                                        doc["code"].as<const char*>(),
                                        doc["seq"] | 0, doc["total"] | 1);
     if (result == UploadResult::Rejected) {
-        Serial.println("[CTRL] BLE custom-pattern rejected");
+        C3_TRACE(Serial.println("[CTRL] BLE custom-pattern rejected"));
         return;
     }
     if (result == UploadResult::Pending) {
@@ -159,7 +160,7 @@ void BleServer::acceptPattern_(JsonDocument& doc) {
     }
     String upsertErr;
     if (!upsertCustomPattern(upload_.id(), upload_.name(), upload_.code(), upsertErr, engine_)) {
-        Serial.printf("[CTRL] BLE custom-pattern failed: %s\n", upsertErr.c_str());
+        C3_TRACE(Serial.printf("[CTRL] BLE custom-pattern failed: %s\n", upsertErr.c_str()));
     } else if (engine_) {
         // Activate the pattern we just uploaded (studio draft or saved custom_*).
         core::StagedState s;
@@ -170,7 +171,7 @@ void BleServer::acceptPattern_(JsonDocument& doc) {
             s.on = true;
             engine_->stageState(s);
             core::markRuntimeDirty(s);
-            Serial.printf("[CTRL] BLE auto-selected pattern '%s'\n", upload_.id());
+            C3_TRACE(Serial.printf("[CTRL] BLE auto-selected pattern '%s'\n", upload_.id()));
         }
     }
     upload_.reset();

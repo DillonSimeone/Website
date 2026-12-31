@@ -64,4 +64,12 @@ The host expands mono PCM16 into aligned I2S slots at 16 kHz. Each 256-sample bl
 
 Packed streams use brightness 255 with the firmware power cap enabled. Sun counts only nonzero value channels as lit. visual-reference.json pins the PCM SHA-256, frame and lit counts and SHA-256 of the lowercase hex pixel triples in successive groups of ten frames. A mismatch identifies the mode and start of the 160 ms window. The original and extracted processing and rendering loops produced identical host bytes for all 1,317 frames. Keep the FFT version, compiler and floating-point settings consistent when investigating byte differences.
 
-For another recording, use `node _tooling/replay/visual.js input.wav new-visual.json --save` once. Creation is exclusive. Omit --save to verify. Do not replace the checked-in reference to silence a mismatch. The test skips real ADC/I2S capture, gate timing, FastLED HSV conversion, actual task timing, RMT output and physical brightness. Verify colors, silence, onset response and power behavior on the bench.
+For another recording, use `node _tooling/replay/visual.js input.wav new-visual.json --save` once. Creation is exclusive. Omit --save to verify. Do not replace the checked-in reference to silence a mismatch.
+
+## Five-panel Bass Sun probe
+
+Build Ember esp32c3 first to install its pinned FastLED 3.6.0 source. Visual replay also runs 1,200 synthetic snapshots through a separate 320-pixel fixture. The historical Sun reference remains HSV. The probe compiles the installed scalar rainbow routine and portable scaling helpers in a temporary directory. It checks the production frame, packed GRB, brightness and power limits, all five panels, radial symmetry and every bit from the RMT translator during a 96-symbol fill and 48-symbol refills. A deliberate green byte change checks the diagnostic counter.
+
+The probe injects spectral peaks and MAD directly. It skips the physical microphone, ADC timing, Wi-Fi latency and electrical output. See [Ember diagnostics](../../PlatformIO/03_Visuals_Art/Ember/firmware/README.md#five-panel-bass-sun-diagnostics) for a device comparison.
+
+The C3 fixture also checks SPI2 DMA encoding and reset padding. A separate 1,500-frame high-gain probe compares five panels and brightness limits using synthetic snapshots. Neither probe simulates radio contention, analog sampling or the physical LED waveform.

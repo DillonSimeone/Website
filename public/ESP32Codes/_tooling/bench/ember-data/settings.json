@@ -1,0 +1,16 @@
+{
+  "schemaVersion": 1,
+  "pin": 5,
+  "count": 1,
+  "brightness": 64,
+  "powerCap": true,
+  "autoCycle": false,
+  "micSrc": 2,
+  "micADC": 3,
+  "micGnd": 4,
+  "micGain": 1.5,
+  "micSmooth": 0.2,
+  "gateEn": false,
+  "wifiEnabled": false,
+  "portalEnabled": false
+}

@@ -13,6 +13,9 @@
 #include "portal/OtaRoutes.h"
 
 static void startPortal() {
+#if defined(CONFIG_IDF_TARGET_ESP32C3)
+    server.addHandler(new rejuvenation::Observer());
+#endif
     ws.onEvent(onWsEvent);
     server.addHandler(&ws);
     registerPortalPages();

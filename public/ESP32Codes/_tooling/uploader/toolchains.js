@@ -28,10 +28,19 @@ function chipName(output) {
   return m ? 'esp32'+(m[1]||'').toLowerCase() : '';
 }
 
-function identify(tool, port, env) {
+function usbEntry(tool, hwid) {
+  return tool.major >= 5 && /\b303a:1001\b/i.test(hwid || '')
+    ? ['--before', 'usb-reset', '--connect-attempts', '4'] : [];
+}
+
+function identify(tool, port, env, bench = false, hwid = '') {
   if (!tool) throw Error('No working esptool found. Install esptool to identify the board.');
   // esptool uses its ROM loader here. No firmware or filesystem write.
-  const args = [...tool.baseArgs,'--port',port,'--no-stub',tool.major>=5?'read-mac':'read_mac'];
+  // C3Bench native USB can stay in the loader after an RTS reset. On v5 use
+  // a C3-only transient stub and its explicit reset. Other targets retain ROM-only probing.
+  const reset = bench && tool.major >= 5 ? ['--chip', 'esp32c3', '--after', 'watchdog-reset'] : ['--no-stub'];
+  const args = [...tool.baseArgs, '--port', port, ...usbEntry(tool, hwid), ...reset,
+    tool.major >= 5 ? 'read-mac' : 'read_mac'];
   return new Promise((resolve,reject)=>{
     execFile(tool.cmd,args,{env,timeout:15000,windowsHide:true},(err,out,stderr)=>{
       const chip = chipName(out+'\n'+stderr);
@@ -103,4 +112,4 @@ async function prepare(core, meta, env, log) {
     }
   }
 }
-module.exports = {target,chipName,identify,packageDir,prepare};
+module.exports = {target,chipName,identify,packageDir,prepare,usbEntry};

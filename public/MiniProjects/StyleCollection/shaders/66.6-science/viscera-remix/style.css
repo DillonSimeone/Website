@@ -1,0 +1,141 @@
+* {
+  box-sizing: border-box;
+}
+
+html,
+body {
+  margin: 0;
+  width: 100%;
+  height: 100%;
+  overflow: hidden;
+  background: #070204;
+  color: #f8fafc;
+  font-family: system-ui, -apple-system, "Segoe UI", sans-serif;
+}
+
+#gl-canvas {
+  position: fixed;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  display: block;
+  cursor: grab;
+  touch-action: none;
+}
+
+#gl-canvas:active {
+  cursor: grabbing;
+}
+
+.hero-caption {
+  position: fixed;
+  top: 20px;
+  right: 24px;
+  text-align: right;
+  pointer-events: none;
+  z-index: 10;
+  max-width: 340px;
+  text-shadow: 0 2px 14px rgba(0, 0, 0, 0.9);
+}
+
+.caption-kicker {
+  display: inline-block;
+  font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
+  font-size: 0.7rem;
+  letter-spacing: 0.14em;
+  color: #ff6b81;
+  margin-bottom: 4px;
+}
+
+.hero-caption h1 {
+  margin: 0 0 4px;
+  font-size: 1.25rem;
+  font-weight: 700;
+  letter-spacing: -0.02em;
+}
+
+.hero-caption p {
+  margin: 0;
+  font-size: 0.8rem;
+  color: rgba(241, 226, 230, 0.75);
+}
+
+.control-stack {
+  position: fixed;
+  bottom: 20px;
+  left: 20px;
+  z-index: 20;
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 8px;
+}
+
+.mode-bar {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+  padding: 5px;
+  border-radius: 999px;
+  background: rgba(14, 8, 12, 0.8);
+  border: 1px solid rgba(255, 110, 130, 0.22);
+  backdrop-filter: blur(12px);
+}
+
+.mode-btn,
+.pal-btn {
+  appearance: none;
+  border: 1px solid transparent;
+  background: transparent;
+  color: rgba(235, 224, 228, 0.8);
+  font-size: 0.74rem;
+  font-weight: 600;
+  padding: 6px 13px;
+  border-radius: 999px;
+  cursor: pointer;
+  transition: background 0.2s ease, color 0.2s ease, border-color 0.2s ease;
+}
+
+.mode-btn:hover,
+.pal-btn:hover {
+  color: #fff;
+  background: rgba(255, 255, 255, 0.08);
+}
+
+.mode-btn.active {
+  color: #160408;
+  background: linear-gradient(120deg, #ff3355, #ff8566);
+  border-color: rgba(255, 255, 255, 0.35);
+}
+
+.pal-btn.active {
+  color: #0b0d12;
+  background: #f8fafc;
+}
+
+body.css-fallback #gl-canvas {
+  opacity: 0;
+}
+
+body.css-fallback {
+  background:
+    radial-gradient(circle at 38% 45%, #ff1e42 0%, #7a091f 28%, #1e0308 62%, #070204 100%);
+}
+
+@media (max-width: 700px) {
+  .hero-caption {
+    display: none;
+  }
+
+  .control-stack {
+    bottom: 14px;
+    left: 14px;
+    right: 14px;
+  }
+
+  .mode-btn,
+  .pal-btn {
+    padding: 5px 10px;
+    font-size: 0.68rem;
+  }
+}

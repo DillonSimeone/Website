@@ -187,6 +187,10 @@ public:
     }
 
 
+    void resetVariables() {
+        vars.clear();
+    }
+
     void run(const String& code, int index, int pixelCount, float time) {
         // Reset state
         h = 0;

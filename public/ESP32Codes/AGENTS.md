@@ -62,3 +62,38 @@ PlatformIO projects live under `PlatformIO/` (see `PlatformIO/AGENTS.md`), Micro
 - Use _tooling/tests/virtual-esp32 for new deterministic boot scenarios. Keep virtual APIs off production include paths. See its README for reset semantics and fixture boundaries. Run both Ember variants and Haxel boot tests after startup changes.
 - Use PlatformIO/00_SharedCode/StorageSchema for persistent JSON settings and Preferences. Preserve unversioned inputs. Explicitly reject unsupported layouts before writing. Test a fresh boot, a legacy load, save and reboot, and a newer schema that must remain untouched. Update the uploader encoder alongside firmware settings changes. Keep wire payloads and storage versions independent.
 - Run node _tooling/audit.js before shared edits. A StorageSchema change currently affects 18 C3 environments. Use the live consumers list for the actual build matrix.
+
+## Fault campaigns and promotion
+
+- Run node _tooling/faults.js for storage changes and node _tooling/regression.js before promotion. Keep the required cases in _tooling/faults.js synchronized with the production write paths. Model every publication boundary and verify both pre-commit and post-commit recovery.
+- Use Check readiness in the uploader for each affected C3 environment. See _tooling/uploader/README.md. Preserve the reference, review budgets and deltas, and archive the JSON decision. Automated checks never establish physical recovery. Never mark hardware confirmations on the user's behalf.
+- Keep .pio/promotion isolated. The endpoint runs only the fixed worker, with the validated project and environment. Do not accept browser commands or use readiness binaries for flashing.
+
+## SuperMini C3 device acceptance
+- Use the uploader Device acceptance panel on an explicitly selected, already-programmed USB board. Only reset a board when authorized and its connected loads are safe. Never infer the target from COM1 or auto-select a port for a test. Do not flash to run acceptance.
+- Preserve separation between passive listening, esptool resets, build readiness and physical observations. Record variant, ELF digest, boot count and observations. Keep raw serial logs and board identifiers out of fixtures. Never turn a simulated result into a bench confirmation.
+- See _tooling/uploader/README.md and PlatformIO/00_SharedCode/C3BootReport/MODULE.md. Update the profile map, parser, native contract fixture, dependencies and regression tests together. Run node _tooling/regression.js and the affected C3 builds. Include uploader/acceptance.test.js in focused Node tests.
+
+## C3Bench fixture
+- See PlatformIO/01_Starters_Tests/C3Bench/README.md and Test-C3Bench.bat. Use a dedicated, explicitly selected native USB C3. C3Bench uses GPIO 5 for the WS2812 and a direct-plug MAX4466 with OUT on GPIO 3, GND on GPIO 4 driven low and VCC on 3V3. Reserve GPIO 4 for this return on this fixture only. Do not assume every attached board is a fixture. Do not run another reader during a guided check.
+- Keep LED command timing, visual confirmation, boot progress and analog response distinct. A rail or flat signal fails before audio playback. Phone vibration uses levels, speaker mode checks frequencies. The physical suite runs only on request. Host regression uses synthetic signals and never plays sounds or opens ports.
+
+## Ember Audio on C3Bench
+- See _tooling/bench/README.md. The commissioning command overwrites the dedicated fixture app and LittleFS. Confirm the port and explicit authorization. Keep ember-data out of the normal firmware data directory. Reinstall normal LittleFS to exit offline mode.
+- Pair the C3Bench control with Ember on the same port within an hour. Keep the firmware ELF, test filesystem and visible-light evidence distinct. A driver success cannot certify a visible pulse. Never transfer a visual result between runs. Keep the ordinary promotion worker non-flashing.
+
+## Roadmap and comparison page
+- Read [Apotheosis handoff](PlatformIO/Apotheosis.md) for starter, archive, release and measurement instructions. Use node _tooling/new-firmware.js ProjectName for flat C3 experiments. Keep stable IDs in PlatformIO/lifecycle.json and validate with node _tooling/audit.js --check. Preserve archived paths. Regenerate the public snapshot with node _tooling/apotheosis.js and check it with --check. Keep hardware release claims independent of roadmap completion.
+
+- For cross-project cleanup read [the overlap review](PlatformIO/Overlap.md), run node _tooling/overlap.js and inspect the dependency index. Keep module headers distinct from local filenames. Recheck both flagship transports, serialized keys and storage fault campaigns after shared edits.
+- Keep the chamber timeline tied to the reviewed public regression summary. After updating the guide run node _tooling/check-chamber.js and node _tooling/apotheosis.js --check. Do not export raw logs.
+
+## Long uptime
+
+- For each maintained lifecycle entry, exercise production behavior in a long-uptime host fixture. Register it in _tooling/test-modules.js and _tooling/affected.js. The maintained coverage test rejects missing mappings. See _tooling/tests/soak/README.md.
+- Check missed events, exact timeout edges, idle periods beyond a full 32-bit wrap, stale queues, fresh input and recovery. Keep clock acceleration separate from real heap and RF measurements. Keep private serial traces out of snapshots and version control.
+
+## Rejuvenation and Jumperless
+
+- Read PlatformIO/00_SharedCode/Rejuvenation/MODULE.md before changing any maintenance gate. Check current consumers via audit. Never suppress fault classification or treat simulated RTC handoffs as hardware restarts.
+- The bare-board Jumperless fixture is separate from the LED and MAX4466 C3Bench. Read _tooling/jumperless/README.md. Use USB interface metadata, check existing nets and measure rails relative to the C3 ground. Keep UART TX disconnected when ground offset is outside margins. Never drive row 3, erase the matrix, or treat an empty ROM banner as authorization to flash.

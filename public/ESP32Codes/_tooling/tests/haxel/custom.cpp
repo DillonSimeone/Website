@@ -1,3 +1,4 @@
+#include <FaultCampaign.h>
 #include <Arduino.h>
 #include "patterns/PatternStorage.cpp"
 
@@ -8,6 +9,20 @@ int main() {
     LittleFS.files[path] = R"([{"id":"fixture","name":"Test","code":"0.5"}])";
     loadCustomPatterns(registry);
     assert(registry.find("fixture"));
+    virtualEsp::campaign("haxel-patterns", "fs:published", [path] {
+        LittleFS = {};
+        LittleFS.files[path] = "[]";
+    }, [&registry] {
+        saveCustomPatterns(registry);
+    }, [path](bool published) {
+        virtualEsp::board.reset(ESP_RST_POWERON);
+        JsonDocument record;
+        if (deserializeJson(record, LittleFS.files.at(path).c_str())) {
+            return false;
+        }
+        return published ? record["patterns"][0]["id"] == "fixture" && record["patterns"][0]["code"] == "0.5" :
+            record.is<JsonArray>() && !record.size();
+    });
     saveCustomPatterns(registry);
     JsonDocument saved;
     assert(!deserializeJson(saved, LittleFS.files.at(path).c_str()));

@@ -10,6 +10,86 @@ const ember = path.resolve(__dirname,'../../PlatformIO/03_Visuals_Art/Ember/firm
 const haxel = path.resolve(__dirname,'../../PlatformIO/02_Audio_Haptics/Haxel/firmware');
 const read = dir => parsePlatformioIni(fs.readFileSync(path.join(dir,'platformio.ini'),'utf8'),dir).envMeta;
 
+test('native Ember final write uses watchdog reset only on the confirmed C3 port', t => {
+  const usb = require('./ember-usb');
+  const { buildEsptoolFlashArgs } = require('./server');
+  const found = { port: 'COM-test', chip: 'esp32c3', hwid: 'USB VID:PID=303A:1001 SER=test' };
+  const tool = { baseArgs: [], major: 5 };
+  const session = usb.plan(ember, 'esp32c3', found, tool, 10);
+  assert.ok(session && usb.plan(ember, 'audio', found, tool, 10));
+  assert.equal(usb.plan(ember, 'c6', found, tool, 10), null);
+  assert.equal(usb.plan(haxel, 'c3WIFI', found, tool, 10), null);
+  assert.equal(usb.plan(ember, 'audio', found, { major: 4 }, 10), null);
+  assert.equal(usb.plan(ember, 'audio', { ...found, hwid: 'USB CP2102' }, tool, 10), null);
+  assert.equal(usb.plan(ember, 'audio', { ...found, chip: 'esp32c6' }, tool, 10), null);
+  usb.verifyPort(session, [found]);
+  assert.throws(() => usb.verifyPort(session, [{ ...found, port: 'COM-other' }]), /changed/);
+  assert.throws(() => usb.verifyPort(session, [{ ...found, hwid: 'other' }]), /changed/);
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'ember-fs-'));
+  t.after(() => fs.rmSync(dir, { recursive: true, force: true }));
+  const table = Buffer.alloc(32);
+  table.writeUInt16LE(0x50aa);
+  table[2] = 1;
+  table[3] = 0x82;
+  table.writeUInt32LE(0x3d0000, 4);
+  table.writeUInt32LE(0x20000, 8);
+  const partitions = path.join(dir, 'partitions.bin');
+  fs.writeFileSync(partitions, table);
+  const bin = path.join(dir, 'littlefs.bin');
+  fs.writeFileSync(bin, Buffer.alloc(0x20000));
+  const image = usb.finalImage(dir, table);
+  const args = buildEsptoolFlashArgs(session.tool, found.chip, found.port, [image]);
+  assert.deepEqual(tools.usbEntry(tool, found.hwid), ['--before', 'usb-reset', '--connect-attempts', '4']);
+  assert.deepEqual(tools.usbEntry({ major: 4 }, found.hwid), []);
+  assert.deepEqual(tools.usbEntry(tool, 'USB CP2102'), []);
+  assert.ok(args.includes('usb-reset'));
+  assert.deepEqual(args.slice(-6), ['--after', 'watchdog-reset', 'write-flash', '--no-progress', '0x3d0000', bin]);
+  assert.ok(!buildEsptoolFlashArgs(tool, found.chip, found.port, [image]).includes('--after'));
+  fs.writeFileSync(bin, Buffer.alloc(1));
+  assert.throws(() => usb.finalImage(dir, table), /128 KiB/);
+  table[3] = 0;
+  assert.throws(() => usb.finalImage(dir, table), /changed/);
+  fs.writeFileSync(partitions, table);
+  assert.throws(() => usb.finalImage(dir, table), /layout/);
+});
+
+test('Ember native USB writes the five bounded C3 artifacts in a single command', t => {
+  const usb = require('./ember-usb');
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'ember-slot-'));
+  t.after(() => fs.rmSync(dir, { recursive: true, force: true }));
+  const table = Buffer.alloc(3072, 255);
+  const layout = [[1, 2, 9, 5], [1, 0, 14, 2], [0, 16, 16, 480], [0, 17, 496, 480],
+    [1, 130, 976, 32], [1, 3, 1008, 16]];
+  layout.forEach(([type, subtype, start, size], i) => {
+    const pos = 32 * i;
+    table.writeUInt16LE(0x50aa, pos);
+    table[pos + 2] = type;
+    table[pos + 3] = subtype;
+    table.writeUInt32LE(start * 4096, pos + 4);
+    table.writeUInt32LE(size * 4096, pos + 8);
+    table.writeUInt32LE(0, pos + 28);
+  });
+  const files = ['bootloader', 'partitions', 'ota', 'firmware', 'littlefs'].map(name => path.join(dir, name + '.bin'));
+  files.forEach((file, i) => fs.writeFileSync(file, i === 1 ? table : Buffer.alloc(i === 4 ? 131072 : 32)));
+  const images = usb.images(dir, table, files[2]);
+  assert.deepEqual(images.map(item => item.path), files);
+  assert.deepEqual(images.map(item => item.offset), ['0x0000', '0x8000', '0xe000', '0x10000', '0x3d0000']);
+  const slot = budgets.applicationImage(dir, 1966080);
+  assert.equal(slot.otaSlots, 2);
+  assert.equal(slot.remainingBytes, 1966080 - 32);
+  fs.writeFileSync(files[3], Buffer.alloc(1966081));
+  assert.throws(() => usb.images(dir, table, files[2]), /oversized/);
+  table.writeUInt32LE(0x100000, 104);
+  fs.writeFileSync(files[1], table);
+  assert.equal(budgets.applicationImage(dir, 1966080).limitBytes, 0x100000);
+  assert.throws(() => usb.images(dir, table, files[2]), /partition table/);
+});
+
+test('serial monitor leaves RTS inactive and bounds same-port reconnects', () => {
+  const python = process.env.PYTHON || (process.platform === 'win32' ? 'python' : 'python3');
+  require('node:child_process').execFileSync(python, ['-B', path.join(__dirname, 'serial_monitor_test.py')]);
+});
+
 test('audio inherits C3 while c6 overrides its parent',()=>{
   const {audio,c6} = read(ember);
   assert.equal(audio.chip,'esp32c3');
@@ -304,9 +384,9 @@ test('filter-specific includes stay isolated by transport and unknown filters st
 
 test('Haxel C3 tracks the active radio only and Ember uses its own shared inputs', () => {
   const { dependencies } = require('./dependencies');
-  assert.deepEqual(dependencies(haxel, 'c3WIFI').modules, ['AudioProcessing', 'EspNowReceive', 'StorageSchema']);
-  assert.deepEqual(dependencies(haxel, 'c3BLU').modules, ['AudioProcessing', 'BleNotifications', 'StorageSchema']);
-  assert.deepEqual(dependencies(ember, 'esp32c3').modules, ['StorageSchema', 'WifiPortalLite']);
+  assert.deepEqual(dependencies(haxel, 'c3WIFI').modules, ['AudioProcessing', 'C3BootReport', 'EspNowReceive', 'Rejuvenation', 'SettingsPublish', 'StartupHealth', 'StorageSchema']);
+  assert.deepEqual(dependencies(haxel, 'c3BLU').modules, ['AudioProcessing', 'BleNotifications', 'C3BootReport', 'Rejuvenation', 'SettingsPublish', 'StartupHealth', 'StorageSchema']);
+  assert.deepEqual(dependencies(ember, 'esp32c3').modules, ['C3BootReport', 'OtaUploadForm', 'Rejuvenation', 'SettingsPublish', 'StartupHealth', 'StorageSchema', 'WifiPortalLite']);
 });
 
 const budgets = require('../budgets');
@@ -320,12 +400,19 @@ test('budget overrides use the firmware directory and environment, independent o
   assert.equal(exact.passed, true);
   assert.equal(exact.Flash.remainingBytes, 0);
   assert.equal(exact.RAM.remainingBytes, 0);
-  assert.equal(budgets.evaluate(haxel, 'c3BLU', sizes).passed, false);
+  assert.equal(budgets.evaluate(haxel, 'c3BLU', sizes).passed, true);
   assert.equal(budgets.evaluate(haxel, 'c3WIFI', sizes).passed, true);
   assert.equal(budgets.evaluate(ember, 'other', sizes).RAM.budgetBytes, 311296);
   sizes.Flash.usedBytes++;
-  assert.match(budgets.summary(budgets.evaluate(ember, 'audio', sizes)), /OVER.*Flash 1 over/);
+  assert.match(budgets.summary(budgets.evaluate(ember, 'audio', sizes)), /PASS.*Flash.*1 above advisory/);
+  sizes.image = { usedBytes: 1966081, limitBytes: 1966080, remainingBytes: -1 };
+  assert.equal(budgets.evaluate(ember, 'audio', sizes).passed, false);
+  delete sizes.image;
+  sizes.Flash.usedBytes = 1966081;
+  assert.equal(budgets.evaluate(ember, 'audio', sizes).passed, false);
+  sizes.Flash.usedBytes = 1028096;
   sizes.RAM.limitBytes = 60000;
+  assert.equal(budgets.evaluate(ember, 'audio', sizes).passed, false);
   assert.equal(budgets.evaluate(ember, 'audio', sizes).RAM.remainingBytes, -1440);
   assert.throws(() => budgets.evaluate(ember, 'audio', sizes, { defaultPercent: 101 }), /defaultPercent/);
   const rules = { defaultPercent: 95, environments: { '03_Visuals_Art/Ember/firmware': { audio: {} } } };
@@ -341,7 +428,7 @@ test('upload emits one budget result even across partial lines', () => {
   monitor(' bytes)\n');
   monitor('Upload complete');
   assert.equal(messages.length, 1);
-  assert.match(messages[0], /OVER.*RAM 1 over/);
+  assert.match(messages[0], /PASS.*RAM.*1 above advisory/);
 });
 
 test('merged image offsets are not resolved packages', () => {

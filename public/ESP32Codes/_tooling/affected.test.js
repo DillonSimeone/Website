@@ -5,6 +5,18 @@ const index = audit();
 const shared = 'PlatformIO/00_SharedCode/';
 const ember = 'PlatformIO/03_Visuals_Art/Ember/firmware/src/SettingsStore.h';
 
+test('startup health changes exercise both transports and field diagnostics', () => {
+  const result = select([shared + 'StartupHealth/StartupPolicy.lean'], index);
+  assert.deepEqual(result, select([shared + 'StartupHealth/src/StartupPolicy.generated.h'], index));
+  assert.equal(result.full, false);
+  for (const suite of ['startup-health', 'field-trace', 'boot-report']) {
+    assert.ok(result.names.includes(suite));
+  }
+  for (const env of ['c3WIFI', 'c3BLU', 'audio', 'leader-legacy']) {
+    assert.ok(result.targets.some(name => name.endsWith('/ ' + env)));
+  }
+});
+
 test('Ember selects both settings variants and visuals without packet replay', () => {
   const result = select([ember], index);
   assert.equal(result.full, false);
@@ -48,4 +60,46 @@ test('storage schema changes include both boot sequences and all C3 storage cons
   }
   assert.ok(result.targets.some(entry => entry.endsWith('DeafDoorbell/Follower / esp32c3-repeater')));
   assert.ok(result.targets.some(entry => entry.endsWith('SignalForwarder / esp32-c3')));
+});
+
+test('portal, glove and persistence edits include all mapped callers', () => {
+  const portal = select([shared + 'PortalSession/src/StationStartup.h'], index);
+  assert.equal(portal.full, false);
+  assert.equal(portal.targets.length, 3);
+  assert.ok(portal.names.includes('portal-session'));
+  const glove = select(['PlatformIO/05_Robotics_Vehicles/DataGlove/shared/GloveState.h'], index);
+  assert.equal(glove.full, false);
+  assert.deepEqual(glove.names, ['glove']);
+  assert.equal(glove.targets.length, 3);
+  const settings = select([shared + 'SettingsPublish/src/SettingsPublish.h'], index);
+  assert.equal(settings.full, false);
+  assert.equal(settings.targets.length, 5);
+  for (const name of ['haxel-fields', 'ember-boot', 'ember-audio-boot', 'webfastled-settings']) {
+    assert.ok(settings.names.includes(name), name);
+  }
+});
+
+test('DeafDoorbell selects the uptime campaign for both roles and all shared targets', () => {
+  const root = 'PlatformIO/04_Communications/DeafDoorbell/';
+  for (const [file, count] of [['Follower/src/Uptime.h', 2], ['Leader/src/AlertTiming.h', 3], ['shared/Recovery.h', 5]]) {
+    const selection = select([root + file], index);
+    assert.equal(selection.full, false);
+    assert.ok(selection.names.includes('doorbell-uptime'));
+    assert.equal(selection.targets.length, count);
+  }
+});
+
+test('each maintained project selects an accelerated production fixture', () => {
+  for (const entry of require('./lifecycle').load().filter(item => item.stage === 'maintained')) {
+    const result = select(['PlatformIO/' + entry.path + '/src/main.cpp'], index);
+    assert.equal(result.full, false, entry.id);
+    assert.ok(result.names.some(name => name.startsWith('soak-') || name === 'doorbell-uptime'), entry.id);
+  }
+});
+
+test('rejuvenation selects all nine C3 product profiles and boot evidence', () => {
+  const result = select([shared + 'Rejuvenation/src/Rejuvenation.h'], index);
+  assert.equal(result.full, false);
+  assert.equal(result.targets.length, 9);
+  assert.ok(result.names.includes('rejuvenation') && result.names.includes('boot-report'));
 });

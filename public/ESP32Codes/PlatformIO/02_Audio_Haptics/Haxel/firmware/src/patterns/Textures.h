@@ -3,8 +3,10 @@
 
 namespace haxel::patterns::builtin {
 
-class AmbientHum : public IPattern {
+class AmbientHum : public IntensityPattern {
 public:
+    AmbientHum() : IntensityPattern(0.45f) {}
+
     const PatternMeta& meta() const override {
         static const ParamMeta p[] = {
             {"intensity","Intensity",ParamType::FLOAT,0,1,0.45f,nullptr},
@@ -15,21 +17,16 @@ public:
         };
         return m;
     }
-    bool setParam(const char* id, float v) override {
-        v = clampToMeta(meta(), id, v);
-        if (!strcmp(id,"intensity")) { intensity_ = v; return true; }
-        return false;
-    }
     float sample(const PatternContext& ctx) override {
         float t = ctx.tMs * 0.001f;
         return clamp01(intensity_ * (0.3f + 0.15f * sinf(t * 12.0f)));
     }
-private:
-    float intensity_ = 0.45f;
 };
 
-class ModRumble : public IPattern {
+class ModRumble : public IntensityPattern {
 public:
+    ModRumble() : IntensityPattern(0.8f) {}
+
     const PatternMeta& meta() const override {
         static const ParamMeta p[] = {
             {"intensity","Intensity",ParamType::FLOAT,0,1,0.8f,nullptr},
@@ -40,19 +37,12 @@ public:
         };
         return m;
     }
-    bool setParam(const char* id, float v) override {
-        v = clampToMeta(meta(), id, v);
-        if (!strcmp(id,"intensity")) { intensity_ = v; return true; }
-        return false;
-    }
     float sample(const PatternContext& ctx) override {
         float t = ctx.tMs * 0.001f;
         float env = 0.5f + 0.5f * sinf(t * 3.0f);
         float car = 0.5f + 0.5f * sinf(t * 60.0f);
         return clamp01(intensity_ * env * car);
     }
-private:
-    float intensity_ = 0.8f;
 };
 
 class ChaosWave : public IPattern {
@@ -120,8 +110,10 @@ private:
     float intensity_ = 1.0f;
 };
 
-class Cascade : public IPattern {
+class Cascade : public PeriodicPattern {
 public:
+    Cascade() : PeriodicPattern(1200.0f, 0.85f) {}
+
     const PatternMeta& meta() const override {
         static const ParamMeta p[] = {
             {"period_ms","Period",ParamType::FLOAT,200,4000,1200,nullptr},
@@ -133,21 +125,12 @@ public:
         };
         return m;
     }
-    bool setParam(const char* id, float v) override {
-        v = clampToMeta(meta(), id, v);
-        if (!strcmp(id,"period_ms")) { period_ = v; return true; }
-        if (!strcmp(id,"intensity")) { intensity_ = v; return true; }
-        return false;
-    }
     float sample(const PatternContext& ctx) override {
         float phase = (float)ctx.channelIndex * 0.25f; // 90° steps for up to 4 ch
         float ph = (float)fmod(ctx.tMs / (double)period_ + (double)phase, 1.0);
         float v = 0.5f + 0.5f * sinf(ph * 2.0f * (float)M_PI);
         return clamp01(intensity_ * v);
     }
-private:
-    float period_ = 1200.0f;
-    float intensity_ = 0.85f;
 };
 
 class External : public IPattern {

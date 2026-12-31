@@ -152,3 +152,11 @@ Use node _tooling/test-modules.js haxel-settings from ESP32Codes after building 
 ## Boot and schema checks
 
 app/Boot.h owns system, filesystem, configuration, hardware, transport and task ordering. An unreadable or incompatible config stops startup before motor initialization. An invalid runtime snapshot suppresses autoplay and runtime writes. Preserve the legacy custom pattern array reader and the portal array format when editing the versioned file envelope. Run node _tooling/test-modules.js haxel-boot haxel-settings haxel-runtime haxel-custom from ESP32Codes.
+
+## Interrupted saves
+
+Only committed files participate in startup. Boot.h discards the three reserved staging paths before configuration load. Use node _tooling/faults.js to verify config, runtime and custom pattern recovery. Verify motor state and stop behavior separately on physical hardware.
+
+## Shared fields and persistence
+
+Keep HTTP and BLE bin output and pin conflict serialization in firmware/src/web/StateFields.h. Preserve unavailable for HTTP and unavail for BLE. Keep compact state and pacing BLE-specific. Config, runtime and pattern persistence use SettingsPublish after schema checks. Run node _tooling/test-modules.js haxel-fields haxel-catalog plus full regression and both C3 builds after related changes.
